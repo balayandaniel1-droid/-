@@ -793,7 +793,7 @@ function buildScene(canvas){
     m.userData.dbl = m2;
     return m;
   }
-  var CY = '#b59dff'; // основной цвет костей
+  var CY = '#e6efff'; // основной цвет костей: белый, как на рентгене
   var M = {
     skull: mat('skull', CY), spine: mat('spine', CY), thorax: mat('thorax', CY), cart: mat('cart', CY, .5),
     girdle: mat('girdle', CY), arm: mat('arm', CY), hand: mat('hand', CY),
@@ -1052,18 +1052,18 @@ function buildScene(canvas){
   });
 
   /* --- Пол, частицы, сканер --- */
-  var fxMat = glow(new T.MeshBasicMaterial({color:0xb59dff, transparent:true, opacity:.35, depthWrite:false, side:T.DoubleSide}));
+  var fxMat = glow(new T.MeshBasicMaterial({color:0xcfdcf0, transparent:true, opacity:.3, depthWrite:false, side:T.DoubleSide}));
   var floor = new T.Group(); root.add(floor);
   var r1 = new T.Mesh(new T.RingGeometry(2.6, 2.66, 96), fxMat); r1.rotation.x = -Math.PI/2; floor.add(r1);
   var r2 = new T.Mesh(new T.RingGeometry(3.4, 3.43, 96, 1, 0, Math.PI*1.4), fxMat); r2.rotation.x = -Math.PI/2; floor.add(r2);
   var r3 = new T.Mesh(new T.RingGeometry(1.7, 1.74, 64, 1, 0, Math.PI*0.6), fxMat); r3.rotation.x = -Math.PI/2; floor.add(r3);
-  var scanMat = glow(new T.MeshBasicMaterial({color:0xe2d8ff, transparent:true, opacity:0, depthWrite:false, side:T.DoubleSide}));
+  var scanMat = glow(new T.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0, depthWrite:false, side:T.DoubleSide}));
   var scanRing = new T.Mesh(new T.RingGeometry(2.4, 2.5, 96), scanMat); scanRing.rotation.x = -Math.PI/2; root.add(scanRing);
 
   var PN = 700, pg = new T.BufferGeometry(), pa = new Float32Array(PN*3);
   for (var pi=0; pi<PN; pi++){ pa[pi*3]=(Math.random()-0.5)*40; pa[pi*3+1]=Math.random()*24-3; pa[pi*3+2]=(Math.random()-0.5)*30-4; }
   pg.setAttribute('position', new T.BufferAttribute(pa,3));
-  var pmat = glow(new T.PointsMaterial({color:0xb59dff, size:0.07, transparent:true, opacity:.55, depthWrite:false}));
+  var pmat = glow(new T.PointsMaterial({color:0xcfdcf0, size:0.07, transparent:true, opacity:.55, depthWrite:false}));
   var pts = new T.Points(pg, pmat); scene.add(pts);
 
   /* --- Подготовка «взрыва» --- */
