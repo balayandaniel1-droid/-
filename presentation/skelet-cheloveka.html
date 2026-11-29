@@ -76,9 +76,8 @@ body{font-family:var(--f-body);-webkit-font-smoothing:antialiased}
 @keyframes scan{0%{opacity:0;transform:translateY(0)}12%{opacity:1}85%{opacity:.9}100%{opacity:0;transform:translateY(1110px)}}
 
 /* Слайды */
-.slides{position:absolute;inset:0;perspective:2400px;perspective-origin:50% 50%;z-index:3}
-.slide{position:absolute;inset:0;padding:130px 120px 140px;box-sizing:border-box;visibility:hidden;
-  backface-visibility:hidden;transform-style:preserve-3d}
+.slides{position:absolute;inset:0;z-index:3}
+.slide{position:absolute;inset:0;padding:130px 120px 140px;box-sizing:border-box;visibility:hidden}
 .slide.is-visible{visibility:visible}
 .col{width:900px;display:flex;flex-direction:column;gap:30px}
 .col.wide{width:1080px}
@@ -1250,25 +1249,27 @@ function updateChrome(){
 function go(n){
   n = Math.max(0, Math.min(N-1, n));
   if (n === cur) return;
-  anims.forEach(function(a){ try{ a.finish(); }catch(e){} }); anims = [];
+  anims.forEach(function(a){ try{ a.onfinish = null; a.cancel(); }catch(e){} }); anims = [];
   var dir = n > cur ? 1 : -1;
   var from = cur >= 0 ? slides[cur] : null, to = slides[n];
+  slides.forEach(function(s){ if (s !== from && s !== to) s.classList.remove('is-visible','is-active'); });
   if (from){ leave(from); }
   to.classList.remove('is-active'); void to.offsetWidth;
   to.classList.add('is-visible','is-active');
   if (from && !reduce && to.animate){
-    var ease = 'cubic-bezier(.7,0,.25,1)', dur = 950;
+    var ease = 'cubic-bezier(.7,0,.25,1)', dur = 900, P = 'perspective(2400px) ';
     var a1 = from.animate([
-      {transform:'translate3d(0,0,0) rotateY(0deg)', opacity:1},
-      {transform:'translate3d('+(-dir*30)+'%,0,-420px) rotateY('+(dir*40)+'deg)', opacity:0}
+      {transform:P+'translate3d(0,0,0) rotateY(0deg)', opacity:1},
+      {transform:P+'translate3d('+(-dir*30)+'%,0,-420px) rotateY('+(dir*40)+'deg)', opacity:0}
     ], {duration:dur, easing:ease, fill:'forwards'});
     var a2 = to.animate([
-      {transform:'translate3d('+(dir*30)+'%,0,-420px) rotateY('+(-dir*40)+'deg)', opacity:0},
-      {transform:'translate3d(0,0,0) rotateY(0deg)', opacity:1}
+      {transform:P+'translate3d('+(dir*30)+'%,0,-420px) rotateY('+(-dir*40)+'deg)', opacity:0},
+      {transform:P+'translate3d(0,0,0) rotateY(0deg)', opacity:1}
     ], {duration:dur, easing:ease, fill:'none'});
     anims = [a1, a2];
     var f = from;
     a1.onfinish = function(){ if (f !== slides[cur]) f.classList.remove('is-visible','is-active'); try{ a1.cancel(); }catch(e){} };
+    a2.onfinish = function(){ try{ a2.cancel(); }catch(e){} };
     scanEl.classList.remove('go'); void scanEl.offsetWidth; scanEl.classList.add('go');
   } else if (from){
     from.classList.remove('is-visible','is-active');
@@ -1377,7 +1378,7 @@ window.addEventListener('wheel', function(e){
   var now = Date.now();
   if (now < wheelLock) return;
   wheelAcc += e.deltaY;
-  if (Math.abs(wheelAcc) > 50){ wheelAcc > 0 ? next() : prev(); wheelAcc = 0; wheelLock = now + 900; }
+  if (Math.abs(wheelAcc) > 50){ wheelAcc > 0 ? next() : prev(); wheelAcc = 0; wheelLock = now + 1000; }
 }, {passive:true});
 var tx0 = null, ty0 = null;
 window.addEventListener('touchstart', function(e){ var t = e.touches[0]; tx0 = t.clientX; ty0 = t.clientY; }, {passive:true});
