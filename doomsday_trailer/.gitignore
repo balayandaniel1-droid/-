@@ -1,0 +1,5 @@
+build/
+src/
+gfx/cards/
+sound/stems/
+out/*.mp4
