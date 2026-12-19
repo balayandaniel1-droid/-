@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>SOL·EXPLORER — Исследователь Солнечной системы</title>
+<meta name="description" content="Интерактивная 3D-модель Солнечной системы в одном HTML-файле" />
+<meta name="theme-color" content="#01030a" />
+
+<!-- Шрифты (если нет интернета — подставятся системные) -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@200;300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+
+<!-- Three.js + аддоны с CDN: без сборки, без npm, без локального сервера -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+:root{
+  --bg:#01030a;
+  --text:#dbe7f5;
+  --muted:rgba(176,198,226,.6);
+  --faint:rgba(176,198,226,.32);
+  --cyan:#62e6ff;
+  --amber:#ffb85c;
+  --stroke:rgba(140,210,255,.14);
+  --stroke-2:rgba(140,220,255,.3);
+  --accent:#62e6ff;
+  --font:'Exo 2',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ease:cubic-bezier(.22,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);font-weight:300;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;outline:none}
+button:focus-visible{outline:1px solid var(--cyan);outline-offset:2px}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none;z-index:0}
+
+/* ---------- кинематографические оверлеи ---------- */
+.vignette{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(125% 95% at 50% 46%,transparent 58%,rgba(0,0,8,.62) 100%)}
+.grain{position:fixed;inset:-50%;pointer-events:none;z-index:2;opacity:.05;mix-blend-mode:screen;animation:grain 1.2s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-4%)}60%{transform:translate(-4%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+.corner{position:fixed;width:26px;height:26px;border:1px solid var(--stroke-2);pointer-events:none;z-index:3;opacity:.55}
+.corner.tl{top:14px;left:14px;border-right:0;border-bottom:0}
+.corner.tr{top:14px;right:14px;border-left:0;border-bottom:0}
+.corner.bl{bottom:14px;left:14px;border-right:0;border-top:0}
+.corner.br{bottom:14px;right:14px;border-left:0;border-top:0}
+
+/* ---------- бренд и телеметрия ---------- */
+.brand{position:fixed;top:26px;left:36px;z-index:10;display:flex;gap:14px;align-items:center;pointer-events:none}
+.brand-mark{width:42px;height:42px;filter:drop-shadow(0 0 10px rgba(98,230,255,.35))}
+.brand-mark .orb{transform-origin:24px 24px;animation:spin 14s linear infinite}
+.brand-title{font-weight:500;letter-spacing:.42em;font-size:13px;color:#fff}
+.brand-title b{color:var(--cyan);font-weight:500}
+.brand-sub{font-size:10.5px;letter-spacing:.26em;color:var(--muted);text-transform:uppercase;margin-top:6px}
+.telemetry{position:fixed;top:92px;left:36px;z-index:10;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--faint);display:grid;grid-template-columns:auto auto;gap:7px 18px;align-items:center}
+.telemetry .v{color:var(--text);font-size:10.5px;letter-spacing:.08em;text-align:left}
+#simDate{color:var(--cyan);cursor:pointer;text-transform:uppercase;padding:0;border-bottom:1px dashed rgba(98,230,255,.35)}
+#simDate:hover{text-shadow:0 0 10px var(--cyan)}
+
+/* ---------- помощь ---------- */
+.topright{position:fixed;top:24px;right:34px;z-index:25;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.help-btn{width:34px;height:34px;border-radius:50%;border:1px solid var(--stroke-2);color:var(--muted);font-family:var(--mono);font-size:13px;background:rgba(10,18,36,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:all .3s}
+.help-btn:hover,.help-btn.on{color:#fff;border-color:var(--cyan);box-shadow:0 0 16px rgba(98,230,255,.3)}
+.keys{width:270px;padding:16px 18px;border-radius:14px;background:rgba(10,18,36,.5);border:1px solid var(--stroke);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .35s,transform .45s var(--ease)}
+.keys.open{opacity:1;transform:none;pointer-events:auto}
+.keys-h{font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;color:var(--cyan);margin-bottom:10px}
+.kr{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);padding:4px 0}
+.kr span{margin-left:auto;text-align:right}
+kbd{font-family:var(--mono);font-size:10px;color:#e8f6ff;padding:2px 7px;border-radius:5px;border:1px solid var(--stroke-2);background:rgba(255,255,255,.04)}
+
+/* ---------- подписи планет ---------- */
+#labels{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden;transition:opacity .5s}
+#labels.off{opacity:0}
+#labels.off .label{pointer-events:none}
+.label{position:absolute;left:0;top:0;display:flex;align-items:center;gap:7px;pointer-events:auto;cursor:pointer;white-space:nowrap;transition:opacity .35s;will-change:transform;padding:4px 6px 4px 0}
+.label .tick{width:16px;height:1px;background:linear-gradient(90deg,transparent,var(--c))}
+.label .nm{font-size:10.5px;font-weight:400;letter-spacing:.3em;text-transform:uppercase;color:rgba(228,238,252,.8);text-shadow:0 0 6px #000,0 0 14px rgba(0,0,0,.8);transition:color .25s,text-shadow .25s}
+.label:hover .nm,.label.hover .nm,.label.sel .nm{color:#fff;text-shadow:0 0 10px var(--c),0 0 2px var(--c)}
+.label.hidden{opacity:0;pointer-events:none}
+
+/* ---------- прицел выбранного объекта ---------- */
+#reticle{position:fixed;left:0;top:0;width:60px;height:60px;z-index:4;pointer-events:none;opacity:0;transition:opacity .5s}
+#reticle.on{opacity:1}
+#reticle .r1{position:absolute;inset:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+#reticle .r2{position:absolute;inset:-9px;border-radius:50%;border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent);animation:spin 22s linear infinite}
+#reticle .tk{position:absolute;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+#reticle .tk.t,#reticle .tk.b{left:50%;width:1px;height:9px;margin-left:-.5px}
+#reticle .tk.t{top:-16px}#reticle .tk.b{bottom:-16px}
+#reticle .tk.l,#reticle .tk.r{top:50%;height:1px;width:9px;margin-top:-.5px}
+#reticle .tk.l{left:-16px}#reticle .tk.r{right:-16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- карточка объекта (glassmorphism) ---------- */
+.card{position:fixed;top:84px;right:30px;width:368px;max-height:calc(100vh - 84px - 152px);overflow-y:auto;overflow-x:hidden;z-index:20;padding:22px 24px 20px;border-radius:20px;
+  background:linear-gradient(155deg,rgba(26,40,72,.52),rgba(6,10,24,.48) 60%);
+  backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%);
+  border:1px solid var(--stroke);
+  box-shadow:0 30px 90px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.07),0 0 60px -20px color-mix(in srgb,var(--accent) 35%,transparent);
+  transform:translateX(calc(100% + 70px));opacity:0;pointer-events:none;
+  transition:transform .8s var(--ease),opacity .55s ease,box-shadow .6s;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.15) transparent}
+.card.open{transform:none;opacity:1;pointer-events:auto}
+.card::before{content:'';position:absolute;left:26px;right:26px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:.9}
+.card::after{content:'';position:absolute;right:-60px;top:-60px;width:200px;height:200px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 22%,transparent),transparent 70%);pointer-events:none}
+.card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.idx{font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;color:var(--muted)}
+.idx b{color:var(--accent);font-weight:400}
+.close{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--muted);border:1px solid var(--stroke);transition:all .3s}
+.close:hover{color:#fff;border-color:var(--accent);transform:rotate(90deg)}
+.card h2{font-weight:200;font-size:35px;letter-spacing:.1em;line-height:1.05;color:#fff;text-transform:uppercase;text-shadow:0 0 30px color-mix(in srgb,var(--accent) 40%,transparent)}
+.latin{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.latin #cLatin{font-family:var(--mono);font-size:10.5px;letter-spacing:.3em;color:var(--accent)}
+.type{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#e6f2ff;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.desc{margin-top:12px;font-size:13px;line-height:1.58;color:rgba(214,228,246,.78)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin:14px 0 14px;border:1px solid var(--stroke);border-radius:14px;overflow:hidden;background:var(--stroke)}
+.fact{background:rgba(7,12,28,.6);padding:10px 12px 11px}
+.fact dt{font-family:var(--mono);font-size:8.8px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.fact dd{font-size:13.5px;font-weight:400;color:#f2f7ff;line-height:1.3}
+.live{border-top:1px dashed var(--stroke-2);padding-top:13px}
+.live-h{display:flex;align-items:center;gap:9px;font-family:var(--mono);font-size:9.3px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1.8s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 70%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.lrow{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:4px 0;font-size:12.3px}
+.lrow span{color:var(--muted)}
+.lrow b{font-family:var(--mono);font-weight:400;font-size:11.5px;color:#eaf6ff;text-align:right}
+.lrow b small{display:block;color:var(--faint);font-size:10px;margin-top:1px}
+.lbar{height:2px;background:rgba(255,255,255,.08);margin:3px 0 7px;border-radius:2px;overflow:hidden}
+.lbar i{display:block;height:100%;background:linear-gradient(90deg,transparent,var(--accent));box-shadow:0 0 8px var(--accent)}
+.card.anim .reveal{animation:rise .8s var(--ease) both;animation-delay:calc(var(--d) * 70ms + 140ms)}
+@keyframes rise{from{opacity:0;transform:translateY(14px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+
+/* ---------- нижняя панель (HUD) ---------- */
+.dock{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:15;width:min(1120px,calc(100vw - 36px));padding:11px 16px 12px;border-radius:20px;
+  background:linear-gradient(180deg,rgba(14,24,46,.46),rgba(6,10,24,.52));border:1px solid var(--stroke);
+  backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:0 20px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);display:flex;flex-direction:column;gap:9px;
+  transition:opacity 1s .2s,transform 1.1s var(--ease) .2s}
+body.booting .dock{opacity:0;transform:translate(-50%,30px)}
+body.booting .brand,body.booting .telemetry,body.booting .topright{opacity:0}
+.brand,.telemetry,.topright{transition:opacity 1.2s .4s}
+.nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;justify-content:center;padding-bottom:9px;border-bottom:1px solid var(--stroke)}
+.nav::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;font-size:10.5px;font-weight:400;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);border:1px solid transparent;transition:color .25s,background .25s,border-color .25s,box-shadow .25s}
+.chip .d{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);transition:transform .3s}
+.chip:hover{color:#fff;background:rgba(255,255,255,.045);border-color:var(--stroke)}
+.chip:hover .d{transform:scale(1.35)}
+.chip.active{color:#fff;border-color:color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);box-shadow:0 0 18px -4px var(--c)}
+.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}
+.icon-btn{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--stroke-2);color:#e8f8ff;transition:all .3s}
+.icon-btn:hover{border-color:var(--cyan);box-shadow:0 0 16px rgba(98,230,255,.35)}
+.icon-btn svg{width:15px;height:15px}
+.speed{display:flex;align-items:center;gap:12px}
+.speed .lbl{font-family:var(--mono);font-size:9.3px;letter-spacing:.22em;color:var(--muted)}
+.speed .val{font-family:var(--mono);font-size:11.5px;color:var(--cyan);min-width:58px;text-shadow:0 0 10px rgba(98,230,255,.5)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:210px;height:22px;background:transparent;cursor:pointer;--p:10%}
+input[type=range]:focus{outline:none}
+input[type=range]::-webkit-slider-runnable-track{height:2px;border-radius:2px;background:linear-gradient(90deg,var(--cyan) 0,var(--cyan) var(--p),rgba(255,255,255,.14) var(--p),rgba(255,255,255,.14) 100%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;margin-top:-6px;background:#e6fbff;border:0;box-shadow:0 0 0 4px rgba(98,230,255,.16),0 0 14px var(--cyan);transition:transform .2s}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.2)}
+input[type=range]::-moz-range-track{height:2px;background:rgba(255,255,255,.14);border-radius:2px}
+input[type=range]::-moz-range-progress{height:2px;background:var(--cyan);border-radius:2px}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#e6fbff;box-shadow:0 0 0 4px rgba(98,230,255,.16),0 0 14px var(--cyan)}
+.sep{width:1px;height:22px;background:var(--stroke-2);opacity:.6}
+.toggle{display:flex;align-items:center;gap:9px;padding:8px 13px;border-radius:11px;font-size:10.5px;font-weight:400;letter-spacing:.17em;text-transform:uppercase;color:var(--muted);border:1px solid var(--stroke);transition:all .3s}
+.toggle i{width:24px;height:13px;border-radius:7px;background:rgba(255,255,255,.1);position:relative;transition:background .3s}
+.toggle i::after{content:'';position:absolute;top:2.5px;left:3px;width:8px;height:8px;border-radius:50%;background:#7f93a8;transition:all .35s var(--ease)}
+.toggle.on{color:var(--text);border-color:rgba(98,230,255,.3)}
+.toggle.on i{background:rgba(98,230,255,.25)}
+.toggle.on i::after{left:13px;background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.toggle:hover{border-color:var(--stroke-2);color:#fff}
+.reset{display:flex;align-items:center;gap:9px;padding:8px 15px;border-radius:11px;font-size:10.5px;font-weight:500;letter-spacing:.17em;text-transform:uppercase;color:#04131a;background:linear-gradient(135deg,#8ff0ff,#4fd5f2);box-shadow:0 0 22px -4px rgba(98,230,255,.7);transition:all .3s}
+.reset svg{width:14px;height:14px}
+.reset:hover{box-shadow:0 0 30px -2px rgba(98,230,255,.9);transform:translateY(-1px)}
+
+.hint{position:fixed;left:50%;bottom:158px;transform:translate(-50%,10px);z-index:14;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--text);padding:9px 18px;border-radius:999px;background:rgba(8,14,30,.5);border:1px solid var(--stroke);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);opacity:0;pointer-events:none;transition:opacity .8s,transform .9s var(--ease);white-space:nowrap}
+.hint.on{opacity:1;transform:translate(-50%,0)}
+.hint b{color:var(--cyan);font-weight:400}
+.note{position:fixed;left:36px;top:186px;z-index:9;font-family:var(--mono);font-size:8.8px;letter-spacing:.1em;color:var(--faint);max-width:236px;line-height:1.65;pointer-events:none;transition:opacity 1.2s .4s;padding-top:10px;border-top:1px solid var(--stroke)}
+body.booting .note{opacity:0}
+.telemetry,.note,.brand{text-shadow:0 0 6px #000,0 0 12px rgba(0,0,0,.8)}
+
+/* ---------- загрузчик ---------- */
+#loader{position:fixed;inset:0;z-index:100;background:radial-gradient(circle at 50% 45%,#071427 0%,#01030a 68%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;transition:opacity 1.4s ease,visibility 1.4s}
+#loader.done{opacity:0;visibility:hidden}
+.ld-sys{position:relative;width:132px;height:132px}
+.ld-sys .o{position:absolute;border:1px solid rgba(98,230,255,.18);border-radius:50%;animation:spin linear infinite}
+.ld-sys .o b{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.ld-sys .o1{inset:38px;animation-duration:2.2s}
+.ld-sys .o2{inset:20px;animation-duration:4.4s}.ld-sys .o2 b{background:#ffb85c;box-shadow:0 0 10px #ffb85c}
+.ld-sys .o3{inset:0;animation-duration:8s}.ld-sys .o3 b{background:#8fa2ff;box-shadow:0 0 10px #8fa2ff}
+.ld-sys .core{position:absolute;inset:56px;border-radius:50%;background:radial-gradient(circle,#fff6d8,#ffb347 55%,#ff7a1a);box-shadow:0 0 30px #ff9a3a,0 0 70px rgba(255,140,50,.5)}
+.ld-title{letter-spacing:.62em;font-size:12px;font-weight:400;color:var(--cyan);text-indent:.62em;text-shadow:0 0 14px rgba(98,230,255,.6)}
+.ld-bar{width:280px;height:1px;background:rgba(255,255,255,.1);position:relative}
+.ld-bar i{position:absolute;left:0;top:0;height:100%;width:0;background:var(--cyan);box-shadow:0 0 12px var(--cyan);transition:width .35s ease}
+.ld-log{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.08em;height:78px;overflow:hidden;text-align:center;line-height:1.85}
+.ld-err{color:#ff9b8a;font-size:11.5px;line-height:1.7;max-width:440px}
+#loader.error .ld-title{color:#ff9b8a;text-shadow:0 0 14px rgba(255,120,100,.5)}
+#loader.error .ld-sys,#loader.error .ld-bar{opacity:.25}
+
+/* ---------- адаптив ---------- */
+@media (max-height:820px) and (min-width:861px){
+  .card{padding:18px 22px 16px}.card h2{font-size:30px}.desc{font-size:12.3px;line-height:1.5;margin-top:10px}
+  .facts{margin:11px 0}.fact{padding:8px 11px 9px}.fact dd{font-size:12.6px}.lrow{padding:3px 0}
+}
+@media (max-width:860px){
+  .brand{top:18px;left:20px}.brand-mark{width:34px;height:34px}.brand-sub{display:none}
+  .telemetry{top:62px;left:20px;gap:5px 12px}
+  .topright{top:16px;right:18px}
+  .corner{display:none}.note{display:none}
+  .card{top:auto;bottom:172px;left:10px;right:10px;width:auto;max-height:38vh;padding:14px 16px 14px;border-radius:16px;transform:translateY(calc(100% + 220px))}
+  .card.open{transform:none}
+  .card h2{font-size:25px}
+  .card-head{margin-bottom:6px}
+  .desc{font-size:12px;line-height:1.5;margin-top:8px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .facts{margin:10px 0}.fact{padding:8px 10px}.fact dd{font-size:12.3px}
+  .dock{bottom:10px;width:calc(100vw - 20px);padding:9px 10px 10px}
+  .nav{justify-content:flex-start}
+  input[type=range]{width:120px}
+  .speed .lbl{display:none}
+  .toggle{padding:7px 10px;letter-spacing:.1em}
+  .reset span{display:none}
+  .hint{bottom:178px;font-size:9.5px;letter-spacing:.16em}
+}
+@media (max-width:520px){ .sep{display:none} .controls{gap:9px} }
+</style>
+</head>
+<body class="booting">
+
+<div class="vignette"></div>
+<div class="grain" id="grain"></div>
+<i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+
+<div id="labels"></div>
+<div id="reticle"><i class="r1"></i><i class="r2"></i><b class="tk t"></b><b class="tk r"></b><b class="tk b"></b><b class="tk l"></b></div>
+
+<header class="brand">
+  <svg class="brand-mark" viewBox="0 0 48 48" fill="none">
+    <circle cx="24" cy="24" r="22.5" stroke="rgba(98,230,255,.22)"/>
+    <circle cx="24" cy="24" r="15" stroke="rgba(98,230,255,.45)" stroke-dasharray="2 3"/>
+    <g class="orb"><circle cx="39" cy="24" r="2.3" fill="#62e6ff"/></g>
+    <circle cx="24" cy="24" r="5" fill="#ffb85c"/>
+  </svg>
+  <div>
+    <div class="brand-title">SOL<b>·</b>EXPLORER</div>
+    <div class="brand-sub">Исследователь Солнечной системы</div>
+  </div>
+</header>
+
+<section class="telemetry">
+  <span>ДАТА</span><button class="v" id="simDate" title="Вернуться к сегодняшней дате"></button>
+  <span>ТЕМП</span><span class="v" id="rate"></span>
+  <span>ФОКУС</span><span class="v" id="focusName">ОБЩИЙ ВИД</span>
+  <span>FPS</span><span class="v" id="fps">—</span>
+</section>
+
+<div class="topright">
+  <button class="help-btn" id="helpBtn" title="Управление">?</button>
+  <div class="keys" id="keys">
+    <div class="keys-h">УПРАВЛЕНИЕ</div>
+    <div class="kr"><kbd>ЛКМ</kbd><span>вращение камеры</span></div>
+    <div class="kr"><kbd>Колесо</kbd><span>приближение</span></div>
+    <div class="kr"><kbd>ПКМ</kbd><span>перемещение</span></div>
+    <div class="kr"><kbd>Клик</kbd><span>подлёт к объекту</span></div>
+    <div class="kr"><kbd>0–9</kbd><span>быстрый выбор</span></div>
+    <div class="kr"><kbd>Пробел</kbd><span>пауза</span></div>
+    <div class="kr"><kbd>O</kbd><kbd>L</kbd><span>орбиты / названия</span></div>
+    <div class="kr"><kbd>R</kbd><span>сброс камеры</span></div>
+    <div class="kr"><kbd>Esc</kbd><span>закрыть карточку</span></div>
+  </div>
+</div>
+
+<aside class="card" id="card">
+  <div class="card-head reveal" style="--d:0">
+    <span class="idx" id="cIdx"></span>
+    <button class="close" id="cClose" title="Закрыть (Esc)">
+      <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.4"><path d="M1 1l10 10M11 1L1 11"/></svg>
+    </button>
+  </div>
+  <h2 class="reveal" style="--d:1" id="cName"></h2>
+  <div class="latin reveal" style="--d:2"><span id="cLatin"></span><span class="type" id="cType"></span></div>
+  <p class="desc reveal" style="--d:3" id="cDesc"></p>
+  <dl class="facts reveal" style="--d:4" id="cFacts"></dl>
+  <div class="live reveal" style="--d:5">
+    <div class="live-h"><i class="pulse"></i>Телеметрия · на дату симуляции</div>
+    <div id="cLive"></div>
+  </div>
+</aside>
+
+<nav class="dock">
+  <div class="nav" id="nav"></div>
+  <div class="controls">
+    <button class="icon-btn" id="playBtn" title="Пауза (Пробел)"></button>
+    <div class="speed">
+      <span class="lbl">СКОРОСТЬ ВРЕМЕНИ</span>
+      <input type="range" id="speed" min="0" max="10" step="0.1" value="1" aria-label="Скорость времени" />
+      <span class="val" id="speedVal">×1.0</span>
+    </div>
+    <span class="sep"></span>
+    <button class="toggle on" id="tOrbits" title="Орбиты (O)"><i></i>Орбиты</button>
+    <button class="toggle on" id="tLabels" title="Названия (L)"><i></i>Названия</button>
+    <span class="sep"></span>
+    <button class="reset" id="resetBtn" title="Общий вид (R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 4v4.5h4.5"/></svg>
+      <span>Сброс камеры</span>
+    </button>
+  </div>
+</nav>
+
+<div class="hint" id="hint">Кликните по планете — камера <b>подлетит</b> к ней</div>
+<div class="note">Масштаб расстояний и размеров условный. Положения планет рассчитаны по реальным орбитальным элементам (JPL) на дату симуляции.</div>
+
+<div id="loader">
+  <div class="ld-sys"><i class="o o3"><b></b></i><i class="o o2"><b></b></i><i class="o o1"><b></b></i><i class="core"></i></div>
+  <div class="ld-title" id="ldTitle">ИНИЦИАЛИЗАЦИЯ</div>
+  <div class="ld-bar"><i id="ldFill"></i></div>
+  <div class="ld-log" id="ldLog"></div>
+</div>
+
+<script type="module">
+/* ==========================================================================
+   SOL·EXPLORER — интерактивная 3D-модель Солнечной системы
+   Один файл: HTML + CSS + JS. Three.js загружается с CDN через import map.
+   Все текстуры генерируются процедурно через Canvas 2D API (никаких картинок).
+   ========================================================================== */
+
+const $ = (s) => document.querySelector(s);
+const ui = {
+  loader: $('#loader'), ldFill: $('#ldFill'), ldLog: $('#ldLog'), ldTitle: $('#ldTitle'),
+  labels: $('#labels'), reticle: $('#reticle'),
+  card: $('#card'), cIdx: $('#cIdx'), cName: $('#cName'), cLatin: $('#cLatin'), cType: $('#cType'),
+  cDesc: $('#cDesc'), cFacts: $('#cFacts'), cLive: $('#cLive'), cClose: $('#cClose'),
+  nav: $('#nav'), speed: $('#speed'), speedVal: $('#speedVal'), rate: $('#rate'), play: $('#playBtn'),
+  tOrbits: $('#tOrbits'), tLabels: $('#tLabels'), reset: $('#resetBtn'),
+  simDate: $('#simDate'), fps: $('#fps'), focusName: $('#focusName'), hint: $('#hint'),
+  helpBtn: $('#helpBtn'), keys: $('#keys'), grain: $('#grain'),
+};
+
+/* ---------------- загрузчик ---------------- */
+const logLines = [];
+function log(msg, progress) {
+  logLines.push(msg);
+  if (logLines.length > 4) logLines.shift();
+  ui.ldLog.innerHTML = logLines.map((l, i) =>
+    `<div style="opacity:${(0.3 + 0.7 * (i + 1) / logLines.length).toFixed(2)}">› ${l}</div>`).join('');
+  if (progress != null) ui.ldFill.style.width = (progress * 100).toFixed(1) + '%';
+}
+function fail(title, html) {
+  ui.loader.classList.add('error');
+  ui.ldTitle.textContent = title;
+  ui.ldLog.innerHTML = `<div class="ld-err">${html}</div>`;
+  ui.ldLog.style.height = 'auto';
+}
+// даём браузеру перерисовать прогресс между тяжёлыми шагами
+const yieldFrame = () => new Promise((res) => {
+  let done = false; const f = () => { if (!done) { done = true; res(); } };
+  requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 80);
+});
+
+/* ---------------- константы ---------------- */
+const DEG = Math.PI / 180, TAU = Math.PI * 2;
+const DAYS_PER_SEC = 3;                           // ×1 = 3 земных суток в секунду
+const J2000 = Date.UTC(2000, 0, 1, 12, 0, 0);
+const AU_KM = 149597870.7, GM_SUN = 1.32712440018e11, LIGHT_S_PER_AU = 499.004784;
+const BASE_FOV = 45;
+const OVERVIEW_POS = [-150, 250, 460];
+
+/* ---------------- данные объектов ----------------
+   el — элементы орбит на эпоху J2000 (JPL, E.M. Standish): a [а.е.], e, i [°],
+   L — средняя долгота [°], peri — долгота перигелия [°], node — долгота узла [°],
+   Ldot — скорость средней долготы [°/столетие]. aScene — условный радиус в сцене. */
+const BODIES = [
+  { id: 'sun', name: 'Солнце', latin: 'SOL', type: 'Звезда · жёлтый карлик G2V', color: '#ffb85c', radius: 10, rotDays: 25.38,
+    desc: 'Звезда в центре системы, в которой сосредоточено 99,86 % всей её массы. Каждую секунду термоядерные реакции в ядре превращают в энергию около 4 миллионов тонн вещества.',
+    facts: [['Температура', '≈ 5 500 °C (поверхность)'], ['Диаметр', '1 392 700 км'], ['До центра Галактики', '≈ 26 000 св. лет'],
+            ['Галактический год', '≈ 230 млн лет'], ['Возраст', '4,6 млрд лет'], ['Ядро', '≈ 15 млн °C']] },
+  { id: 'mercury', name: 'Меркурий', latin: 'MERCURY', type: 'Планета земной группы', color: '#bdb3a8', radius: 1.0, aScene: 26,
+    rotDays: 58.646, tilt: 0.03, poleLon: 0,
+    el: { a: 0.38709927, e: 0.20563593, i: 7.00497902, L: 252.25032350, peri: 77.45779628, node: 48.33076593, Ldot: 149472.67411175 },
+    desc: 'Самая маленькая и самая близкая к Солнцу планета. Атмосферы почти нет, поэтому разница между дневной и ночной температурой достигает 600 °C.',
+    facts: [['Температура', '−173 … +427 °C'], ['Диаметр', '4 879 км'], ['От Солнца', '57,9 млн км · 0,39 а.е.'],
+            ['Длина года', '88 земных суток'], ['Сутки (звёздные)', '58,6 сут'], ['Спутники', '0']] },
+  { id: 'venus', name: 'Венера', latin: 'VENUS', type: 'Планета земной группы', color: '#e9c98c', radius: 1.9, aScene: 36,
+    rotDays: 243.025, tilt: 177.36, poleLon: 0, atmo: { color: '#ffd9a0', halo: 1.09, hi: 0.55, ri: 0.5 },
+    el: { a: 0.72333566, e: 0.00677672, i: 3.39467605, L: 181.97909950, peri: 131.60246718, node: 76.67984255, Ldot: 58517.81538729 },
+    desc: 'Самая горячая планета: плотная атмосфера из углекислого газа создаёт мощный парниковый эффект, а давление у поверхности в 92 раза выше земного. Вращается в обратную сторону.',
+    facts: [['Температура', '≈ +464 °C'], ['Диаметр', '12 104 км'], ['От Солнца', '108,2 млн км · 0,72 а.е.'],
+            ['Длина года', '224,7 земных суток'], ['Сутки (звёздные)', '243 сут, обратное'], ['Спутники', '0']] },
+  { id: 'earth', name: 'Земля', latin: 'TERRA · EARTH', type: 'Планета земной группы', color: '#5fb4ff', radius: 2.0, aScene: 49,
+    rotDays: 0.99727, tilt: 23.44, poleLon: 90, atmo: { color: '#5aa8ff', halo: 1.11, hi: 1.0, ri: 0.85 },
+    el: { a: 1.00000261, e: 0.01671123, i: -0.00001531, L: 100.46457166, peri: 102.93768193, node: 0, Ldot: 35999.37244981 },
+    desc: 'Единственная известная планета, где есть жизнь и жидкая вода на поверхности. Океаны покрывают около 71 % её площади.',
+    facts: [['Температура', '≈ +15 °C (в среднем)'], ['Диаметр', '12 756 км'], ['От Солнца', '149,6 млн км · 1 а.е.'],
+            ['Длина года', '365,26 суток'], ['Сутки (звёздные)', '23 ч 56 мин'], ['Спутники', '1 (Луна)']] },
+  { id: 'moon', name: 'Луна', latin: 'LUNA', type: 'Естественный спутник Земли', color: '#c9ccd4', radius: 0.55, parent: 'earth',
+    orbitR: 5.0, incl: 5.145,
+    desc: 'Единственный естественный спутник Земли. Из-за приливного захвата всегда повёрнута к нам одной стороной — в модели это тоже так.',
+    facts: [['Температура', '−173 … +127 °C'], ['Диаметр', '3 475 км'], ['От Земли', '384 400 км'],
+            ['Период обращения', '27,3 сут'], ['Лунные сутки', '29,5 сут'], ['Масса', '1,2 % массы Земли']] },
+  { id: 'mars', name: 'Марс', latin: 'MARS', type: 'Планета земной группы', color: '#ff7a4d', radius: 1.35, aScene: 65,
+    rotDays: 1.02596, tilt: 25.19, poleLon: 353, atmo: { color: '#ff9c70', halo: 1.05, hi: 0.32, ri: 0.3 },
+    el: { a: 1.52371034, e: 0.09339410, i: 1.84969142, L: -4.55343205, peri: -23.94362959, node: 49.55953891, Ldot: 19140.30268499 },
+    desc: 'Красная планета: цвет ей придаёт оксид железа в грунте. Здесь находится Олимп — самый высокий известный вулкан Солнечной системы, около 22 км.',
+    facts: [['Температура', '≈ −63 °C (в среднем)'], ['Диаметр', '6 792 км'], ['От Солнца', '227,9 млн км · 1,52 а.е.'],
+            ['Длина года', '687 суток · 1,88 года'], ['Сутки (звёздные)', '24 ч 37 мин'], ['Спутники', '2 (Фобос, Деймос)']] },
+  { id: 'jupiter', name: 'Юпитер', latin: 'JUPITER', type: 'Газовый гигант', color: '#e3b98b', radius: 6.4, aScene: 126,
+    rotDays: 0.41354, tilt: 3.13, poleLon: 248, atmo: { color: '#ffe2b8', halo: 1.045, hi: 0.28, ri: 0.3 },
+    el: { a: 5.20288700, e: 0.04838624, i: 1.30439695, L: 34.39644051, peri: 14.72847983, node: 100.47390909, Ldot: 3034.74612775 },
+    desc: 'Крупнейшая планета: она в 2,5 раза массивнее всех остальных планет вместе взятых. Большое Красное Пятно — шторм больше Земли, который наблюдают уже более 150 лет.',
+    facts: [['Температура', '≈ −110 °C (верх облаков)'], ['Диаметр', '142 984 км'], ['От Солнца', '778,5 млн км · 5,2 а.е.'],
+            ['Длина года', '11,86 земного года'], ['Сутки', '9 ч 56 мин'], ['Спутники', '95+']] },
+  { id: 'saturn', name: 'Сатурн', latin: 'SATURN', type: 'Газовый гигант', color: '#f0d79a', radius: 5.4, aScene: 170,
+    rotDays: 0.44401, tilt: 26.73, poleLon: 79.5, atmo: { color: '#ffe9c0', halo: 1.045, hi: 0.25, ri: 0.28 },
+    el: { a: 9.53667594, e: 0.05386179, i: 2.48599187, L: 49.95424423, peri: 92.59887831, node: 113.66242448, Ldot: 1222.49362201 },
+    desc: 'Газовый гигант с самой яркой системой колец — из льда и камня, толщиной местами всего в десятки метров. Средняя плотность Сатурна меньше плотности воды.',
+    facts: [['Температура', '≈ −140 °C'], ['Диаметр', '120 536 км'], ['От Солнца', '1,43 млрд км · 9,5 а.е.'],
+            ['Длина года', '29,46 земного года'], ['Сутки', '10 ч 33 мин'], ['Спутники', '274']] },
+  { id: 'uranus', name: 'Уран', latin: 'URANUS', type: 'Ледяной гигант', color: '#8fe6ef', radius: 3.4, aScene: 216,
+    rotDays: 0.71833, tilt: 97.77, poleLon: 256, atmo: { color: '#a0f4ff', halo: 1.07, hi: 0.5, ri: 0.5 },
+    el: { a: 19.18916464, e: 0.04725744, i: 0.77263783, L: 313.23810451, peri: 170.95427630, node: 74.01692503, Ldot: 428.48202785 },
+    desc: 'Ледяной гигант, который «лежит на боку»: его ось наклонена на 98°. У Урана самая холодная атмосфера среди планет — до −224 °C.',
+    facts: [['Температура', '≈ −197 °C'], ['Диаметр', '51 118 км'], ['От Солнца', '2,87 млрд км · 19,2 а.е.'],
+            ['Длина года', '84 земных года'], ['Сутки', '17 ч 14 мин, обратное'], ['Спутники', '29']] },
+  { id: 'neptune', name: 'Нептун', latin: 'NEPTUNE', type: 'Ледяной гигант', color: '#5d86ff', radius: 3.3, aScene: 258,
+    rotDays: 0.67125, tilt: 28.32, poleLon: 320, atmo: { color: '#6aa0ff', halo: 1.07, hi: 0.6, ri: 0.55 },
+    el: { a: 30.06992276, e: 0.00859048, i: 1.77004347, L: -55.12002969, peri: 44.96476227, node: 131.78422574, Ldot: 218.45945325 },
+    desc: 'Самая далёкая планета системы. Здесь дуют самые быстрые ветры в Солнечной системе — до 2 100 км/ч.',
+    facts: [['Температура', '≈ −201 °C'], ['Диаметр', '49 528 км'], ['От Солнца', '4,5 млрд км · 30,1 а.е.'],
+            ['Длина года', '164,8 земного года'], ['Сутки', '16 ч 6 мин'], ['Спутники', '16']] },
+];
+const KEY_ORDER = ['sun', 'mercury', 'venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'moon'];
+
+/* =========================================================================
+   ПРОЦЕДУРНЫЕ ТЕКСТУРЫ (Canvas 2D API)
+   ========================================================================= */
+const smooth = (a, b, x) => { let t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+function hex(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function mixInto(o, a, b, t) { o[0] = a[0] + (b[0] - a[0]) * t; o[1] = a[1] + (b[1] - a[1]) * t; o[2] = a[2] + (b[2] - a[2]) * t; return o; }
+function put(d, k, c, a = 255) { d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = a; }
+function gray(d, k, v) { d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255; }
+function mulberry(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function gauss(R) { let u = 0; while (u === 0) u = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * R()); }
+
+// Улучшенный шум Перлина (3D) — выборка по сфере даёт бесшовные текстуры
+function makePerlin(seed) {
+  const p = new Uint8Array(512), perm = new Uint8Array(256), R = mulberry(seed * 7919 + 13);
+  for (let i = 0; i < 256; i++) perm[i] = i;
+  for (let i = 255; i > 0; i--) { const j = (R() * (i + 1)) | 0; const t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+  for (let i = 0; i < 512; i++) p[i] = perm[i & 255];
+  const grad = (h, x, y, z) => {
+    const hh = h & 15, u = hh < 8 ? x : y, v = hh < 4 ? y : (hh === 12 || hh === 14 ? x : z);
+    return ((hh & 1) ? -u : u) + ((hh & 2) ? -v : v);
+  };
+  return (x, y, z) => {
+    let X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
+    x -= X; y -= Y; z -= Z; X &= 255; Y &= 255; Z &= 255;
+    const u = x * x * x * (x * (x * 6 - 15) + 10), v = y * y * y * (y * (y * 6 - 15) + 10), w = z * z * z * (z * (z * 6 - 15) + 10);
+    const A = p[X] + Y, AA = p[A] + Z, AB = p[A + 1] + Z, B = p[X + 1] + Y, BA = p[B] + Z, BB = p[B + 1] + Z;
+    const x1 = x - 1, y1 = y - 1, z1 = z - 1;
+    const a0 = grad(p[AA], x, y, z), a1 = grad(p[BA], x1, y, z), b0 = grad(p[AB], x, y1, z), b1 = grad(p[BB], x1, y1, z);
+    const c0 = grad(p[AA + 1], x, y, z1), c1 = grad(p[BA + 1], x1, y, z1), d0 = grad(p[AB + 1], x, y1, z1), d1 = grad(p[BB + 1], x1, y1, z1);
+    const l0 = a0 + u * (a1 - a0), l1 = b0 + u * (b1 - b0), l2 = c0 + u * (c1 - c0), l3 = d0 + u * (d1 - d0);
+    const m0 = l0 + v * (l1 - l0), m1 = l2 + v * (l3 - l2);
+    return m0 + w * (m1 - m0);
+  };
+}
+function fbm(n, x, y, z, oct, lac = 2.03, gain = 0.5) {
+  let s = 0, a = 1, f = 1, norm = 0;
+  for (let i = 0; i < oct; i++) { s += a * n(x * f + i * 19.1, y * f - i * 7.3, z * f + i * 3.7); norm += a; a *= gain; f *= lac; }
+  return s / norm;
+}
+function runSync(it) { let r; while (!(r = it.next()).done); return r.value; }
+function makeLUT(stops, size = 1024) {
+  const t0 = stops[0][0], t1 = stops[stops.length - 1][0], cols = stops.map((s) => hex(s[1])), arr = new Float32Array(size * 3);
+  let seg = 0;
+  for (let i = 0; i < size; i++) {
+    const t = t0 + (t1 - t0) * i / (size - 1);
+    while (seg < stops.length - 2 && t > stops[seg + 1][0]) seg++;
+    const a = stops[seg][0], b = stops[seg + 1][0], f = clamp((t - a) / (b - a || 1), 0, 1), ca = cols[seg], cb = cols[seg + 1];
+    arr[i * 3] = ca[0] + (cb[0] - ca[0]) * f; arr[i * 3 + 1] = ca[1] + (cb[1] - ca[1]) * f; arr[i * 3 + 2] = ca[2] + (cb[2] - ca[2]) * f;
+  }
+  return { arr, t0, k: (size - 1) / (t1 - t0), max: size - 1 };
+}
+function sampleLUT(L, t, out) {
+  let i = Math.round((t - L.t0) * L.k); i = i < 0 ? 0 : i > L.max ? L.max : i; i *= 3;
+  out[0] = L.arr[i]; out[1] = L.arr[i + 1]; out[2] = L.arr[i + 2]; return out;
+}
+// Равнопромежуточная (equirectangular) развёртка: fn получает точку на единичной сфере.
+// Генератор: отдаёт управление каждые 8 строк, чтобы фоновая догенерация не подвешивала кадр.
+function* paintSphere(W, H, layers, fn) {
+  const imgs = [], datas = [];
+  for (let l = 0; l < layers; l++) { const im = new ImageData(W, H); imgs.push(im); datas.push(im.data); }
+  const cosL = new Float32Array(W), sinL = new Float32Array(W), lons = new Float32Array(W);
+  for (let i = 0; i < W; i++) { const lon = ((i + 0.5) / W) * TAU - Math.PI; lons[i] = lon; cosL[i] = Math.cos(lon); sinL[i] = Math.sin(lon); }
+  for (let j = 0; j < H; j++) {
+    const lat = (0.5 - (j + 0.5) / H) * Math.PI, cl = Math.cos(lat), y = Math.sin(lat);
+    for (let i = 0; i < W; i++) fn(cl * cosL[i], y, -cl * sinL[i], lat, lons[i], datas, (j * W + i) * 4);
+    if ((j & 7) === 7) yield;
+  }
+  return imgs.map((im) => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').putImageData(im, 0, 0); return c; });
+}
+
+/* ---- кратеры (рисуем градиентами Canvas поверх цвета и карты высот) ---- */
+const CRATER_COLOR = (d) => [[0, `rgba(18,16,14,${0.30 * d})`], [0.5, `rgba(18,16,14,${0.22 * d})`], [0.66, `rgba(18,16,14,${0.05 * d})`],
+  [0.75, `rgba(255,250,240,${0.2 * d})`], [0.86, `rgba(255,250,240,${0.05 * d})`], [1, 'rgba(255,250,240,0)']];
+const CRATER_BUMP = (d) => [[0, `rgba(0,0,0,${0.55 * d})`], [0.55, `rgba(0,0,0,${0.42 * d})`], [0.7, 'rgba(128,128,128,0)'],
+  [0.77, `rgba(255,255,255,${0.55 * d})`], [0.9, `rgba(255,255,255,${0.12 * d})`], [1, 'rgba(255,255,255,0)']];
+function crater(ctx, x, y, r, sx, stops) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sx, 1);
+  const R = r * 1.3, g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+  for (const [o, c] of stops) g.addColorStop(o, c);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill(); ctx.restore();
+}
+function* paintCraters(colorC, bumpC, o) {
+  const W = colorC.width, H = colorC.height, R = mulberry(o.seed), cc = colorC.getContext('2d'), bc = bumpC.getContext('2d'), big = [];
+  for (let i = 0; i < o.count; i++) {
+    const ang = o.minR + (o.maxR - o.minR) * Math.pow(R(), o.pow || 3.2);
+    const lat = Math.asin(R() * 1.84 - 0.92), lon = R() * TAU;
+    const cx = lon / TAU * W, cy = (0.5 - lat / Math.PI) * H, r = ang / Math.PI * H, sx = 1 / Math.max(Math.cos(lat), 0.25);
+    const depth = 0.55 + R() * 0.45;
+    for (const off of [-W, 0, W]) {
+      const X = cx + off; if (X + r * sx * 1.3 < 0 || X - r * sx * 1.3 > W) continue;
+      crater(cc, X, cy, r, sx, CRATER_COLOR(depth)); crater(bc, X, cy, r, sx, CRATER_BUMP(depth));
+    }
+    if (ang > o.maxR * 0.5) big.push({ cx, cy, r, sx });
+    if (i % 40 === 39) yield;
+  }
+  return big;
+}
+function paintRays(canvas, big, seed) {
+  const ctx = canvas.getContext('2d'), R = mulberry(seed);
+  for (const b of big.slice(0, 4)) {
+    const n = 16 + ((R() * 12) | 0);
+    for (let k = 0; k < n; k++) {
+      const a = R() * TAU, len = b.r * (3 + R() * 7);
+      ctx.save(); ctx.translate(b.cx, b.cy); ctx.scale(b.sx, 1); ctx.rotate(a);
+      const g = ctx.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(b.r * 0.9, -b.r * 0.1); ctx.lineTo(len, 0); ctx.lineTo(b.r * 0.9, b.r * 0.1); ctx.fill(); ctx.restore();
+    }
+  }
+}
+
+/* ---- Солнце ---- */
+function* genSun(W) {
+  const H = W / 2, nA = makePerlin(7), nB = makePerlin(8), nC = makePerlin(9), c = [0, 0, 0];
+  const L = makeLUT([[0, '#2a0800'], [0.22, '#8a2400'], [0.42, '#d9520a'], [0.58, '#ff8a1e'], [0.72, '#ffb444'], [0.86, '#ffe08a'], [1, '#fff6da']]);
+  return (yield* paintSphere(W, H, 1, (x, y, z, lat, lon, D, k) => {
+    const g = fbm(nA, x * 34, y * 34, z * 34, 3), s = fbm(nB, x * 7, y * 7, z * 7, 3);
+    const al = Math.abs(lat) / DEG, band = smooth(4, 12, al) * smooth(40, 26, al);
+    const sp = nC(x * 4.2, y * 4.2, z * 4.2), pen = band * smooth(0.46, 0.55, sp), umb = band * smooth(0.55, 0.62, sp);
+    const t = 0.66 + g * 0.75 + s * 0.35 - pen * 0.32 - umb * 0.4 + band * smooth(0.28, 0.38, sp) * (1 - pen) * 0.07;
+    put(D[0], k, sampleLUT(L, t, c));
+  }))[0];
+}
+
+/* ---- Меркурий ---- */
+function* genMercury(W) {
+  const H = W / 2, nA = makePerlin(21), nB = makePerlin(22), nC = makePerlin(23), c = [0, 0, 0];
+  const dk = hex('#4a4541'), lt = hex('#8f8982'), br = hex('#aaa197');
+  const [map, bump] = yield* paintSphere(W, H, 2, (x, y, z, lat, lon, D, k) => {
+    const h = fbm(nA, x * 2.4, y * 2.4, z * 2.4, 6), m = fbm(nB, x * 1.2, y * 1.2, z * 1.2, 3);
+    mixInto(c, dk, lt, smooth(-0.4, 0.35, h)); mixInto(c, c, br, smooth(0.05, 0.4, m) * 0.4);
+    const md = 1 + nC(x * 40, y * 40, z * 40) * 0.12; c[0] *= md; c[1] *= md; c[2] *= md;
+    put(D[0], k, c); gray(D[1], k, 128 + h * 160 + (md - 1) * 300);
+  });
+  const big = yield* paintCraters(map, bump, { seed: 5, count: 420, minR: 0.004, maxR: 0.085 });
+  paintRays(map, big, 6);
+  return { map, bump };
+}
+
+/* ---- Венера ---- */
+function* genVenus(W) {
+  const H = W / 2, nA = makePerlin(31), nB = makePerlin(32), c = [0, 0, 0];
+  const L = makeLUT([[0, '#7a5530'], [0.3, '#b68a52'], [0.52, '#d8b272'], [0.75, '#ecd3a0'], [1, '#f8ead0']]);
+  return (yield* paintSphere(W, H, 1, (x, y, z, lat, lon, D, k) => {
+    const w = fbm(nA, x * 1.3, y * 1.3, z * 1.3, 3);
+    const v = fbm(nB, x * 1.8 + w * 1.5, y * 4.2 + w * 0.9, z * 1.8 - w * 1.5, 5);
+    put(D[0], k, sampleLUT(L, 0.56 + v * 1.15 + Math.sin(lat * 5 + w * 3) * 0.05, c));
+  }))[0];
+}
+
+/* ---- Земля: поверхность, рельеф, шероховатость (блики океана), ночные огни, облака ---- */
+function* genEarth(W) {
+  const H = W / 2;
+  const nA = makePerlin(101), nB = makePerlin(202), nC = makePerlin(303), nD = makePerlin(404), nE = makePerlin(505), nF = makePerlin(606);
+  const deep = hex('#020d24'), mid = hex('#06264f'), shal = hex('#0f5679'), coast = hex('#2a8aa0');
+  const forest = hex('#23441a'), grass = hex('#557a30'), sav = hex('#8a8146'), des = hex('#c8a46a'), des2 = hex('#a8744a');
+  const tundra = hex('#5f5d4a'), rock = hex('#675b4e'), snow = hex('#eef3f7'), seaice = hex('#d3e0ea');
+  const c = [0, 0, 0];
+  const [map, bump, rough, lights, clouds] = yield* paintSphere(W, H, 5, (x, y, z, lat, lon, D, k) => {
+    const al = Math.abs(lat) / (Math.PI / 2);
+    const q = nA(x * 1.2 + 3.7, y * 1.2 + 1.1, z * 1.2 - 2.3);
+    const cont = fbm(nB, x * 0.85 + q * 0.45, y * 0.85 - q * 0.35, z * 0.85 + q * 0.45, 2);
+    const det = fbm(nA, x * 2.1 + q * 0.5, y * 2.1, z * 2.1 - q * 0.5, 6);
+    const h = cont * 0.95 + det * 0.5 - 0.035;
+    let bmp = 0, rgh = 80, light = 0;
+    if (h <= 0) {
+      const dep = -h;
+      mixInto(c, coast, shal, smooth(0, 0.025, dep)); mixInto(c, c, mid, smooth(0.025, 0.12, dep)); mixInto(c, c, deep, smooth(0.12, 0.35, dep));
+      const ice = smooth(0.86, 0.92, al + nC(x * 5, y * 5, z * 5) * 0.05);
+      mixInto(c, c, seaice, ice); rgh = 70 + ice * 150; bmp = ice * 30;
+    } else {
+      const e = Math.min(1, h / 0.42), m = fbm(nC, x * 2.4 + 5, y * 2.4, z * 2.4, 3);
+      const temp = 1 - al * 1.04 - e * 0.28 + nD(x * 2.5, y * 2.5, z * 2.5) * 0.1;
+      const belt = Math.exp(-((al - 0.25) * (al - 0.25)) / 0.011);
+      const dry = belt * 0.78 - m * 2.4 - smooth(0.55, 0.25, temp) * 0.6 - 0.08;
+      mixInto(c, forest, grass, smooth(-0.2, 0.25, dry)); mixInto(c, c, sav, smooth(0.2, 0.5, dry));
+      mixInto(c, c, des, smooth(0.45, 0.75, dry)); mixInto(c, c, des2, smooth(0.8, 1.2, dry) * 0.5);
+      mixInto(c, c, tundra, smooth(0.36, 0.18, temp)); mixInto(c, c, rock, smooth(0.5, 0.95, e) * 0.6);
+      const sn = smooth(0.1, 0.02, temp); mixInto(c, c, snow, sn);
+      const md = 1 + nE(x * 48, y * 48, z * 48) * 0.16; c[0] *= md; c[1] *= md; c[2] *= md;
+      bmp = 50 + e * 205 + (md - 1) * 200; rgh = 235 - sn * 50;
+      const pop = smooth(-0.05, 0.3, fbm(nF, x * 2.2, y * 2.2, z * 2.2, 2)) * (1 - smooth(0.5, 0.75, al)) * (1 - sn) * (1 - smooth(0.55, 0.85, dry)) * (1 - smooth(0.35, 0.75, e));
+      if (pop > 0.01) {
+        const s1 = nD(x * 80, y * 80, z * 80), s2 = nE(x * 230, y * 230, z * 230);
+        light = clamp(pop * (1 + 1.5 * smooth(0.05, 0, h)) * smooth(0.1, 0.42, s1 + s2 * 0.35) * 1.6, 0, 1);
+      }
+    }
+    put(D[0], k, c); gray(D[1], k, bmp); gray(D[2], k, rgh);
+    D[3][k] = 255 * light; D[3][k + 1] = 190 * light; D[3][k + 2] = 110 * light; D[3][k + 3] = 255;
+    const cq = nD(x * 1.6 + 9, y * 1.6, z * 1.6);
+    const cv = fbm(nE, x * 2.8 + cq * 0.9, y * 5.2 + cq * 0.4, z * 2.8 - cq * 0.9, 6);
+    const wisp = 1 - Math.abs(nC(x * 7 + cq * 2, y * 16, z * 7 - cq * 2));
+    let ca = smooth(0.04, 0.36, cv + Math.cos(lat * 6) * 0.06 + (wisp - 0.7) * 0.12);
+    ca = ca * ca * (0.75 + 0.25 * wisp); const cs = 238 + 17 * ca;
+    D[4][k] = cs; D[4][k + 1] = cs; D[4][k + 2] = cs; D[4][k + 3] = 250 * ca;
+  });
+  return { map, bump, rough, lights, clouds };
+}
+
+/* ---- Луна ---- */
+function* genMoon(W) {
+  const H = W / 2, nA = makePerlin(41), nB = makePerlin(42), nC = makePerlin(43), c = [0, 0, 0];
+  const hi = hex('#b9b6b1'), lo = hex('#86837f'), mare = hex('#4d4c4e');
+  const [map, bump] = yield* paintSphere(W, H, 2, (x, y, z, lat, lon, D, k) => {
+    const h = fbm(nA, x * 2.4, y * 2.4, z * 2.4, 6);
+    const m = smooth(0.02, 0.13, fbm(nB, x * 1.1, y * 1.1, z * 1.1, 4) + Math.max(0, -x) * 0.16 - 0.05);
+    mixInto(c, lo, hi, smooth(-0.4, 0.4, h)); mixInto(c, c, mare, m * 0.85);
+    const md = 1 + nC(x * 40, y * 40, z * 40) * 0.1; c[0] *= md; c[1] *= md; c[2] *= md;
+    put(D[0], k, c); gray(D[1], k, 110 + h * 130 + (1 - m) * 40 + (md - 1) * 250);
+  });
+  const big = yield* paintCraters(map, bump, { seed: 9, count: 320, minR: 0.004, maxR: 0.09 });
+  paintRays(map, big, 10);
+  return { map, bump };
+}
+
+/* ---- Марс ---- */
+function* genMars(W) {
+  const H = W / 2, nA = makePerlin(51), nB = makePerlin(52), nC = makePerlin(53), nD = makePerlin(54), c = [0, 0, 0];
+  const base = hex('#b0532b'), lightC = hex('#d07c46'), dark = hex('#5b2a16'), dark2 = hex('#7b3a1d'), dust = hex('#c98e5e'), ice = hex('#f2ebe4');
+  const [map, bump] = yield* paintSphere(W, H, 2, (x, y, z, lat, lon, D, k) => {
+    const al = Math.abs(lat) / (Math.PI / 2);
+    const h = fbm(nA, x * 1.8, y * 1.8, z * 1.8, 6), w = nB(x * 1.1, y * 1.1, z * 1.1);
+    const alb = fbm(nC, x * 1.5 + w * 0.8, y * 1.5, z * 1.5 - w * 0.8, 4);
+    mixInto(c, dark2, base, smooth(-0.35, 0.05, h)); mixInto(c, c, lightC, smooth(0.05, 0.4, h) * 0.7);
+    mixInto(c, c, dark, smooth(0.04, 0.24, alb) * 0.72); mixInto(c, c, dust, smooth(-0.08, -0.3, alb) * 0.35);
+    const md = 1 + nD(x * 36, y * 36, z * 36) * 0.1; c[0] *= md; c[1] *= md; c[2] *= md;
+    const capT = lat > 0 ? 0.83 : 0.87, cap = smooth(capT, capT + 0.05, al + nD(x * 4, y * 4, z * 4) * 0.05);
+    mixInto(c, c, ice, cap);
+    put(D[0], k, c); gray(D[1], k, 128 + h * 170 + (md - 1) * 250 + cap * 30);
+  });
+  yield* paintCraters(map, bump, { seed: 12, count: 110, minR: 0.004, maxR: 0.07 });
+  return { map, bump };
+}
+
+/* ---- газовые и ледяные гиганты: широтные полосы + турбулентность + вихри ---- */
+function* genGiant(W, o) {
+  const H = W / 2, L = makeLUT(o.stops), nA = makePerlin(o.seed), nB = makePerlin(o.seed + 1), nC = makePerlin(o.seed + 2), c = [0, 0, 0];
+  const white = hex(o.stormColor || '#f4ede0');
+  const spots = (o.spots || []).map((s) => ({ ...s, col: hex(s.color), collarCol: s.collar ? hex(s.collar) : null, lat: s.lat * DEG }));
+  return (yield* paintSphere(W, H, 1, (x, y, z, lat, lon, D, k) => {
+    let sLat = lat, sMix = 0, sCol = null;
+    for (const s of spots) {
+      let dl = lon - s.lon; dl -= Math.round(dl / TAU) * TAU;
+      const dx = dl * Math.cos(lat) / s.a, dy = (lat - s.lat) / s.b, q2 = dx * dx + dy * dy;
+      if (q2 < 5) {
+        const q = Math.sqrt(q2), ang = s.swirl * Math.pow(Math.max(0, 1 - q / 2.2), 2);
+        sLat = s.lat + (dx * Math.sin(ang) + dy * Math.cos(ang)) * s.b;
+        if (q < 1.15) { sMix = smooth(1.15, 0.5, q) * s.strength; sCol = s.col; }
+        else if (s.collar && q < 1.9) { sMix = smooth(1.15, 1.35, q) * smooth(1.9, 1.45, q) * 0.55; sCol = s.collarCol; }
+      }
+    }
+    const ts = o.ts, t1 = fbm(nA, x * ts, y * ts * 4.5, z * ts, 5);
+    const t2 = nB(x * ts * 3 + t1 * 2, y * ts * 16, z * ts * 3 - t1 * 2);
+    const latDeg = sLat / DEG + t1 * o.turb + t2 * o.fine;
+    sampleLUT(L, latDeg, c);
+    if (sCol) mixInto(c, c, sCol, sMix);
+    if (o.storms) {
+      const st = nC(x * o.storms[2], y * o.storms[3], z * o.storms[2]);
+      mixInto(c, c, white, smooth(o.storms[0], o.storms[1], st) * o.storms[4] * (o.stormLat ? smooth(o.stormLat[0], o.stormLat[1], Math.abs(lat / DEG)) * smooth(o.stormLat[3], o.stormLat[2], Math.abs(lat / DEG)) : 1));
+    }
+    if (o.pole) mixInto(c, c, hex(o.pole[1]), smooth(o.pole[0], 90, lat / DEG) * o.pole[2]);
+    const br = 1 + Math.sin(latDeg * o.bandF) * o.bandA + t2 * o.streak;
+    c[0] *= br; c[1] *= br; c[2] *= br;
+    put(D[0], k, c);
+  }))[0];
+}
+const genJupiter = (W) => genGiant(W, {
+  seed: 61, ts: 2.2, turb: 5.2, fine: 2.2, bandF: 1.4, bandA: 0.06, streak: 0.09, storms: [0.5, 0.66, 8, 16, 0.4], stormLat: [8, 14, 60, 50],
+  stops: [[-90, '#857e76'], [-62, '#958675'], [-50, '#b29d80'], [-42, '#d4c1a0'], [-37, '#a98763'], [-31, '#dccbaa'], [-25, '#d9c4a0'],
+    [-19.5, '#ad7a52'], [-14, '#8f5d3d'], [-8.5, '#a8744d'], [-6, '#e3d2b2'], [0, '#efe0c2'], [5, '#e6d4b4'], [8, '#9e6a46'], [13, '#8b5838'],
+    [18, '#a3714c'], [21, '#e0cfae'], [27, '#d7c3a1'], [32, '#a27e5e'], [37, '#cdb998'], [45, '#b8a283'], [55, '#9c8a73'], [90, '#827a71']],
+  spots: [{ lat: -22, lon: 1.2, a: 0.165, b: 0.088, color: '#b9553a', strength: 0.9, swirl: 3.0, collar: '#f0e4cc' },
+          { lat: -33.5, lon: -0.6, a: 0.05, b: 0.03, color: '#efe2cc', strength: 0.75, swirl: 2.0 },
+          { lat: -40, lon: 2.6, a: 0.035, b: 0.022, color: '#f1e6d2', strength: 0.7, swirl: 1.6 }],
+});
+const genSaturn = (W) => genGiant(W, {
+  seed: 71, ts: 1.6, turb: 1.2, fine: 0.45, bandF: 0.9, bandA: 0.035, streak: 0.04, pole: [74, '#93a0a6', 0.55],
+  stops: [[-90, '#a39780'], [-70, '#b6a682'], [-50, '#cbb88d'], [-35, '#dccb9e'], [-22, '#d4bd8c'], [-12, '#e6d4a6'], [0, '#efdfb3'],
+    [10, '#e8d6a8'], [20, '#d6bf8e'], [30, '#e0cfa2'], [42, '#cbb68a'], [55, '#c0ad84'], [70, '#a9a089'], [90, '#8f97a0']],
+});
+const genUranus = (W) => genGiant(W, {
+  seed: 81, ts: 1.2, turb: 1.0, fine: 0.3, bandF: 0.6, bandA: 0.025, streak: 0.015, pole: [48, '#bfe6ea', 0.45],
+  stops: [[-90, '#6aaab6'], [-40, '#76b6c1'], [0, '#80bfca'], [30, '#8bc8d2'], [55, '#9ad3db'], [90, '#b2e0e5']],
+});
+const genNeptune = (W) => genGiant(W, {
+  seed: 91, ts: 1.6, turb: 3.0, fine: 1.5, bandF: 0.8, bandA: 0.05, streak: 0.08, storms: [0.44, 0.64, 3, 26, 0.45], stormLat: [12, 20, 55, 45],
+  stormColor: '#e9f1ff',
+  stops: [[-90, '#2a47a3'], [-70, '#3459bd'], [-50, '#4472d6'], [-30, '#2d50b5'], [-15, '#3561c8'], [0, '#3d6bd2'], [20, '#3158bf'],
+    [45, '#4168cf'], [70, '#3557b8'], [90, '#2b4aa6']],
+  spots: [{ lat: -22, lon: 0.4, a: 0.14, b: 0.07, color: '#1a2d72', strength: 0.8, swirl: 2.0 },
+          { lat: -28.5, lon: 0.55, a: 0.08, b: 0.018, color: '#eef4ff', strength: 0.75, swirl: 0 }],
+});
+
+/* ---- кольца: радиальный профиль ---- */
+function ringCanvas(W, fn) {
+  const c = document.createElement('canvas'); c.width = W; c.height = 4;
+  const ctx = c.getContext('2d'), im = ctx.createImageData(W, 4), R = mulberry(W + 3), rnd = Array.from({ length: W + 80 }, R);
+  const vn = (i, s) => { const f = i / s, i0 = Math.floor(f), t = f - i0; return rnd[i0] * (1 - t) + rnd[i0 + 1] * t; };
+  for (let i = 0; i < W; i++) {
+    const n = (vn(i, 1.5) * 0.3 + vn(i, 5) * 0.3 + vn(i, 16) * 0.25 + vn(i, 47) * 0.15) * 2 - 1;
+    const [r, g, b, a] = fn((i + 0.5) / W, n);
+    for (let j = 0; j < 4; j++) { const k = (j * W + i) * 4; im.data[k] = r; im.data[k + 1] = g; im.data[k + 2] = b; im.data[k + 3] = clamp(a, 0, 1) * 255; }
+  }
+  ctx.putImageData(im, 0, 0); return c;
+}
+const SAT_RING = [1.24, 2.34];
+function genSaturnRings() {
+  return ringCanvas(1024, (f, n) => {
+    const r = SAT_RING[0] + f * (SAT_RING[1] - SAT_RING[0]);
+    if (r < 1.527) return [150 + n * 10, 136 + n * 10, 118 + n * 8, 0.1 + 0.12 * smooth(1.24, 1.5, r) + n * 0.05];          // кольцо C
+    if (r < 1.951) return [226 + n * 14, 210 + n * 14, 176 + n * 12, 0.62 + 0.26 * smooth(1.53, 1.72, r) + n * 0.12];        // кольцо B
+    if (r < 2.027) return [110, 102, 90, 0.05 + n * 0.03];                                                                    // щель Кассини
+    if (r < 2.269) { let a = 0.56 + n * 0.09; if (Math.abs(r - 2.214) < 0.0045) a = 0.03; if (Math.abs(r - 2.262) < 0.002) a *= 0.3;
+                     return [210 + n * 12, 195 + n * 12, 165 + n * 10, a]; }                                                   // кольцо A + щель Энке
+    if (r > 2.318 && r < 2.33) return [205, 195, 175, 0.32];                                                                  // кольцо F
+    return [200, 190, 170, 0];
+  });
+}
+const URA_RING = [1.6, 2.06];
+function genUranusRings() {
+  const rings = [[1.637, 0.002, 0.35], [1.652, 0.002, 0.35], [1.666, 0.002, 0.4], [1.75, 0.003, 0.4], [1.786, 0.003, 0.4], [1.834, 0.0025, 0.35],
+                 [1.863, 0.003, 0.4], [1.9, 0.004, 0.5], [2.0, 0.009, 0.8]];
+  return ringCanvas(1024, (f) => {
+    const r = URA_RING[0] + f * (URA_RING[1] - URA_RING[0]); let a = 0.02;
+    for (const [rr, w, al] of rings) a = Math.max(a, al * 0.6 * smooth(w, w * 0.4, Math.abs(r - rr)));
+    return [160, 170, 180, a];
+  });
+}
+
+/* ---- небо: Млечный Путь и туманности ---- */
+let GAL_N, GAL_U, GAL_V;
+function* genSky(W) {
+  const H = W / 2, nA = makePerlin(131), nB = makePerlin(132), nC = makePerlin(133), c = [0, 0, 0];
+  return (yield* paintSphere(W, H, 1, (x, y, z, lat, lon, D, k) => {
+    const gl = x * GAL_N.x + y * GAL_N.y + z * GAL_N.z, gc = x * GAL_U.x + y * GAL_U.y + z * GAL_U.z;
+    const cl = fbm(nA, x * 2.6, y * 2.6, z * 2.6, 4) * 0.5 + 0.5, g2 = gl + (cl - 0.5) * 0.12;
+    const band = Math.exp(-g2 * g2 / 0.018), wide = Math.exp(-gl * gl / 0.12), bulge = Math.exp(-(1 - gc) * 2.2);
+    let I = (band * 0.7 + wide * 0.22) * (0.3 + 0.9 * bulge) * (0.35 + 0.95 * cl);
+    I *= 1 - smooth(-0.05, 0.25, fbm(nB, x * 4, y * 4, z * 4, 4)) * Math.exp(-g2 * g2 / 0.005) * 0.62;
+    const n1 = smooth(0.15, 0.55, nC(x * 1.4, y * 1.4, z * 1.4)), n2 = smooth(0.2, 0.6, nC(x * 1.9 + 7, y * 1.9, z * 1.9 - 3));
+    c[0] = I * (205 + 60 * bulge) + n1 * 34 + n2 * 6; c[1] = I * (190 + 36 * bulge) + n1 * 10 + n2 * 25; c[2] = I * 200 + n1 * 48 + n2 * 40;
+    put(D[0], k, c);
+  }))[0];
+}
+
+/* ---- спрайты свечения ---- */
+function radialCanvas(stops, size = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d'), g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, size, size); return c;
+}
+function raysCanvas(size = 512) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d'), R = mulberry(77), h = size / 2;
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 46; i++) {
+    const a = R() * TAU, len = h * (0.45 + R() * 0.55), w = 1 + R() * 3.2;
+    ctx.save(); ctx.translate(h, h); ctx.rotate(a);
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, `rgba(255,220,170,${0.18 + R() * 0.2})`); g.addColorStop(1, 'rgba(255,180,120,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -w); ctx.lineTo(len, 0); ctx.lineTo(0, w); ctx.fill(); ctx.restore();
+  }
+  return c;
+}
+
+/* =========================================================================
+   ОРБИТАЛЬНАЯ МЕХАНИКА
+   ========================================================================= */
+function orbitBasis(el) {
+  const w = (el.peri - el.node) * DEG, O = el.node * DEG, I = el.i * DEG;
+  const cw = Math.cos(w), sw = Math.sin(w), cO = Math.cos(O), sO = Math.sin(O), cI = Math.cos(I), sI = Math.sin(I);
+  return { P: [cw * cO - sw * sO * cI, cw * sO + sw * cO * cI, sw * sI], Q: [-sw * cO - cw * sO * cI, -sw * sO + cw * cO * cI, cw * sI], b: Math.sqrt(1 - el.e * el.e) };
+}
+function eclAtE(el, B, E, out) {
+  const xp = el.a * (Math.cos(E) - el.e), yp = el.a * B.b * Math.sin(E);
+  out[0] = B.P[0] * xp + B.Q[0] * yp; out[1] = B.P[1] * xp + B.Q[1] * yp; out[2] = B.P[2] * xp + B.Q[2] * yp; return out;
+}
+function meanAnomaly(el, d) { let M = (el.L + el.Ldot * d / 36525 - el.peri) % 360; if (M < 0) M += 360; return M * DEG; }
+function solveKepler(M, e) {
+  let E = M + e * Math.sin(M);
+  for (let k = 0; k < 10; k++) { const dE = (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E)); E -= dE; if (Math.abs(dE) < 1e-9) break; }
+  return E;
+}
+// эклиптика (X,Y,Z; Z — север) → сцена Three.js (Y — вверх)
+const eclToScene = (v, k, out) => out.set(v[0] * k, v[2] * k, -v[1] * k);
+
+/* =========================================================================
+   ГЛАВНАЯ ПРОГРАММА
+   ========================================================================= */
+let THREE, OrbitControls, EffectComposer, RenderPass, UnrealBloomPass, OutputPass;
+
+async function main() {
+  log('Загрузка графического ядра Three.js…', 0.03);
+  try {
+    THREE = await import('three');
+    [{ OrbitControls }, { EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+      import('three/addons/controls/OrbitControls.js'),
+      import('three/addons/postprocessing/EffectComposer.js'),
+      import('three/addons/postprocessing/RenderPass.js'),
+      import('three/addons/postprocessing/UnrealBloomPass.js'),
+      import('three/addons/postprocessing/OutputPass.js'),
+    ]);
+  } catch (err) {
+    console.error(err);
+    return fail('НЕТ СВЯЗИ С CDN', 'Не удалось загрузить Three.js с cdn.jsdelivr.net.<br>Сайт работает без сервера и сборки, но библиотеке нужен интернет —<br>проверьте подключение и обновите страницу.');
+  }
+  log(`Three.js r${THREE.REVISION} загружен`, 0.08);
+
+  /* ---------- рендерер ---------- */
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  } catch (err) {
+    console.error(err);
+    return fail('WEBGL НЕДОСТУПЕН', 'Браузер не смог создать WebGL-контекст.<br>Включите аппаратное ускорение или откройте сайт в Chrome, Edge, Firefox или Safari.');
+  }
+  const PR = Math.min(window.devicePixelRatio || 1, 1.75);
+  renderer.setPixelRatio(PR);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.domElement.id = 'scene';
+  document.body.prepend(renderer.domElement);
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 30000);
+  camera.position.set(-420, 840, 1950);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.06;
+  controls.rotateSpeed = 0.55; controls.zoomSpeed = 0.9; controls.panSpeed = 0.7;
+  controls.minDistance = 4; controls.maxDistance = 1900;
+  controls.enabled = false;
+
+  GAL_N = new THREE.Vector3(0.55, 0.5, -0.67).normalize();
+  GAL_U = new THREE.Vector3().crossVectors(GAL_N, new THREE.Vector3(0, 1, 0)).normalize();
+  GAL_V = new THREE.Vector3().crossVectors(GAL_N, GAL_U).normalize();
+
+  /* ---------- генерация текстур ----------
+     Сначала — быстрый проход в низком разрешении (сцена стартует почти сразу),
+     затем полноразмерные текстуры догенерируются в фоне и подменяются на лету. */
+  const C = {};
+  const TEXJOBS = {
+    sky: { gen: genSky, lo: 512, hi: 1024, label: 'Звёздное небо и Млечный Путь' },
+    sun: { gen: genSun, lo: 256, hi: 1024, label: 'Солнце: фотосфера и грануляция' },
+    mercury: { gen: genMercury, lo: 256, hi: 1024, label: 'Меркурий: кратерный рельеф' },
+    venus: { gen: genVenus, lo: 256, hi: 1024, label: 'Венера: облачный покров' },
+    earth: { gen: genEarth, lo: 256, hi: 1024, label: 'Земля: континенты, океаны, облака, огни городов' },
+    moon: { gen: genMoon, lo: 256, hi: 1024, label: 'Луна: моря и кратеры' },
+    mars: { gen: genMars, lo: 256, hi: 1024, label: 'Марс: оксид железа и полярные шапки' },
+    jupiter: { gen: genJupiter, lo: 256, hi: 1024, label: 'Юпитер: облачные пояса и Большое Красное Пятно' },
+    saturn: { gen: genSaturn, lo: 256, hi: 1024, label: 'Сатурн: атмосфера и система колец' },
+    uranus: { gen: genUranus, lo: 128, hi: 512, label: 'Уран: метановая дымка и кольца' },
+    neptune: { gen: genNeptune, lo: 256, hi: 1024, label: 'Нептун: Большое Тёмное Пятно' },
+  };
+  const keys = Object.keys(TEXJOBS);
+  for (let i = 0; i < keys.length; i++) {
+    const j = TEXJOBS[keys[i]];
+    log(j.label, 0.1 + 0.78 * i / keys.length);
+    if (i % 3 === 0) await yieldFrame();
+    C[keys[i]] = runSync(j.gen(j.lo));
+  }
+  C.satRing = genSaturnRings(); C.uraRing = genUranusRings();
+  log('Сборка сцены и шейдеров…', 0.9);
+  await yieldFrame();
+
+  const tex = (canvas, { srgb = true, mirrorV = false, clampS = false } = {}) => {
+    const t = new THREE.CanvasTexture(canvas);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = clampS ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    t.wrapT = mirrorV ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
+    t.anisotropy = maxAniso;
+    return t;
+  };
+
+  /* ---------- свет ---------- */
+  scene.add(new THREE.PointLight(0xfff3e4, 3.6, 0, 0));      // decay 0 — внешние планеты не тонут во тьме
+  scene.add(new THREE.AmbientLight(0x5a6890, 0.16));
+
+  /* ---------- небо и звёзды (следуют за камерой → «бесконечно далеко») ---------- */
+  const skyGroup = new THREE.Group(); scene.add(skyGroup);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(9000, 64, 32),
+    new THREE.MeshBasicMaterial({ map: tex(C.sky), side: THREE.BackSide, depthWrite: false, color: 0xffffff }));
+  sky.renderOrder = -10; skyGroup.add(sky);
+
+  const starMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uPR: { value: PR } },
+    vertexShader: `
+      attribute float aSize; attribute vec3 aColor; attribute float aPhase;
+      uniform float uTime; uniform float uPR; varying vec3 vColor;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float tw = 0.8 + 0.2 * sin(uTime * (0.6 + aPhase * 2.4) + aPhase * 61.0);
+        vColor = aColor * tw;
+        gl_PointSize = aSize * uPR * 1.8;
+      }`,
+    fragmentShader: `
+      varying vec3 vColor;
+      void main(){
+        vec2 c = gl_PointCoord * 2.0 - 1.0; float r2 = dot(c, c);
+        if (r2 > 1.0) discard;
+        float a = exp(-r2 * 16.0) + 0.06 * exp(-r2 * 3.0) * (1.0 - r2);
+        gl_FragColor = vec4(vColor * a, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  {
+    const N1 = 9000, N2 = 7000, N = N1 + N2, R = mulberry(99);
+    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), siz = new Float32Array(N), ph = new Float32Array(N);
+    const pal = [[0.62, 0.74, 1.0], [0.8, 0.87, 1.0], [1, 1, 1], [1, 0.96, 0.88], [1, 0.87, 0.7], [1, 0.75, 0.55], [1, 0.62, 0.45]];
+    const cum = [0.05, 0.17, 0.45, 0.66, 0.82, 0.94, 1.01];
+    const v = new THREE.Vector3();
+    for (let i = 0; i < N; i++) {
+      if (i < N1) { const u = R() * 2 - 1, a = R() * TAU, s = Math.sqrt(1 - u * u); v.set(s * Math.cos(a), u, s * Math.sin(a)); }
+      else {
+        const a = R() < 0.45 ? gauss(R) * 0.9 : R() * TAU;
+        v.copy(GAL_U).multiplyScalar(Math.cos(a)).addScaledVector(GAL_V, Math.sin(a)).addScaledVector(GAL_N, gauss(R) * 0.07).normalize();
+      }
+      v.multiplyScalar(7000); pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+      const m = Math.pow(R(), i < N1 ? 9 : 14), r = R(); let p = 0; while (cum[p] < r) p++;
+      const br = Math.min(0.84, (i < N1 ? 0.3 : 0.2) + R() * 0.4 + m * 0.9);
+      col[i * 3] = pal[p][0] * br; col[i * 3 + 1] = pal[p][1] * br; col[i * 3 + 2] = pal[p][2] * br;
+      siz[i] = (i < N1 ? 1.5 : 1.2) + m * 3.6 + R() * 0.6; ph[i] = R();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(siz, 1)); g.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
+    const stars = new THREE.Points(g, starMat); stars.renderOrder = -9; stars.frustumCulled = false; skyGroup.add(stars);
+  }
+
+  /* ---------- шейдеры атмосферы ---------- */
+  const atmoVS = `
+    varying vec3 vN; varying vec3 vV; varying vec3 vWN; varying vec3 vWP;
+    void main(){
+      vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz;
+      vWN = normalize(mat3(modelMatrix) * normal);
+      vec4 mv = viewMatrix * wp; vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const haloFS = `
+    uniform vec3 uColor; uniform float uInt; uniform float uLimb;
+    varying vec3 vN; varying vec3 vV; varying vec3 vWN; varying vec3 vWP;
+    void main(){
+      float a = pow(clamp(-dot(vN, vV) / uLimb, 0.0, 1.0), 3.2);
+      float s = smoothstep(-0.3, 0.55, dot(vWN, normalize(-vWP)));
+      gl_FragColor = vec4(uColor * a * s * uInt, 1.0);
+    }`;
+  const rimFS = `
+    uniform vec3 uColor; uniform float uInt;
+    varying vec3 vN; varying vec3 vV; varying vec3 vWN; varying vec3 vWP;
+    void main(){
+      float f = pow(1.0 - clamp(dot(vN, vV), 0.0, 1.0), 2.6);
+      float s = smoothstep(-0.25, 0.6, dot(vWN, normalize(-vWP)));
+      gl_FragColor = vec4(uColor * f * s * uInt, 1.0);
+    }`;
+  function addAtmosphere(parent, radius, a) {
+    const col = new THREE.Color(a.color);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(radius * a.halo, 64, 48), new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: col }, uInt: { value: a.hi }, uLimb: { value: Math.sqrt(1 - 1 / (a.halo * a.halo)) } },
+      vertexShader: atmoVS, fragmentShader: haloFS, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const rim = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.006, 64, 48), new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: col }, uInt: { value: a.ri } },
+      vertexShader: atmoVS, fragmentShader: rimFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    parent.add(halo, rim);
+  }
+
+  /* ---------- шейдер орбит: «хвост» яркости за планетой ---------- */
+  const orbitVS = `attribute float aPhase; varying float vPhase; varying vec3 vWP;
+    void main(){ vPhase = aPhase; vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+  const orbitFS = `uniform vec3 uColor; uniform float uPhase; uniform float uOpacity; uniform float uHi; uniform vec3 uCenter; uniform float uGap;
+    varying float vPhase; varying vec3 vWP;
+    void main(){
+      float d = fract(uPhase - vPhase);
+      float trail = pow(1.0 - d, 7.0);
+      float a = (0.14 + 0.18 * uHi + 0.85 * trail) * uOpacity * smoothstep(uGap, uGap * 2.2, distance(vWP, uCenter));
+      gl_FragColor = vec4(uColor * (0.7 + 1.3 * trail + 0.5 * uHi), a);
+    }`;
+  const orbitGroup = new THREE.Group(); scene.add(orbitGroup);
+  const orbitMats = [];
+  function orbitMaterial(color) {
+    const m = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uPhase: { value: 0 }, uOpacity: { value: 1 }, uHi: { value: 0 },
+                  uCenter: { value: new THREE.Vector3() }, uGap: { value: 1 } },
+      vertexShader: orbitVS, fragmentShader: orbitFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    orbitMats.push(m); return m;
+  }
+
+  /* ---------- шейдер колец (с тенью планеты) ---------- */
+  const ringVS = `varying vec2 vUv; varying vec3 vWP;
+    void main(){ vUv = uv; vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+  const ringFS = `uniform sampler2D uMap; uniform vec3 uCenter; uniform float uR; uniform vec3 uN; uniform float uBright;
+    varying vec2 vUv; varying vec3 vWP;
+    void main(){
+      vec4 tex = texture2D(uMap, vec2(vUv.x, 0.5));
+      if (tex.a < 0.004) discard;
+      vec3 L = normalize(-vWP); vec3 toC = uCenter - vWP; float t = dot(toC, L); float sh = 1.0;
+      if (t > 0.0) sh = mix(0.04, 1.0, smoothstep(uR * 0.97, uR * 1.03, length(toC - L * t)));
+      vec3 V = normalize(cameraPosition - vWP);
+      float side = (dot(uN, L) * dot(uN, V)) >= 0.0 ? 1.0 : 0.5;
+      float phase = 0.8 + 0.35 * abs(dot(uN, L));
+      gl_FragColor = vec4(tex.rgb * sh * side * phase * uBright, tex.a);
+    }`;
+  function makeRing(innerR, outerR, canvas, bright) {
+    const g = new THREE.RingGeometry(innerR, outerR, 256, 3), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i)) - innerR) / (outerR - innerR), 0.5);
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: tex(canvas, { clampS: true }) }, uCenter: { value: new THREE.Vector3() }, uR: { value: 0 },
+                  uN: { value: new THREE.Vector3(0, 1, 0) }, uBright: { value: bright } },
+      vertexShader: ringVS, fragmentShader: ringFS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(g, mat); mesh.rotation.x = -Math.PI / 2; return mesh;
+  }
+
+  /* ---------- Солнце ---------- */
+  const bodies = [], byId = {};
+  const sunGroup = new THREE.Group(); scene.add(sunGroup);
+  const sunMat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: tex(C.sun, { mirrorV: true }) }, uTime: { value: 0 }, uBoost: { value: 2.3 } },
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform sampler2D uMap; uniform float uTime; uniform float uBoost; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      void main(){
+        vec3 c1 = texture2D(uMap, vec2(vUv.x + uTime * 0.0035, vUv.y)).rgb;
+        vec3 c2 = texture2D(uMap, vec2(vUv.x * 2.0 - uTime * 0.0052, vUv.y * 2.0 + 0.13)).rgb;
+        float m = 0.5 + 0.5 * sin(uTime * 0.8 + c1.r * 9.0 + vUv.y * 24.0 + c2.g * 6.0);
+        vec3 col = mix(c1, (c1 + c2) * 0.55, m * 0.65);
+        float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0);
+        col *= 0.38 + 0.62 * pow(mu, 0.45);
+        col += vec3(1.0, 0.5, 0.12) * pow(1.0 - mu, 3.0) * 0.55;
+        gl_FragColor = vec4(col * uBoost, 1.0);
+      }`,
+  });
+  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(10, 128, 64), sunMat); sunGroup.add(sunMesh);
+  const glowTex = tex(radialCanvas([[0, 'rgba(255,255,255,1)'], [0.1, 'rgba(255,238,200,0.9)'], [0.22, 'rgba(255,196,120,0.42)'],
+    [0.42, 'rgba(255,140,60,0.13)'], [0.7, 'rgba(255,110,40,0.035)'], [1, 'rgba(255,100,30,0)']]));
+  const mkSprite = (map, color, opacity, sx, sy = sx, rot = 0) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.scale.set(sx, sy, 1); s.material.rotation = rot; sunGroup.add(s); return s;
+  };
+  const glowA = mkSprite(glowTex, new THREE.Color(1.6, 1.15, 0.7), 1, 78);
+  const glowB = mkSprite(glowTex, new THREE.Color(1.0, 0.6, 0.3), 0.4, 200);
+  const rays = mkSprite(tex(raysCanvas()), new THREE.Color(1.3, 1.0, 0.7), 0.55, 150);
+  const streak = mkSprite(glowTex, new THREE.Color(0.7, 0.85, 1.4), 0.3, 420, 7);
+  const sunBody = { def: BODIES[0], id: 'sun', radius: 10, node: sunGroup, mesh: sunMesh, worldPos: new THREE.Vector3(), viewDist: 46, bound: 1.05 };
+  bodies.push(sunBody); byId.sun = sunBody;
+
+  /* ---------- планеты ---------- */
+  const spinRate = (rotDays) => TAU * 0.02 / Math.sqrt(rotDays);   // визуально замедленное вращение, рад / сим. сутки
+  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o });
+  const materials = {
+    mercury: () => std({ map: tex(C.mercury.map), bumpMap: tex(C.mercury.bump, { srgb: false }), bumpScale: 2.4 }),
+    venus: () => std({ map: tex(C.venus), roughness: 0.92 }),
+    earth: () => {
+      const m = std({ map: tex(C.earth.map), bumpMap: tex(C.earth.bump, { srgb: false }), bumpScale: 1.6,
+        roughnessMap: tex(C.earth.rough, { srgb: false }), emissiveMap: tex(C.earth.lights), emissive: new THREE.Color(1, 0.86, 0.62), emissiveIntensity: 1.7 });
+      // огни городов видны только на ночной стороне
+      m.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { vec3 sunV = (viewMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            float nd = dot(normal, normalize(sunV + vViewPosition));
+            totalEmissiveRadiance *= smoothstep(0.12, -0.22, nd); }`);
+      };
+      return m;
+    },
+    moon: () => std({ map: tex(C.moon.map), bumpMap: tex(C.moon.bump, { srgb: false }), bumpScale: 2.4 }),
+    mars: () => std({ map: tex(C.mars.map), bumpMap: tex(C.mars.bump, { srgb: false }), bumpScale: 1.8 }),
+    jupiter: () => std({ map: tex(C.jupiter) }),
+    saturn: () => std({ map: tex(C.saturn) }),
+    uranus: () => std({ map: tex(C.uranus) }),
+    neptune: () => std({ map: tex(C.neptune) }),
+  };
+  const tmpEcl = [0, 0, 0];
+
+  for (const def of BODIES) {
+    if (def.id === 'sun' || def.parent) continue;
+    const orbitNode = new THREE.Group(); scene.add(orbitNode);
+    const tilt = new THREE.Group(); tilt.rotation.order = 'YXZ';
+    tilt.rotation.y = (def.poleLon - 90) * DEG; tilt.rotation.x = -def.tilt * DEG; orbitNode.add(tilt);
+    const seg = def.radius > 3 ? 112 : 80;
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(def.radius, seg, seg * 0.7 | 0), materials[def.id]());
+    mesh.rotation.y = Math.random() * TAU; tilt.add(mesh);
+    if (def.atmo) addAtmosphere(orbitNode, def.radius, def.atmo);
+    const b = { def, id: def.id, radius: def.radius, node: orbitNode, tilt, mesh, worldPos: new THREE.Vector3(), viewDist: def.radius * 4.6,
+                bound: def.atmo ? def.atmo.halo + 0.02 : 1.02, basis: orbitBasis(def.el), k: def.aScene / def.el.a, spin: spinRate(def.rotDays),
+                ecl: [0, 0, 0], M: 0, rAU: 1 };
+    // линия орбиты
+    const N = 720, pos = new Float32Array((N + 1) * 3), ph = new Float32Array(N + 1), pv = new THREE.Vector3();
+    for (let i = 0; i <= N; i++) {
+      const E = i / N * TAU;
+      eclToScene(eclAtE(def.el, b.basis, E, tmpEcl), b.k, pv);
+      pos[i * 3] = pv.x; pos[i * 3 + 1] = pv.y; pos[i * 3 + 2] = pv.z; ph[i] = (E - def.el.e * Math.sin(E)) / TAU;
+    }
+    const og = new THREE.BufferGeometry();
+    og.setAttribute('position', new THREE.BufferAttribute(pos, 3)); og.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
+    b.orbit = new THREE.Line(og, orbitMaterial(def.color)); orbitGroup.add(b.orbit);
+
+    if (def.id === 'earth') {
+      const clouds = new THREE.Mesh(new THREE.SphereGeometry(def.radius * 1.012, 96, 64),
+        std({ map: tex(C.earth.clouds), transparent: true, depthWrite: false }));
+      tilt.add(clouds); b.clouds = clouds;
+    }
+    if (def.id === 'saturn') {
+      const ring = makeRing(def.radius * SAT_RING[0], def.radius * SAT_RING[1], C.satRing, 1.05); tilt.add(ring); b.ring = ring;
+      b.ringIn = def.radius * SAT_RING[0]; b.ringOut = def.radius * SAT_RING[1];
+      // тень колец на диске планеты
+      const ru = { uRingTex: { value: ring.material.uniforms.uMap.value }, uRingN: ring.material.uniforms.uN, uCenter: ring.material.uniforms.uCenter,
+                   uRIn: { value: b.ringIn }, uROut: { value: b.ringOut } };
+      mesh.material.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, ru);
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+          .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec3 vWPos; uniform sampler2D uRingTex; uniform vec3 uRingN; uniform vec3 uCenter; uniform float uRIn; uniform float uROut;`)
+          .replace('#include <opaque_fragment>', `{
+            vec3 Ls = normalize(-vWPos); float dn = dot(Ls, uRingN);
+            if (abs(dn) > 1e-4) { float t = dot(uCenter - vWPos, uRingN) / dn;
+              if (t > 0.0) { float f = (length(vWPos + Ls * t - uCenter) - uRIn) / (uROut - uRIn);
+                if (f > 0.0 && f < 1.0) outgoingLight *= 1.0 - texture2D(uRingTex, vec2(f, 0.5)).a * 0.85; } }
+          }
+          #include <opaque_fragment>`);
+      };
+    }
+    if (def.id === 'uranus') {
+      const ring = makeRing(def.radius * URA_RING[0], def.radius * URA_RING[1], C.uraRing, 0.5); tilt.add(ring); b.ring = ring;
+      b.ringIn = def.radius * URA_RING[0]; b.ringOut = def.radius * URA_RING[1];
+    }
+    if (b.ring) {
+      tilt.updateMatrixWorld(true);
+      b.ring.material.uniforms.uN.value.set(0, 1, 0).applyQuaternion(tilt.getWorldQuaternion(new THREE.Quaternion())).normalize();
+      b.ring.material.uniforms.uR.value = def.radius;
+      b.ringN = b.ring.material.uniforms.uN.value;
+    }
+    if (def.id === 'saturn') b.viewDist = def.radius * 7.2;
+    bodies.push(b); byId[def.id] = b;
+  }
+
+  /* ---------- Луна ---------- */
+  {
+    const def = BODIES.find((d) => d.id === 'moon'), earth = byId.earth;
+    const plane = new THREE.Group(); plane.rotation.x = def.incl * DEG; earth.node.add(plane);
+    const pivot = new THREE.Group(); plane.add(pivot);
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(def.radius, 64, 48), materials.moon());
+    mesh.position.set(def.orbitR, 0, 0); pivot.add(mesh);
+    const N = 160, pos = new Float32Array((N + 1) * 3), ph = new Float32Array(N + 1);
+    for (let i = 0; i <= N; i++) { const a = i / N * TAU; pos[i * 3] = Math.cos(a) * def.orbitR; pos[i * 3 + 2] = -Math.sin(a) * def.orbitR; ph[i] = i / N; }
+    const og = new THREE.BufferGeometry();
+    og.setAttribute('position', new THREE.BufferAttribute(pos, 3)); og.setAttribute('aPhase', new THREE.BufferAttribute(ph, 1));
+    const orbit = new THREE.Line(og, orbitMaterial(def.color)); plane.add(orbit);
+    const b = { def, id: 'moon', radius: def.radius, node: mesh, mesh, pivot, orbit, worldPos: new THREE.Vector3(), viewDist: def.radius * 6, bound: 1.02 };
+    bodies.push(b); byId.moon = b;
+  }
+  const ordered = BODIES.map((d) => byId[d.id]);
+
+  /* ---------- пояс астероидов ---------- */
+  const belt = (() => {
+    const N = 4200, R = mulberry(4242);
+    const geo = new THREE.IcosahedronGeometry(1, 1), p = geo.attributes.position, n = makePerlin(9), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); v.multiplyScalar(1 + n(v.x * 1.7, v.y * 1.7, v.z * 1.7) * 0.5); p.setXYZ(i, v.x, v.y * 0.75, v.z); }
+    geo.computeVertexNormals();
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true }), N);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false;
+    const data = new Float32Array(N * 9), col = new THREE.Color(), gaps = [2.5, 2.82, 2.95, 3.27];   // щели Кирквуда
+    for (let i = 0; i < N; i++) {
+      let a; do { a = 2.1 + R() * 1.2; } while (gaps.some((g) => Math.abs(a - g) < 0.022));
+      const o = i * 9, ax = new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).normalize();
+      data[o] = 78 + (a - 2.1) / 1.2 * 22 + (R() - 0.5) * 1.4; data[o + 1] = R() * TAU; data[o + 2] = TAU / (365.25 * Math.pow(a, 1.5));
+      data[o + 3] = gauss(R) * 1.3; data[o + 4] = ax.x; data[o + 5] = ax.y; data[o + 6] = ax.z; data[o + 7] = (0.05 + R() * 0.4) * (R() < 0.5 ? -1 : 1);
+      data[o + 8] = 0.04 + Math.pow(R(), 7) * 0.24;
+      mesh.setColorAt(i, col.setHSL(0.06 + R() * 0.05, 0.08 + R() * 0.12, 0.17 + R() * 0.17));
+    }
+    scene.add(mesh);
+    // пыль
+    const DN = 12000, dpos = new Float32Array(DN * 3), dsz = new Float32Array(DN);
+    for (let i = 0; i < DN; i++) {
+      const r = 76 + R() * 26, a = R() * TAU;
+      dpos[i * 3] = Math.cos(a) * r; dpos[i * 3 + 1] = gauss(R) * 1.6; dpos[i * 3 + 2] = -Math.sin(a) * r; dsz[i] = 0.12 + R() * 0.3;
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(dpos, 3)); dg.setAttribute('aSize', new THREE.BufferAttribute(dsz, 1));
+    const dustMat = new THREE.ShaderMaterial({
+      uniforms: { uPR: { value: PR }, uScale: { value: 1 }, uColor: { value: new THREE.Color(0.62, 0.55, 0.48) } },
+      vertexShader: `attribute float aSize; uniform float uPR; uniform float uScale; varying float vA;
+        void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+          float s = aSize * uPR * uScale / -mv.z; vA = clamp(s / (2.0 * uPR), 0.0, 1.0); vA *= vA; gl_PointSize = clamp(s, 1.0, 5.0 * uPR); }`,
+      fragmentShader: `uniform vec3 uColor; varying float vA; void main(){ vec2 c = gl_PointCoord * 2.0 - 1.0; float r2 = dot(c, c); if (r2 > 1.0) discard; gl_FragColor = vec4(uColor * exp(-r2 * 3.0) * 0.4 * vA, 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const dust = new THREE.Points(dg, dustMat); dust.frustumCulled = false; scene.add(dust);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), axv = new THREE.Vector3();
+    let lastDays = NaN;
+    return {
+      dustMat,
+      update(days) {
+        if (days === lastDays) return; lastDays = days;
+        for (let i = 0; i < N; i++) {
+          const o = i * 9, th = data[o + 1] + data[o + 2] * days, r = data[o];
+          pv.set(Math.cos(th) * r, data[o + 3], -Math.sin(th) * r);
+          q.setFromAxisAngle(axv.set(data[o + 4], data[o + 5], data[o + 6]), data[o + 7] * days);
+          m4.compose(pv, q, sv.setScalar(data[o + 8])); mesh.setMatrixAt(i, m4);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        dust.rotation.y = days * TAU / (365.25 * Math.pow(2.7, 1.5));
+      },
+    };
+  })();
+
+  /* ---------- постобработка: bloom ---------- */
+  const floatOK = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+  const rt = new THREE.WebGLRenderTarget(innerWidth * PR, innerHeight * PR, { type: floatOK ? THREE.HalfFloatType : THREE.UnsignedByteType, samples: PR > 1.25 ? 2 : 4 });
+  const composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.55, 0.86);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  composer.setSize(innerWidth, innerHeight);
+
+  /* ---------- фоновая догенерация полноразмерных текстур ---------- */
+  const swapTex = (obj, key, t) => { const old = obj[key]; obj[key] = t; if (old && old.dispose) old.dispose(); };
+  const swapStd = (mesh, c) => { const m = mesh.material; swapTex(m, 'map', tex(c.map || c)); if (c.bump) swapTex(m, 'bumpMap', tex(c.bump, { srgb: false })); };
+  const applyTex = {
+    sky: (c) => swapTex(sky.material, 'map', tex(c)),
+    sun: (c) => swapTex(sunMat.uniforms.uMap, 'value', tex(c, { mirrorV: true })),
+    earth: (c) => {
+      const b = byId.earth, m = b.mesh.material;
+      swapStd(b.mesh, c); swapTex(m, 'roughnessMap', tex(c.rough, { srgb: false })); swapTex(m, 'emissiveMap', tex(c.lights));
+      swapTex(b.clouds.material, 'map', tex(c.clouds));
+    },
+  };
+  for (const id of ['mercury', 'venus', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']) applyTex[id] = (c) => swapStd(byId[id].mesh, c);
+  const refineQueue = ['earth', 'saturn', 'jupiter', 'mars', 'moon', 'sun', 'venus', 'mercury', 'neptune', 'uranus', 'sky'];
+  let refining = null;
+  function refineStep(budgetMs) {
+    const t0 = performance.now();
+    while (performance.now() - t0 < budgetMs) {
+      if (!refining) {
+        const key = refineQueue.shift(); if (!key) return;
+        refining = { key, it: TEXJOBS[key].gen(TEXJOBS[key].hi) };
+      }
+      const r = refining.it.next();
+      if (r.done) { C[refining.key] = r.value; applyTex[refining.key](r.value); refining = null; }
+    }
+  }
+  const prioritize = (id) => { const i = refineQueue.indexOf(id); if (i > 0) { refineQueue.splice(i, 1); refineQueue.unshift(id); } };
+
+  /* =======================================================================
+     СОСТОЯНИЕ И ИНТЕРФЕЙС
+     ======================================================================= */
+  const state = { days: (Date.now() - J2000) / 86400000, speed: 1, lastSpeed: 1, orbits: true, labels: true, selected: null, hovered: null };
+  const cam = { flight: null, follow: null, prev: new THREE.Vector3() };
+  const ORIGIN = new THREE.Vector3(), OV0 = new THREE.Vector3(...OVERVIEW_POS);
+  const overviewPos = () => OV0.clone().multiplyScalar(clamp(1.3 / camera.aspect, 1, 2.3));
+
+  // подписи
+  for (const b of ordered) {
+    const el = document.createElement('div');
+    el.className = 'label hidden'; el.style.setProperty('--c', b.def.color);
+    el.innerHTML = `<span class="tick"></span><span class="nm">${b.def.name}</span>`;
+    el.addEventListener('click', (e) => { e.stopPropagation(); select(b); });
+    el.addEventListener('pointerenter', () => setHover(b)); el.addEventListener('pointerleave', () => setHover(null));
+    ui.labels.appendChild(el); b.labelEl = el; b.labelShown = false;
+    b.screen = { x: 0, y: 0, vis: false, d: 1, rpx: 0 };
+    b.hi = 0;
+  }
+  // быстрая навигация
+  for (const b of ordered) {
+    const btn = document.createElement('button');
+    btn.className = 'chip'; btn.style.setProperty('--c', b.def.color);
+    btn.innerHTML = `<span class="d"></span>${b.def.name}`;
+    btn.title = `${b.def.name} (клавиша ${KEY_ORDER.indexOf(b.id)})`;
+    btn.addEventListener('click', () => select(b));
+    ui.nav.appendChild(btn); b.chipEl = btn;
+  }
+
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+  const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+  function startFlight(body, opt = {}) {
+    const fromPos = camera.position.clone(), fromTarget = controls.target.clone();
+    let dir = null, dist = 0, travel;
+    if (body) {
+      const p = body.worldPos;
+      dist = body.viewDist * (camera.aspect < 1 ? clamp(1.05 / camera.aspect, 1, 2.3) : 1);   // узкий портретный экран → чуть дальше
+      if (body.id === 'sun') dir = fromPos.clone().sub(p).normalize();
+      else dir = tmpV.copy(body.id === 'moon' ? byId.earth.worldPos : p).negate().normalize().applyAxisAngle(UP, 1.38).clone();
+      dir.y += 0.3; dir.normalize();
+      if (body.ringN) {   // смотрим на освещённую сторону колец под выразительным углом
+        const n = body.ringN, sgn = tmpV.copy(p).negate().dot(n) >= 0 ? 1 : -1, el = body.id === 'saturn' ? 0.5 : 0.85;
+        const h = dir.clone().addScaledVector(n, -dir.dot(n)).normalize();
+        dir = h.multiplyScalar(Math.cos(el)).addScaledVector(n, sgn * Math.sin(el)).normalize();
+      }
+      travel = fromPos.distanceTo(p);
+    } else travel = fromPos.distanceTo(opt.endPos);
+    cam.flight = { t: 0, dur: opt.dur ?? clamp(1.5 + travel / 420, 1.7, 3.4), fromPos, fromTarget, body, dir, dist,
+                   arc: opt.arc ?? Math.min(travel * 0.16, 70), endPos: opt.endPos, endTarget: opt.endTarget };
+    cam.follow = null; controls.enabled = false;
+  }
+  function updateCamera(dt) {
+    const f = cam.flight;
+    if (f) {
+      f.t = Math.min(1, f.t + dt / f.dur);
+      const e = easeInOut(f.t), eT = easeOut(Math.min(1, f.t * 1.4));
+      let endPos, endTarget;
+      if (f.body) { endTarget = f.body.worldPos; endPos = tmpV2.copy(f.dir).multiplyScalar(f.dist).add(endTarget); }
+      else { endPos = f.endPos; endTarget = f.endTarget; }
+      camera.position.lerpVectors(f.fromPos, endPos, e);
+      camera.position.y += Math.sin(Math.PI * e) * f.arc;
+      controls.target.lerpVectors(f.fromTarget, endTarget, eT);
+      camera.fov = BASE_FOV + Math.sin(Math.PI * e) * 7; camera.updateProjectionMatrix();
+      camera.lookAt(controls.target);
+      if (f.t >= 1) {
+        cam.flight = null; controls.enabled = true; camera.fov = BASE_FOV; camera.updateProjectionMatrix();
+        if (f.body) { cam.follow = f.body; cam.prev.copy(f.body.worldPos); controls.minDistance = f.body.radius * (f.body.ring ? 1.6 : 1.35); }
+        else controls.minDistance = 4;
+        controls.update();
+      }
+    } else {
+      if (cam.follow) {
+        const p = cam.follow.worldPos;
+        camera.position.add(tmpV.subVectors(p, cam.prev)); controls.target.copy(p); cam.prev.copy(p);
+      }
+      controls.update();
+    }
+  }
+
+  function setAccent(color) { document.documentElement.style.setProperty('--accent', color); }
+  function select(b) {
+    if (!b) return;
+    state.selected = b; startFlight(b); openCard(b); hideHint(); prioritize(b.id);
+    for (const o of ordered) { o.chipEl.classList.toggle('active', o === b); o.labelEl.classList.toggle('sel', o === b); }
+    ui.focusName.textContent = b.def.name.toUpperCase();
+  }
+  function deselect() {
+    state.selected = null; cam.follow = null; controls.minDistance = 4; closeCard();
+    for (const o of ordered) { o.chipEl.classList.remove('active'); o.labelEl.classList.remove('sel'); }
+    ui.focusName.textContent = 'СВОБОДНЫЙ ПОЛЁТ';
+  }
+  function resetView() {
+    deselect(); ui.focusName.textContent = 'ОБЩИЙ ВИД'; setAccent('#62e6ff');
+    startFlight(null, { endPos: overviewPos(), endTarget: ORIGIN });
+  }
+
+  /* ---------- карточка ---------- */
+  function openCard(b) {
+    const d = b.def, i = ordered.indexOf(b);
+    setAccent(d.color);
+    ui.cIdx.innerHTML = `ОБЪЕКТ <b>${String(i + 1).padStart(2, '0')}</b> / ${String(ordered.length).padStart(2, '0')}`;
+    ui.cName.textContent = d.name; ui.cLatin.textContent = d.latin; ui.cType.textContent = d.type; ui.cDesc.textContent = d.desc;
+    ui.cFacts.innerHTML = d.facts.map(([k, v]) => `<div class="fact"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    ui.card.classList.remove('anim'); void ui.card.offsetWidth; ui.card.classList.add('anim', 'open');
+    ui.card.scrollTop = 0;
+    updateLive(true);
+  }
+  function closeCard() { ui.card.classList.remove('open'); }
+
+  const nf = (v, d = 2) => v.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const fmtKm = (km) => (km >= 1e9 ? `${nf(km / 1e9, 2)} млрд км` : `${nf(km / 1e6, 1)} млн км`);
+  const fmtLight = (s) => { const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)} ч ${m % 60} мин` : `${m} мин ${Math.round(s % 60)} с`; };
+  const helioLon = (b) => { let l = Math.atan2(b.ecl[1], b.ecl[0]) / DEG; return l < 0 ? l + 360 : l; };
+  const distAU = (a, b) => Math.hypot(a.ecl[0] - b.ecl[0], a.ecl[1] - b.ecl[1], a.ecl[2] - b.ecl[2]);
+  const moonElong = () => { const T = state.days / 36525; let D = (297.8501921 + 445267.1114034 * T) % 360; return D < 0 ? D + 360 : D; };
+  const row = (k, v, sub) => `<div class="lrow"><span>${k}</span><b>${v}${sub ? `<small>${sub}</small>` : ''}</b></div>`;
+  let liveT = 0;
+  function updateLive(force) {
+    const b = state.selected; if (!b || (!force && performance.now() - liveT < 220)) return; liveT = performance.now();
+    const earth = byId.earth, planets = ordered.filter((o) => o.def.el);
+    let html = '';
+    if (b.id === 'sun') {
+      const sorted = [...planets].sort((x, y) => x.rAU - y.rAU), near = sorted[0], far = sorted[sorted.length - 1];
+      html += row('До Земли', `${nf(earth.rAU, 4)} а.е.`, fmtKm(earth.rAU * AU_KM));
+      html += row('Свет до Земли', fmtLight(earth.rAU * LIGHT_S_PER_AU));
+      html += row('Ближайшая планета', near.def.name, `${nf(near.rAU, 3)} а.е.`);
+      html += row('Самая далёкая', far.def.name, `${nf(far.rAU, 2)} а.е.`);
+    } else if (b.id === 'moon') {
+      const D = moonElong(), k = (1 - Math.cos(D * DEG)) / 2;
+      const names = [[10, 'Новолуние'], [80, 'Растущий серп'], [100, 'Первая четверть'], [170, 'Растущая Луна'], [190, 'Полнолуние'],
+                     [260, 'Убывающая Луна'], [280, 'Последняя четверть'], [350, 'Убывающий серп'], [361, 'Новолуние']];
+      html += row('Фаза', names.find((n) => D < n[0])[1]);
+      html += `<div class="lrow"><span>Освещённость</span><b>${nf(k * 100, 0)} %</b></div><div class="lbar"><i style="width:${(k * 100).toFixed(1)}%"></i></div>`;
+      html += row('Возраст Луны', `${nf(D / 360 * 29.530589, 1)} сут`);
+      html += row('До Земли', '≈ 384 400 км', 'свет идёт 1,28 с');
+    } else {
+      const el = b.def.el, r = b.rAU, v = Math.sqrt(GM_SUN * (2 / (r * AU_KM) - 1 / (el.a * AU_KM)));
+      html += row('До Солнца', `${nf(r, 4)} а.е.`, fmtKm(r * AU_KM));
+      html += row('Орбитальная скорость', `${nf(v, 2)} км/с`);
+      html += row('Свет от Солнца', fmtLight(r * LIGHT_S_PER_AU));
+      if (b.id === 'earth') {
+        const ls = (helioLon(earth) + 180) % 360;
+        html += row('Сезон (сев. полушарие)', ['Весна', 'Лето', 'Осень', 'Зима'][Math.floor(ls / 90)]);
+      } else html += row('До Земли', `${nf(distAU(b, earth), 3)} а.е.`, fmtKm(distAU(b, earth) * AU_KM));
+      const pct = b.M / TAU * 100;
+      html += `<div class="lrow"><span>Пройдено от перигелия</span><b>${nf(pct, 1)} %</b></div><div class="lbar"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+    }
+    ui.cLive.innerHTML = html;
+  }
+
+  /* ---------- HUD ---------- */
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg>';
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>';
+  function setSpeed(v, fromSlider) {
+    state.speed = clamp(+v, 0, 10);
+    if (state.speed > 0) state.lastSpeed = state.speed;
+    if (!fromSlider) ui.speed.value = state.speed;
+    ui.speed.style.setProperty('--p', `${state.speed * 10}%`);
+    ui.speedVal.textContent = state.speed === 0 ? 'ПАУЗА' : `×${state.speed.toFixed(1)}`;
+    ui.play.innerHTML = state.speed === 0 ? ICON_PLAY : ICON_PAUSE;
+    ui.play.title = state.speed === 0 ? 'Продолжить (Пробел)' : 'Пауза (Пробел)';
+    const dps = state.speed * DAYS_PER_SEC;
+    ui.rate.textContent = dps === 0 ? 'ВРЕМЯ ОСТАНОВЛЕНО' : `1 С = ${nf(dps, dps < 10 ? 1 : 0)} СУТ`;
+  }
+  const togglePause = () => setSpeed(state.speed === 0 ? (state.lastSpeed || 1) : 0);
+  function toggleOrbits() { state.orbits = !state.orbits; ui.tOrbits.classList.toggle('on', state.orbits); }
+  function toggleLabels() { state.labels = !state.labels; ui.tLabels.classList.toggle('on', state.labels); ui.labels.classList.toggle('off', !state.labels); }
+  ui.speed.addEventListener('input', (e) => setSpeed(e.target.value, true));
+  ui.play.addEventListener('click', togglePause);
+  ui.tOrbits.addEventListener('click', toggleOrbits);
+  ui.tLabels.addEventListener('click', toggleLabels);
+  ui.reset.addEventListener('click', resetView);
+  ui.cClose.addEventListener('click', deselect);
+  ui.simDate.addEventListener('click', () => { state.days = (Date.now() - J2000) / 86400000; });
+  ui.helpBtn.addEventListener('click', () => { ui.keys.classList.toggle('open'); ui.helpBtn.classList.toggle('on'); });
+  setSpeed(1);
+
+  addEventListener('keydown', (e) => {
+    if (e.target && e.target.tagName === 'BUTTON') e.target.blur();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    switch (e.code) {
+      case 'Space': e.preventDefault(); togglePause(); break;
+      case 'KeyR': resetView(); break;
+      case 'KeyO': toggleOrbits(); break;
+      case 'KeyL': toggleLabels(); break;
+      case 'Escape': deselect(); ui.keys.classList.remove('open'); ui.helpBtn.classList.remove('on'); break;
+      default: {
+        const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
+        if (m) select(byId[KEY_ORDER[+m[1]]]);
+      }
+    }
+  });
+
+  let hintTimer = 0;
+  function hideHint() { ui.hint.classList.remove('on'); clearTimeout(hintTimer); }
+
+  /* ---------- выбор кликом по 3D-сцене ---------- */
+  const ptr = { x: -1, y: -1, dx: 0, dy: 0, dt: 0, dirty: false };
+  function pickAt(x, y) {
+    let best = null, bestD = Infinity;
+    for (const b of ordered) {
+      const s = b.screen; if (!s.vis || s.occ) continue;
+      const rr = Math.max((b.ring ? s.rpx * b.ringOut / b.radius * 0.85 : s.rpx) * 1.05, 14);
+      if (Math.hypot(x - s.x, y - s.y) < rr && s.d < bestD) { best = b; bestD = s.d; }
+    }
+    return best;
+  }
+  function setHover(b) {
+    if (state.hovered === b) return;
+    if (state.hovered) state.hovered.labelEl.classList.remove('hover');
+    state.hovered = b;
+    if (b) b.labelEl.classList.add('hover');
+    renderer.domElement.style.cursor = b ? 'pointer' : '';
+  }
+  const cvs = renderer.domElement;
+  cvs.addEventListener('pointerdown', (e) => { ptr.dx = e.clientX; ptr.dy = e.clientY; ptr.dt = performance.now(); });
+  cvs.addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.dirty = true; });
+  cvs.addEventListener('pointerleave', () => { ptr.x = -1; setHover(null); });
+  cvs.addEventListener('pointerup', (e) => {
+    if (Math.hypot(e.clientX - ptr.dx, e.clientY - ptr.dy) > 6 || performance.now() - ptr.dt > 600) return;
+    const b = pickAt(e.clientX, e.clientY); if (b) select(b);
+  });
+
+  /* ---------- ресайз ---------- */
+  function onResize() {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  }
+  addEventListener('resize', onResize);
+
+  /* ---------- зерно плёнки ---------- */
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 160;
+    const ctx = c.getContext('2d'), im = ctx.createImageData(160, 160), R = mulberry(3);
+    for (let i = 0; i < im.data.length; i += 4) { const v = R() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+    ctx.putImageData(im, 0, 0); ui.grain.style.backgroundImage = `url(${c.toDataURL()})`;
+  }
+
+  /* =======================================================================
+     СИМУЛЯЦИЯ И КАДР
+     ======================================================================= */
+  function updateSystem(dDays) {
+    const d = state.days;
+    for (const b of bodies) {
+      if (b.basis) {
+        const el = b.def.el; b.M = meanAnomaly(el, d);
+        eclAtE(el, b.basis, solveKepler(b.M, el.e), b.ecl);
+        b.rAU = Math.hypot(b.ecl[0], b.ecl[1], b.ecl[2]);
+        eclToScene(b.ecl, b.k, b.node.position);
+        b.orbit.material.uniforms.uPhase.value = b.M / TAU;
+        b.mesh.rotation.y += dDays * b.spin;
+        if (b.clouds) b.clouds.rotation.y += dDays * b.spin * 1.12;
+      }
+    }
+    sunMesh.rotation.y += dDays * spinRate(25.38);
+    // Луна: долгота = долгота Солнца (с Земли) + элонгация → фаза совпадает с реальной
+    const moon = byId.moon, lam = (helioLon(byId.earth) + 180 + moonElong()) * DEG;
+    moon.pivot.rotation.y = lam; moon.orbit.material.uniforms.uPhase.value = (lam / TAU) % 1;
+    belt.update(d);
+  }
+  function updateWorld() {
+    for (const b of bodies) {
+      if (b.id === 'moon') b.mesh.getWorldPosition(b.worldPos);
+      else b.worldPos.copy(b.node.position);
+      if (b.ring) b.ring.material.uniforms.uCenter.value.copy(b.worldPos);
+      if (b.orbit) { b.orbit.material.uniforms.uCenter.value.copy(b.worldPos); b.orbit.material.uniforms.uGap.value = (b === cam.follow || b === cam.flight?.body) ? b.viewDist * 0.55 : (b.ringOut || b.radius * 1.25); }
+    }
+  }
+  function updateNear() {
+    let m = Infinity;
+    for (const b of bodies) {
+      let d = camera.position.distanceTo(b.worldPos) - b.radius * b.bound;
+      if (b.ring) {
+        tmpV.subVectors(camera.position, b.worldPos);
+        const h = tmpV.dot(b.ringN), rho = Math.sqrt(Math.max(0, tmpV.lengthSq() - h * h));
+        d = Math.min(d, Math.hypot(rho - clamp(rho, b.ringIn, b.ringOut), h));
+      }
+      if (d < m) m = d;
+    }
+    const near = clamp(m * 0.4, 0.02, 6);
+    if (Math.abs(near - camera.near) > camera.near * 0.08) { camera.near = near; camera.updateProjectionMatrix(); }
+  }
+  const camDir = new THREE.Vector3();
+  function updateScreen() {
+    const W = innerWidth, H = innerHeight, th = Math.tan(camera.fov * DEG / 2);
+    camera.getWorldDirection(camDir);
+    for (const b of ordered) {
+      const s = b.screen;
+      tmpV.subVectors(b.worldPos, camera.position); s.d = tmpV.length();
+      const front = tmpV.dot(camDir) > 0;
+      tmpV.copy(b.worldPos).project(camera);
+      s.x = (tmpV.x * 0.5 + 0.5) * W; s.y = (-tmpV.y * 0.5 + 0.5) * H;
+      s.vis = front && Math.abs(tmpV.x) < 1.15 && Math.abs(tmpV.y) < 1.15;
+      s.rpx = (b.radius / (s.d * th)) * H / 2;
+    }
+    for (const b of ordered) {
+      const s = b.screen; s.occ = false;
+      if (!s.vis) continue;
+      for (const o of ordered) {
+        if (o === b || !o.screen.vis || o.screen.d >= s.d) continue;
+        if (Math.hypot(s.x - o.screen.x, s.y - o.screen.y) < o.screen.rpx * 0.97 - s.rpx * 0.5) { s.occ = true; break; }
+      }
+    }
+  }
+  const LABEL_PRIORITY = ['sun', 'jupiter', 'saturn', 'earth', 'mars', 'uranus', 'neptune', 'venus', 'mercury', 'moon'];
+  let labelMeasure = 0;
+  function updateLabels() {
+    const H = innerHeight, earthD = byId.earth.screen.d, placed = [];
+    if (labelMeasure-- <= 0) { labelMeasure = 90; for (const b of ordered) b.labelW = b.labelEl.offsetWidth || 90; }
+    const order = LABEL_PRIORITY.map((id) => byId[id]);
+    for (const first of [state.hovered, state.selected]) if (first) { order.splice(order.indexOf(first), 1); order.unshift(first); }
+    for (const b of order) {
+      const s = b.screen;
+      let show = s.vis && !s.occ;
+      if (b.id === 'moon') show = show && earthD < 110;
+      if ((b === cam.follow || b === cam.flight?.body) && s.rpx > H * 0.16) show = false;
+      const x = s.x + Math.max(s.rpx, 2.5) + 3;
+      if (show) {   // не даём подписям налезать друг на друга
+        const r = [x, s.y - 9, x + b.labelW, s.y + 9];
+        if (placed.some((p) => r[0] < p[2] && r[2] > p[0] && r[1] < p[3] && r[3] > p[1])) show = false; else placed.push(r);
+      }
+      if (show !== b.labelShown) { b.labelEl.classList.toggle('hidden', !show); b.labelShown = show; }
+      if (show) b.labelEl.style.transform = `translate3d(${x.toFixed(1)}px,${s.y.toFixed(1)}px,0) translateY(-50%)`;
+    }
+  }
+  function updateReticle() {
+    const b = cam.flight?.body || cam.follow || state.selected;
+    const s = b?.screen;
+    const on = !!(b && s.vis && s.rpx < innerHeight * 0.3);
+    ui.reticle.classList.toggle('on', on);
+    if (on) {
+      const r = b.ring ? s.rpx * b.ringOut / b.radius : s.rpx;
+      const size = Math.max(30, r * 2 + 22);
+      ui.reticle.style.width = ui.reticle.style.height = `${size.toFixed(1)}px`;
+      ui.reticle.style.transform = `translate3d(${(s.x - size / 2).toFixed(1)}px,${(s.y - size / 2).toFixed(1)}px,0)`;
+    }
+  }
+  let orbitFade = 1;
+  function updateFx(dt, t) {
+    sunMat.uniforms.uTime.value = t; starMat.uniforms.uTime.value = t;
+    // вблизи Солнца приглушаем свечение, чтобы была видна грануляция фотосферы
+    const sf = smooth(25, 220, sunBody.screen.d);
+    sunMat.uniforms.uBoost.value = 1.15 + 1.15 * sf;
+    bloom.strength = 0.5 + 0.35 * sf;
+    rays.material.rotation = t * 0.02; rays.material.opacity = 0.16 + 0.39 * sf; glowB.material.opacity = 0.1 + 0.3 * sf;
+    glowA.material.opacity = (0.32 + 0.6 * sf) * (1 + Math.sin(t * 1.3) * 0.05 + Math.sin(t * 3.1) * 0.03);
+    orbitFade += ((state.orbits ? 1 : 0) - orbitFade) * Math.min(1, dt * 6);
+    orbitGroup.visible = orbitFade > 0.01; byId.moon.orbit.visible = orbitGroup.visible;
+    for (const b of ordered) {
+      if (!b.orbit) continue;
+      b.hi += ((b === state.hovered || b === state.selected ? 1 : 0) - b.hi) * Math.min(1, dt * 6);
+      b.orbit.material.uniforms.uOpacity.value = orbitFade * (b.id === 'moon' ? 0.8 : 1);
+      b.orbit.material.uniforms.uHi.value = b.hi;
+    }
+    belt.dustMat.uniforms.uScale.value = innerHeight / (2 * Math.tan(camera.fov * DEG / 2));
+    // звёздные блики в центре экрана гасим, когда камера смотрит прямо на Солнце вблизи
+    const sw = Math.min(420, sunBody.screen.d * 0.6); streak.scale.set(sw, sw * 0.016, 1);
+    streak.material.opacity = 0.26;
+  }
+  const fmtDate = (d) => new Date(J2000 + d * 86400000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).replace(' г.', '');
+
+  // сдвигаем кадр, чтобы объект в фокусе оказался в свободной от карточки части экрана
+  let viewShift = 0, viewShiftY = 0;
+  function updateViewShift(dt) {
+    let wx = 0, wy = 0;
+    if (ui.card.classList.contains('open')) {
+      if (innerWidth > 860) wx = Math.min(230, (ui.card.offsetWidth + 40) / 2);
+      else wy = Math.max(0, innerHeight / 2 - (96 + (innerHeight - 172 - ui.card.offsetHeight)) / 2);
+    }
+    const k = Math.min(1, dt * 2.5);
+    viewShift += (wx - viewShift) * k; viewShiftY += (wy - viewShiftY) * k;
+    if (Math.abs(viewShift) > 0.3 || Math.abs(viewShiftY) > 0.3) camera.setViewOffset(innerWidth, innerHeight, viewShift, viewShiftY, innerWidth, innerHeight);
+    else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  }
+  let last = performance.now(), fpsN = 0, fpsT = last, dateT = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    const dDays = dt * state.speed * DAYS_PER_SEC;
+    state.days += dDays;
+    updateSystem(dDays);
+    scene.updateMatrixWorld();
+    updateWorld();
+    updateCamera(dt);
+    updateViewShift(dt);
+    skyGroup.position.copy(camera.position);
+    updateNear();
+    updateScreen();
+    updateFx(dt, now / 1000);
+    composer.render();
+    if (ptr.dirty && !cam.flight) { ptr.dirty = false; setHover(ptr.x >= 0 ? pickAt(ptr.x, ptr.y) : null); }
+    updateLabels(); updateReticle(); updateLive(false);
+    if (refineQueue.length || refining) refineStep(7);
+    if (now - dateT > 120) { dateT = now; ui.simDate.textContent = fmtDate(state.days); }
+    fpsN++; if (now - fpsT > 500) { ui.fps.textContent = Math.round(fpsN * 1000 / (now - fpsT)); fpsN = 0; fpsT = now; }
+  }
+
+  // первичный расчёт и прогрев шейдеров
+  updateSystem(0); scene.updateMatrixWorld(); updateWorld(); updateScreen();
+  camera.lookAt(ORIGIN);
+  renderer.compile(scene, camera);
+  log('Все системы в норме', 1);
+  await yieldFrame();
+
+  requestAnimationFrame((t) => { last = t; frame(t); });
+  ui.loader.classList.add('done');
+  document.body.classList.remove('booting');
+  startFlight(null, { endPos: overviewPos(), endTarget: ORIGIN, dur: 5.5, arc: 0 });
+  setTimeout(() => { if (!state.selected) { ui.hint.classList.add('on'); hintTimer = setTimeout(hideHint, 7000); } }, 5200);
+
+  // небольшой API для консоли
+  window.SOL = { select: (id) => select(byId[id]), reset: resetView, setSpeed, state, canvases: C,
+                 get texturesReady() { return !refining && refineQueue.length === 0; }, ready: true };
+}
+
+main().catch((err) => { console.error(err); fail('СБОЙ ИНИЦИАЛИЗАЦИИ', String(err && err.message || err)); });
+</script>
+</body>
+</html>
