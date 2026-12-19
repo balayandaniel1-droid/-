@@ -3,3 +3,4 @@ src/
 gfx/cards/
 sound/stems/
 out/*.mp4
+__pycache__/
