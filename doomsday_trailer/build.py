@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сборка архивного трейлера: python3 build.py [--clips-only] [--no-subs]
+"""Сборка архивного трейлера: python3 build.py [--clips-only] [--subs]
 
 1. Каждый план карты (shots.py) вырезается из архива (archive_cut.py) с точностью до кадра:
    ч/б или обесцвечивание, кроп 2.39, лёгкое мерцание экспозиции; кадры Дума — в зелёный.
@@ -193,4 +193,5 @@ def render(R, subs=True, out="out/doomsday_trailer_2min.mp4"):
 if __name__ == "__main__":
     R = build_clips()
     if "--clips-only" not in sys.argv:
-        render(R, subs="--no-subs" not in sys.argv)
+        make_subs(R)                                   # .srt рядом с видео всегда
+        render(R, subs="--subs" in sys.argv)           # озвучка есть — субтитры в кадр только по флагу

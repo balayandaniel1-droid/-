@@ -18,6 +18,10 @@ from scipy.ndimage import maximum_filter1d
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 from shots import FPS, S as SHOTS  # noqa: E402
+from archive_cut import VO  # noqa: E402
+
+VO_DIR = os.path.join(HERE, "vo", "raw")
+HAVE_VO = all(os.path.exists(os.path.join(VO_DIR, f"{w}.mp3")) for w in ("doom", "operator", "radio"))
 
 SR = 48000
 DUR = 120.0
@@ -503,7 +507,8 @@ hum1 = choir([(0, .7, F2), (.7, .7, E2), (1.4, .7, F2), (2.1, 1.6, D2)], voices=
 add("music", lp(hum1, 1800), .4, 0, -36, send=.5)                       # один голос мычит мотив
 add2("amb", wind(D(3)), S(3), -33)
 add2("amb", bunker(D(4) + D(5)), S(4), -33)
-add("radio", radio_voice(2.3, 125), S(4) + .4, -0.15, -21)
+if not HAVE_VO:
+    add("radio", radio_voice(2.3, 125), S(4) + .4, -0.15, -21)
 add("radio", static(D(4) + D(5)), S(4), -0.15, -34)
 for k in range(5):
     add("fol", click((1900, 3100), dec=.006, q=12), S(5) + .1 + k * .28, .1, -26)
@@ -519,7 +524,8 @@ opening = bp(brown(nr), 90, 500) * lenv(nr, [(0, 0), (S(12) - r0, 0), (r1 - r0, 
 add("low", gr + opening, r0)
 add("sfx", metal_groan(), S(7) + .2, -.3, -22, send=.9)
 add2("amb", bunker(D(8)), S(8), -33)
-add("radio", radio_voice(1.2, 125), S(8) + .2, -.15, -21)
+if not HAVE_VO:
+    add("radio", radio_voice(1.2, 125), S(8) + .2, -.15, -21)
 add("radio", static(D(8) - 1.4) * 1.3, S(8) + 1.4, -.15, -26)               # мёртвый шум
 add("fol", norm(lp(grains(1.2, 35, 200, 900, (0.01, 0.04)), 1000)), S(10) + .3, .2, -26)
 add("fol", grains(1.0, 40, 3000, 7000, (0.001, 0.004)), S(10) + .4, .2, -30)
@@ -563,7 +569,8 @@ add2("amb", bunker(D(17)), S(17), -34)
 add("radio", static(D(17)) + .3 * np.sin(2 * np.pi * np.cumsum(np.linspace(900, 3000, ln(D(17)))) / SR), S(17), -.15, -27)
 n_ = ln(.35)
 scream = bp(white(n_), 900, 1700) * (1 + .5 * np.sin(2 * np.pi * 6 * tt(n_))) * np.sin(np.pi * tt(n_) / .35)
-add("radio", radio(norm(scream)), S(17) + .9, -.15, -26)
+if not HAVE_VO:
+    add("radio", radio(norm(scream)), S(17) + .9, -.15, -26)
 for k in range(2):
     add("fol", footstep("glass"), S(18) + .3 + k * 1.0, .1, -19)
     add("fol", fabric(.6), S(18) + .2 + k * 1.0, -.1, -29)
@@ -584,9 +591,11 @@ add("sfx", norm(shout), S(28), 0, -27)
 for k in range(8):
     add("fol", lp(footstep("grit"), 1200), S(28) + .05 + k * .18, rng.uniform(-.5, .5), -27)
 add2("amb", bunker(D(29)), S(29), -34)
-add("radio", radio_voice(1.7, 112, clean=True), S(29) + .25, -.1, -19)
+if not HAVE_VO:
+    add("radio", radio_voice(1.7, 112, clean=True), S(29) + .25, -.1, -19)
 for k in range(3):
-    add("radio", radio_voice(.32, 120), S(32) + .3 + k * .55, -.1, -24)
+    if not HAVE_VO:
+        add("radio", radio_voice(.32, 120), S(32) + .3 + k * .55, -.1, -24)
 add("sfx", sparks(.4), S(33), .2, -24)
 add("sfx", impact(.7), S(33), 0, -16)
 clang = slam(1.2)
@@ -595,7 +604,8 @@ for n in (35, 36, 37):
     add("sfx", impact(.6), S(n), 0, -17)
 add("fol", fabric(.4), S(37), -.2, -24)
 add("sfx", glass(1.0), S(38), 0, -12, send=.5)
-add("vo", whisper(.75), S(39) + .05, 0, -24)
+if not HAVE_VO:
+    add("vo", whisper(.75), S(39) + .05, 0, -24)
 
 # ---- АКТ III ----
 add("deaf", tinnitus(S(42) - S(40) + 1.5) * lenv(ln(S(42) - S(40) + 1.5),
@@ -670,8 +680,10 @@ for k in range(0, nr2, hop):
 riser *= np.linspace(.1, 1, nr2) ** 2
 tone = np.sin(2 * np.pi * np.cumsum(200 * 4 ** (tt(nr2) / D(62))) / SR) * np.linspace(0, 1, nr2) ** 2
 add("sfx", norm(riser) * .8 + .4 * tone, S(62), 0, -12)
-add("vo", whisper(1.0, sib_end=False), S(64) + .25, 0, -23)
-add("vo", peak(whisper(1.0, sib_end=False), 1150, 8) * .5, S(64) + .25, 0, -30)
+if not HAVE_VO:
+    add("vo", whisper(1.0, sib_end=False), S(64) + .25, 0, -23)
+if not HAVE_VO:
+    add("vo", peak(whisper(1.0, sib_end=False), 1150, 8) * .5, S(64) + .25, 0, -30)
 
 # ---- АКТ IV ----
 add("slam", slam(4.5), S(65), 0, 0)
@@ -684,8 +696,57 @@ add("fol", footstep("slow"), S(67) + 1.4, 0, -18)                       # он �
 add("fol", footstep("metal"), S(69), 0, -10)
 add("low", thud(40, .3, 15), S(69), 0, -10)
 add2("amb", bunker(D(70)) * lenv(ln(D(70)), [(0, 0), (.6, 1), (D(70) - 1.2, 1), (D(70), 0)]), S(70), -33)
-add("radio", (radio_voice(.9, 120) + static(.9)) * lenv(ln(.9), [(0, 1), (.9, 1)]), S(70) + 1.1, -.15, -24)
+add("radio", ((0 if HAVE_VO else radio_voice(.9, 120)) + static(.9)) * lenv(ln(.9), [(0, 1), (.9, 1)]), S(70) + 1.1, -.15, -24)
 add("radio", static(D(70) - .5) * lenv(ln(D(70) - .5), [(0, 1), (D(70) - 1.5, .6), (D(70) - .5, 0)]), S(70) + .4, -.15, -34)
+
+
+# ================= ОЗВУЧКА (ElevenLabs) =================
+def load_take(who):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(VO_DIR, f"{who}.mp3"), "-ac", "1", "-ar", str(SR),
+                        "-f", "f32le", "-"], capture_output=True, check=True)
+    return np.frombuffer(r.stdout, dtype=np.float32).astype(np.float64)
+
+
+def doom_voice(x):
+    """Сухо и близко + немного «маски»: короткое металлическое отражение и резонансы."""
+    x = hp(x, 60)
+    mask = sum(g * peak(x, f, q) for f, q, g in [(1100, 6, 1.0), (2300, 6, .7), (3400, 8, .4)])
+    d = ln(0.011)
+    comb = np.concatenate([np.zeros(d), x[:-d]]) * 0.35
+    y = x + 0.22 * norm(mask) * np.max(np.abs(x)) + comb * 0.5
+    return norm(np.tanh(1.6 * norm(y)))
+
+
+def operator_voice(x):
+    return norm(hp(x, 90))
+
+
+def radio_line(x):
+    y = radio(norm(hp(x, 200)), drive=2.5)
+    n = len(y)
+    y = np.concatenate([click((1200, 2400), dec=.005, q=6)[:ln(.04)] * .6, y,
+                        hp(white(ln(.14)), 1500) * np.linspace(.5, 0, ln(.14))])   # тангента и хвост шумоподавителя
+    return norm(y + 0.18 * static(len(y) / SR)[:len(y)])
+
+
+if HAVE_VO:
+    takes = {w: load_take(w) for w in ("doom", "operator", "radio")}
+    proc = {"doom": (doom_voice, -7, .10), "operator": (operator_voice, -9, .18), "radio": (radio_line, -12, .05)}
+    for n, off, who, t0, t1, text in VO:
+        seg = takes[who][ln(t0):ln(t1)]
+        seg = seg * np.interp(np.arange(len(seg)), [0, ln(.02), len(seg) - ln(.06), len(seg)], [0, 1, 1, 0])
+        fn, gain, send = proc[who]
+        out = fn(seg)
+        if n == 67:                       # на ветру, на открытом месте
+            send = .3
+        # выравнивание диалога: в полосе речи реплика на 5 дБ над фоном (плюс ещё ~6 дБ даёт дакинг)
+        a_, b_ = ln(S(n) + off), ln(S(n) + off) + len(out)
+        bed = sum(ST[k][0, a_:b_].astype(np.float64) for k in ["amb", "fol", "sfx", "radio", "music", "pulse", "low"])
+        band = lambda x: np.sqrt(np.mean(bp(x, 300, 4000) ** 2)) + 1e-9
+        need = 20 * np.log10(band(bed)) + 10 - 20 * np.log10(band(out))
+        lo = gain if n in (39, 64) else gain - 4
+        gain = float(np.clip(need, lo, gain + 14))
+        add("vo", out, S(n) + off, 0.0 if who != "radio" else -0.1, gain, send=send)
 
 
 # ================= зал, вырезы тишины, мастер =================
@@ -733,6 +794,13 @@ for t0, t1, keep in SILENCE:
 ST["verb"] *= mute_mask(S(63), S(65))       # хвосты зала не возвращаются после секунды тишины
 ST["slam"] *= np.interp(np.arange(N) / SR, [0, S(67) - .2, S(67) + 1.5, DUR], [1, 1, 0, 0])   # звон к 67 уходит
 
+if HAVE_VO:
+    env = lp(np.abs(ST["vo"][0].astype(np.float64)) + np.abs(ST["vo"][1]), 6, 1)
+    env = env / (np.max(env) + 1e-9)
+    duck = 1 - 0.6 * np.clip(env / 0.08, 0, 1)            # до −8 дБ под репликой
+    for k in ["music", "pulse", "amb", "sfx", "fol", "radio"]:
+        ST[k] *= duck.astype(np.float32)
+    ST["low"] *= (1 - 0.3 * np.clip(env / 0.08, 0, 1)).astype(np.float32)
 mix = sum(ST.values()).astype(np.float64)
 
 
@@ -778,7 +846,7 @@ os.makedirs(os.path.join(HERE, "stems"), exist_ok=True)
 out = os.path.join(HERE, "mix.wav")
 gain = 1.0 / np.max(np.abs(mix))
 for it in range(4):                                            # подгоняем к −14 LUFS лимитером
-    master = limiter(mix * gain, -1.2)
+    master = limiter(mix * gain, -3.0)
     write_wav(out, master)
     I, P = lufs(out)
     print(f"  проход {it + 1}: {I:.1f} LUFS, пик {P:.1f} dBFS")
