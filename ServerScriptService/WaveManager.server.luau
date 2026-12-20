@@ -11,10 +11,13 @@
 --   • нанести урон: enemy:SetAttribute("Health", enemy:GetAttribute("Health") - damage);
 --   • уничтожает врагов ТОЛЬКО этот скрипт (смерть, финиш, Game Over).
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local WaveConfig = require(ReplicatedStorage:WaitForChild("WaveConfig"))
+local Economy = require(ServerScriptService:WaitForChild("Economy"))
 
 local LOG = "[WaveManager]"
 
@@ -163,7 +166,15 @@ local function removeEnemy(enemy: PVInstance)
 end
 
 local function onEnemyKilled(enemy: PVInstance, data: EnemyData)
-	print(`{LOG} {enemy.Name} убит, награда {data.reward}`) -- Шаг 2: здесь начислим валюту
+	-- Награду получает владелец башни, сделавшей последний выстрел (атрибут ставит TowerManager)
+	local killerId = enemy:GetAttribute("LastHitBy")
+	local killer = if typeof(killerId) == "number" then Players:GetPlayerByUserId(killerId) else nil
+	if killer then
+		Economy.AddCash(killer, data.reward)
+		print(`{LOG} {enemy.Name} убит, {killer.Name} получает +{data.reward}$`)
+	else
+		print(`{LOG} {enemy.Name} убит, но игрок не найден: награда не выдана`)
+	end
 	removeEnemy(enemy)
 end
 
@@ -287,7 +298,9 @@ local function runWaves()
 		end
 
 		if not gameOver then
-			print(`{LOG} Волна {currentWave} завершена, у базы {baseHealth.Value} HP`)
+			local bonus = WaveConfig.GetWaveBonus(currentWave)
+			Economy.AddCashToAll(bonus)
+			print(`{LOG} Волна {currentWave} завершена, у базы {baseHealth.Value} HP, бонус +{bonus}$ каждому`)
 			task.wait(WaveConfig.Intermission)
 		end
 	end

@@ -19,6 +19,14 @@ local WaveConfig = {}
 WaveConfig.StartDelay = 5 -- секунд до первой волны
 WaveConfig.Intermission = 5 -- секунд между волнами
 
+-- Бонус КАЖДОМУ игроку за пройденную волну: 50, 60, 70... (+10 за каждую следующую)
+WaveConfig.WaveBonus = 50
+WaveConfig.WaveBonusPerWave = 10
+
+function WaveConfig.GetWaveBonus(waveNumber: number): number
+	return WaveConfig.WaveBonus + WaveConfig.WaveBonusPerWave * (math.max(math.floor(waveNumber), 1) - 1)
+end
+
 local waves: { Wave } = {
 	{ Enemy = "BasicEnemy", Count = 5, SpawnDelay = 1.5, Health = 10, Speed = 8, Damage = 5, Reward = 5 },
 	{ Enemy = "BasicEnemy", Count = 8, SpawnDelay = 1.2, Health = 15, Speed = 8, Damage = 5, Reward = 6 },
