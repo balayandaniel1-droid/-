@@ -4,9 +4,13 @@
 -- 1) Установка: клиент шлёт ReplicatedStorage.Remotes.PlaceTower (имя башни, точка клика).
 --    Сервер сам проверяет всё (деньги, землю, дорогу, соседей), списывает Cash и ставит
 --    клон ReplicatedStorage.Towers.<имя> в Workspace.Towers. Клиенту не верим ни в чём.
--- 2) Стрельба: один Heartbeat на все башни. Башня бьёт ближайшего живого врага в радиусе:
---    уменьшает атрибут "Health" и пишет "LastHitBy" = UserId владельца. Врага удаляет
---    и награду выдаёт уже WaveManager (договорённость из Шага 1).
+--    Стреляют ТОЛЬКО башни, поставленные так. Башня, поставленная руками в Studio, — декорация.
+-- 2) Стрельба: один Heartbeat на все башни. Цель по TowerStats.Targeting:
+--    "First" — живой враг в радиусе, который дальше всех прошёл по пути (ближе всех к базе),
+--    "Nearest" — ближайший к башне. Урон: атрибут "Health" + "LastHitBy" = UserId владельца.
+--    Врага удаляет и награду выдаёт уже WaveManager (договорённость из Шага 1).
+-- 3) Диагностика: после каждой волны в Output отчёт по каждой башне (выстрелы, убийства),
+--    а если башня молчала — насколько близко к ней вообще подходили враги.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -18,7 +22,8 @@ local TowerConfig = require(ReplicatedStorage:WaitForChild("TowerConfig"))
 local Economy = require(ServerScriptService:WaitForChild("Economy"))
 
 local LOG = "[TowerManager]"
-local TRACER_LIFETIME = 0.08 -- сколько секунд виден луч выстрела
+local TRACER_LIFETIME = 0.15 -- сколько секунд виден луч выстрела
+local REPORT_AFTER_EMPTY = 3 -- врагов нет 3 с → волна кончилась → отчёт по башням (держи < WaveConfig.Intermission)
 
 --------------------------------------------------------------------------------
 -- Объекты сцены
@@ -85,6 +90,17 @@ for name in TowerConfig.Towers do
 	table.insert(towerNames, name)
 end
 
+-- Башни, поставленные руками в Studio, сервер не знает: они не стреляют. Предупреждаем сразу.
+for _, child in towersFolder:GetChildren() do
+	warn(`{LOG} {child:GetFullName()} поставлен руками в Studio и стрелять НЕ будет. Удали его и ставь башни клавишей 1`)
+end
+for _, name in towerNames do
+	local decoration = workspace:FindFirstChild(name)
+	if decoration then
+		warn(`{LOG} {decoration:GetFullName()} стоит на карте как декорация и стрелять НЕ будет. Ставь башни клавишей 1`)
+	end
+end
+
 --------------------------------------------------------------------------------
 -- Геометрия: путь врагов, земля под кликом
 --------------------------------------------------------------------------------
@@ -112,18 +128,25 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
--- Расстояние по горизонтали от точки до линии пути
-local function distanceToPath(position: Vector3): number
+-- Проекция точки на путь (по горизонтали). Возвращает:
+--   1) расстояние от точки до линии пути;
+--   2) сколько studs пути пройдено до этой точки от старта (чем больше, тем ближе к базе).
+local function projectOnPath(position: Vector3): (number, number)
 	local p = flat(position)
-	local best = math.huge
+	local bestDistance, bestProgress, walked = math.huge, 0, 0
 	for i = 1, #pathPoints - 1 do
 		local a = flat(pathPoints[i])
 		local ab = flat(pathPoints[i + 1]) - a
-		local lengthSquared = ab:Dot(ab)
-		local t = if lengthSquared > 0 then math.clamp((p - a):Dot(ab) / lengthSquared, 0, 1) else 0
-		best = math.min(best, (p - (a + ab * t)).Magnitude)
+		local length = ab.Magnitude
+		local t = if length > 0 then math.clamp((p - a):Dot(ab) / (length * length), 0, 1) else 0
+		local distance = (p - (a + ab * t)).Magnitude
+		if distance < bestDistance then
+			bestDistance = distance
+			bestProgress = walked + length * t
+		end
+		walked += length
 	end
-	return best
+	return bestDistance, bestProgress
 end
 
 local groundParams = RaycastParams.new()
@@ -162,6 +185,9 @@ type TowerData = {
 	owner: Player,
 	origin: Vector3, -- откуда стреляет (центр башни; башни не двигаются)
 	cooldown: number, -- секунд до следующего выстрела
+	shots: number, -- статистика за волну (для отчёта)
+	kills: number,
+	closest: number, -- ближе всего подходил живой враг, studs
 }
 
 local towers: { [PVInstance]: TowerData } = {}
@@ -208,8 +234,14 @@ local function onPlaceTower(player: Player, towerName: unknown, position: unknow
 	if not ground then
 		reply(player, false, "Здесь нельзя строить")
 		return
-	elseif distanceToPath(ground) < TowerConfig.PathClearance then
+	end
+	local pathDistance = projectOnPath(ground)
+	local maxPathDistance = stats.Range * TowerConfig.MaxPathDistanceRatio
+	if pathDistance < TowerConfig.PathClearance then
 		reply(player, false, "Слишком близко к дороге")
+		return
+	elseif pathDistance > maxPathDistance then
+		reply(player, false, `Слишком далеко от дороги: {math.round(pathDistance)} studs, можно до {math.floor(maxPathDistance)}`)
 		return
 	elseif isNearOtherTower(ground) then
 		reply(player, false, "Слишком близко к другой башне")
@@ -236,9 +268,20 @@ local function onPlaceTower(player: Player, towerName: unknown, position: unknow
 	end
 	tower:PivotTo(CFrame.new(ground + Vector3.yAxis * getPivotHeight(tower)))
 	tower:SetAttribute("Owner", player.UserId)
+
+	-- Регистрируем ДО того, как башня появится в мире: её не примут за «поставленную руками»
+	towers[tower] = {
+		stats = stats,
+		owner = player,
+		origin = tower:GetPivot().Position,
+		cooldown = 0,
+		shots = 0,
+		kills = 0,
+		closest = math.huge,
+	}
 	tower.Parent = towersFolder
 
-	towers[tower] = { stats = stats, owner = player, origin = tower:GetPivot().Position, cooldown = 0 }
+	print(`{LOG} {player.Name} поставил {towerName}: до дороги {math.round(pathDistance)} studs, радиус {stats.Range}`)
 	reply(player, true, `{towerName} поставлена: -{stats.Cost}$`)
 end
 
@@ -257,22 +300,35 @@ end)
 -- Стрельба: один Heartbeat на все башни
 --------------------------------------------------------------------------------
 
-local function findNearestEnemy(origin: Vector3, range: number, enemies: { Instance }): PVInstance?
-	local nearest: PVInstance? = nil
-	local nearestDistance = range
+-- Выбор цели среди живых врагов в радиусе. Заодно запоминаем, насколько близко
+-- вообще подходили враги (для отчёта, если башня не выстрелила).
+local function findTarget(data: TowerData, enemies: { Instance }): PVInstance?
+	local best: PVInstance? = nil
+	local bestScore = -math.huge
 	for _, enemy in enemies do
 		if enemy:IsA("PVInstance") then
 			local health = enemy:GetAttribute("Health")
 			if typeof(health) == "number" and health > 0 then -- уже убитых не добиваем
-				local distance = (enemy:GetPivot().Position - origin).Magnitude
-				if distance <= nearestDistance then
-					nearest = enemy
-					nearestDistance = distance
+				local position = enemy:GetPivot().Position
+				local distance = (position - data.origin).Magnitude
+				data.closest = math.min(data.closest, distance)
+				if distance <= data.stats.Range then
+					local score: number
+					if data.stats.Targeting == "Nearest" then
+						score = -distance
+					else
+						local _, progress = projectOnPath(position)
+						score = progress
+					end
+					if score > bestScore then
+						best = enemy
+						bestScore = score
+					end
 				end
 			end
 		end
 	end
-	return nearest
+	return best
 end
 
 local function drawTracer(from: Vector3, to: Vector3)
@@ -289,7 +345,7 @@ local function drawTracer(from: Vector3, to: Vector3)
 	tracer.CastShadow = false
 	tracer.Material = Enum.Material.Neon
 	tracer.Color = Color3.fromRGB(255, 220, 80)
-	tracer.Size = Vector3.new(0.15, 0.15, distance)
+	tracer.Size = Vector3.new(0.25, 0.25, distance)
 	tracer.CFrame = CFrame.lookAt(from:Lerp(to, 0.5), to)
 	tracer.Parent = effectsFolder
 	Debris:AddItem(tracer, TRACER_LIFETIME)
@@ -300,13 +356,51 @@ local function shoot(data: TowerData, enemy: PVInstance)
 	if typeof(health) ~= "number" then
 		return
 	end
+	local newHealth = health - data.stats.Damage
 	enemy:SetAttribute("LastHitBy", data.owner.UserId) -- WaveManager даст награду этому игроку
-	enemy:SetAttribute("Health", health - data.stats.Damage)
+	enemy:SetAttribute("Health", newHealth)
+	data.shots += 1
+	if newHealth <= 0 then
+		data.kills += 1
+	end
 	drawTracer(data.origin, enemy:GetPivot().Position)
 end
 
+local function reportTowers()
+	local count = 0
+	for tower, data in towers do
+		count += 1
+		local label = `{tower.Name} ({data.owner.Name})`
+		if data.shots > 0 then
+			print(`{LOG} Итог волны: {label} — выстрелов {data.shots}, убийств {data.kills}`)
+		elseif data.closest < math.huge then
+			warn(`{LOG} {label} за волну не выстрелила: враги подходили на {math.round(data.closest)} studs, а радиус {data.stats.Range}`)
+		end
+		data.shots, data.kills, data.closest = 0, 0, math.huge
+	end
+	if count == 0 then
+		warn(`{LOG} Волна прошла, а стрелять некому: ставь башни клавишей 1 (поставленные руками не стреляют)`)
+	end
+end
+
+local emptyTime = 0
+local sawEnemies = false
+
 RunService.Heartbeat:Connect(function(deltaTime: number)
 	local enemies = enemiesFolder:GetChildren() -- один список на все башни за кадр
+
+	-- Враги были, а теперь их нет уже REPORT_AFTER_EMPTY секунд → волна кончилась
+	if #enemies > 0 then
+		sawEnemies = true
+		emptyTime = 0
+	elseif sawEnemies then
+		emptyTime += deltaTime
+		if emptyTime >= REPORT_AFTER_EMPTY then
+			sawEnemies = false
+			reportTowers()
+		end
+	end
+
 	for tower, data in towers do
 		if tower.Parent ~= towersFolder then -- башню удалили в обход скрипта
 			removeTower(tower)
@@ -314,12 +408,12 @@ RunService.Heartbeat:Connect(function(deltaTime: number)
 		end
 		data.cooldown -= deltaTime
 		if data.cooldown <= 0 then
-			local target = findNearestEnemy(data.origin, data.stats.Range, enemies)
+			local target = findTarget(data, enemies)
 			if target then
 				shoot(data, target)
 				data.cooldown += 1 / data.stats.FireRate -- «+=», а не «=»: средний темп ровно FireRate
 			else
-				data.cooldown = 0 -- целей нет: башня просто ждёт заряженной, «долг» выстрелов не копится
+				data.cooldown = 0 -- целей нет: башня ждёт заряженной, «долг» выстрелов не копится
 			end
 		end
 	end
