@@ -61,6 +61,16 @@ function Economy.AddCashToAll(amount: number)
 	end
 end
 
+-- Рестарт игры: всем игрокам на сервере снова стартовые деньги
+function Economy.ResetAll()
+	for _, player in Players:GetPlayers() do
+		local cash = getCashValue(player)
+		if cash then
+			cash.Value = START_CASH
+		end
+	end
+end
+
 Players.PlayerAdded:Connect(setupPlayer)
 for _, player in Players:GetPlayers() do -- кто успел зайти до загрузки модуля
 	setupPlayer(player)

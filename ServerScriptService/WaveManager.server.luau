@@ -10,6 +10,13 @@
 --   • HP врага лежит в атрибутах "Health" и "MaxHealth";
 --   • нанести урон: enemy:SetAttribute("Health", enemy:GetAttribute("Health") - damage);
 --   • уничтожает врагов ТОЛЬКО этот скрипт (смерть, финиш, Game Over).
+--
+-- Состояние игры для HUD и других скриптов — атрибуты Workspace (реплицируются сами):
+--   • "Wave" — номер текущей волны (0 = подготовка к первой);
+--   • "GameState" — "Preparing" | "Wave" | "Intermission" | "GameOver";
+--   • "MaxBaseHealth" — HP базы на старте (HP сейчас — Workspace.BaseHealth.Value).
+-- Рестарт: клиент шлёт ReplicatedStorage.Remotes.RestartGame, сервер принимает только
+-- в "GameOver". TowerManager по переходу в "Preparing" убирает все башни.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +28,40 @@ local Economy = require(ServerScriptService:WaitForChild("Economy"))
 
 local LOG = "[WaveManager]"
 local MIN_PATH_LENGTH = 40 -- путь короче (studs) → предупреждение: враги проскочат башни
+
+type GameState = "Preparing" | "Wave" | "Intermission" | "GameOver"
+
+local function setState(state: GameState)
+	workspace:SetAttribute("GameState", state)
+end
+
+-- RemoteEvent для кнопки рестарта создаём первым делом: HUD ждёт его через WaitForChild
+local function getRemotesFolder(): Instance
+	local existing = ReplicatedStorage:FindFirstChild("Remotes")
+	if existing then
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Remotes"
+	folder.Parent = ReplicatedStorage
+	return folder
+end
+
+local function getRestartEvent(): RemoteEvent
+	local remotes = getRemotesFolder()
+	local existing = remotes:FindFirstChild("RestartGame")
+	if existing then
+		if existing:IsA("RemoteEvent") then
+			return existing
+		end
+		error(`{LOG} ReplicatedStorage.Remotes.RestartGame должен быть RemoteEvent, а это {existing.ClassName}`)
+	end
+	local created = Instance.new("RemoteEvent")
+	created.Name = "RestartGame"
+	created.Parent = remotes
+	return created
+end
+local restartEvent = getRestartEvent()
 
 --------------------------------------------------------------------------------
 -- Объекты сцены: если чего-то нет, падаем сразу и с понятным текстом
@@ -42,6 +83,11 @@ local baseHealth = getRequired(workspace, "BaseHealth", "IntValue") :: IntValue
 if baseHealth.Value <= 0 then
 	error(`{LOG} Workspace.BaseHealth.Value = {baseHealth.Value}, нужно больше 0 (поставь 100)`)
 end
+
+local START_BASE_HEALTH = baseHealth.Value -- к этому значению HP базы вернёт рестарт
+workspace:SetAttribute("MaxBaseHealth", START_BASE_HEALTH)
+workspace:SetAttribute("Wave", 0)
+setState("Preparing")
 
 -- Шаблон врага: Part или Model. PivotTo умеет двигать и то и другое,
 -- поэтому замена Part на Model не потребует правок кода.
@@ -214,6 +260,7 @@ local function endGame()
 	for enemy in activeEnemies do
 		removeEnemy(enemy) -- удалять ключи прямо во время обхода в Luau безопасно
 	end
+	setState("GameOver")
 	warn(`{LOG} GAME OVER на волне {currentWave}`)
 end
 
@@ -304,6 +351,8 @@ local function runWaves()
 	while not gameOver do
 		currentWave += 1
 		waveStats.spawned, waveStats.killed, waveStats.leaked = 0, 0, 0
+		workspace:SetAttribute("Wave", currentWave)
+		setState("Wave")
 		local wave = WaveConfig.GetWave(currentWave)
 		print(`{LOG} Волна {currentWave}: {wave.Count} × {wave.Enemy}, HP {wave.Health}, скорость {wave.Speed}`)
 
@@ -327,9 +376,40 @@ local function runWaves()
 				`{LOG} Волна {currentWave} завершена: убито {waveStats.killed} из {waveStats.spawned}, `
 					.. `дошло до базы {waveStats.leaked}, у базы {baseHealth.Value} HP, бонус +{bonus}$ каждому`
 			)
+			setState("Intermission")
 			task.wait(WaveConfig.Intermission)
 		end
 	end
 end
 
-runWaves()
+--------------------------------------------------------------------------------
+-- Запуск и рестарт
+--------------------------------------------------------------------------------
+
+local wavesThread: thread? = nil
+
+local function restartGame(player: Player)
+	if workspace:GetAttribute("GameState") ~= "GameOver" then
+		return -- рестарт только после GAME OVER; повторные клики сюда тоже не пройдут
+	end
+	-- Старый цикл волн мог ещё ждать в task.wait: глушим его, иначе после рестарта
+	-- пошли бы два цикла волн одновременно
+	if wavesThread and coroutine.status(wavesThread) ~= "dead" then
+		task.cancel(wavesThread)
+	end
+	for enemy in activeEnemies do
+		removeEnemy(enemy)
+	end
+	currentWave = 0
+	gameOver = false
+	baseHealth.Value = START_BASE_HEALTH
+	Economy.ResetAll()
+	workspace:SetAttribute("Wave", 0)
+	setState("Preparing") -- по этому сигналу TowerManager убирает все башни
+	print(`{LOG} {player.Name} начал игру заново`)
+	wavesThread = task.spawn(runWaves)
+end
+
+restartEvent.OnServerEvent:Connect(restartGame)
+
+wavesThread = task.spawn(runWaves)

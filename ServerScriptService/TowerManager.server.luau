@@ -224,6 +224,10 @@ local function onPlaceTower(player: Player, towerName: unknown, position: unknow
 	if not (position.Magnitude < 100000) then -- отсекает NaN и бесконечность
 		return
 	end
+	if workspace:GetAttribute("GameState") == "GameOver" then -- атрибут ставит WaveManager
+		reply(player, false, "Игра окончена: начни заново")
+		return
+	end
 
 	local stats = TowerConfig.Towers[towerName]
 	local template = getTemplate(towerName)
@@ -437,6 +441,20 @@ RunService.Heartbeat:Connect(function(deltaTime: number)
 			end
 		end
 	end
+end)
+
+-- Рестарт: WaveManager переводит игру в "Preparing" → убираем все башни, нумерация снова с #1.
+-- Счётчик отчёта тоже сбрасываем, иначе после быстрого рестарта пришло бы ложное «стрелять некому».
+workspace:GetAttributeChangedSignal("GameState"):Connect(function()
+	if workspace:GetAttribute("GameState") ~= "Preparing" then
+		return
+	end
+	for tower in towers do
+		removeTower(tower)
+	end
+	nextTowerId = 0
+	sawEnemies = false
+	emptyTime = 0
 end)
 
 print(`{LOG} Готов. Башни: {table.concat(towerNames, ", ")}`)
