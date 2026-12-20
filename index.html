@@ -4371,6 +4371,7 @@ function startBattle(mapId, diffId) {
   buildHotbar();
   hideUnitPanel();
   announce(map.name.toUpperCase(), diff.name, 2.6);
+  if (!Save.data.stats.games) setTimeout(() => { if (B.active && B.phase === 'prep') toast(isTouch ? 'Нажми на карточку внизу, потом на землю у дороги' : 'Выбери юнита внизу (1–5) и кликни у дороги'); }, 2800);
   battleHud(0, true);
 }
 
