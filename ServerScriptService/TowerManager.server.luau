@@ -9,8 +9,10 @@
 --    "First" — живой враг в радиусе, который дальше всех прошёл по пути (ближе всех к базе),
 --    "Nearest" — ближайший к башне. Урон: атрибут "Health" + "LastHitBy" = UserId владельца.
 --    Врага удаляет и награду выдаёт уже WaveManager (договорённость из Шага 1).
--- 3) Диагностика: после каждой волны в Output отчёт по каждой башне (выстрелы, убийства),
---    а если башня молчала — насколько близко к ней вообще подходили враги.
+-- 3) Диагностика: после каждой волны в Output отчёт по каждой башне (выстрелы, урон,
+--    добивания), а если башня молчала — насколько близко к ней вообще подходили враги.
+--    «Добил» = последний выстрел по врагу: именно за него WaveManager платит награду.
+--    Если две башни бьют одну цель, добивает одна, но урон в отчёте видно у обеих.
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
@@ -183,14 +185,18 @@ end
 type TowerData = {
 	stats: TowerConfig.TowerStats,
 	owner: Player,
+	id: number, -- номер башни: «BasicTower #2» и в отчёте, и в Explorer
+	label: string,
 	origin: Vector3, -- откуда стреляет (центр башни; башни не двигаются)
 	cooldown: number, -- секунд до следующего выстрела
 	shots: number, -- статистика за волну (для отчёта)
-	kills: number,
+	damage: number, -- урон по врагам (без «перебора» сверх их HP)
+	kills: number, -- добивания
 	closest: number, -- ближе всего подходил живой враг, studs
 }
 
 local towers: { [PVInstance]: TowerData } = {}
+local nextTowerId = 0
 
 local function removeTower(tower: PVInstance)
 	towers[tower] = nil
@@ -267,21 +273,28 @@ local function onPlaceTower(player: Player, towerName: unknown, position: unknow
 		end
 	end
 	tower:PivotTo(CFrame.new(ground + Vector3.yAxis * getPivotHeight(tower)))
+	nextTowerId += 1
+	local label = `{towerName} #{nextTowerId}`
+	tower.Name = label -- в Explorer видно, какая башня какая
+	tower:SetAttribute("TowerType", towerName)
 	tower:SetAttribute("Owner", player.UserId)
 
 	-- Регистрируем ДО того, как башня появится в мире: её не примут за «поставленную руками»
 	towers[tower] = {
 		stats = stats,
 		owner = player,
+		id = nextTowerId,
+		label = label,
 		origin = tower:GetPivot().Position,
 		cooldown = 0,
 		shots = 0,
+		damage = 0,
 		kills = 0,
 		closest = math.huge,
 	}
 	tower.Parent = towersFolder
 
-	print(`{LOG} {player.Name} поставил {towerName}: до дороги {math.round(pathDistance)} studs, радиус {stats.Range}`)
+	print(`{LOG} {player.Name} поставил {label}: до дороги {math.round(pathDistance)} studs, радиус {stats.Range}`)
 	reply(player, true, `{towerName} поставлена: -{stats.Cost}$`)
 end
 
@@ -360,26 +373,33 @@ local function shoot(data: TowerData, enemy: PVInstance)
 	enemy:SetAttribute("LastHitBy", data.owner.UserId) -- WaveManager даст награду этому игроку
 	enemy:SetAttribute("Health", newHealth)
 	data.shots += 1
+	data.damage += math.min(health, data.stats.Damage)
 	if newHealth <= 0 then
-		data.kills += 1
+		data.kills += 1 -- добивание: этот выстрел убил врага
 	end
 	drawTracer(data.origin, enemy:GetPivot().Position)
 end
 
 local function reportTowers()
-	local count = 0
-	for tower, data in towers do
-		count += 1
-		local label = `{tower.Name} ({data.owner.Name})`
-		if data.shots > 0 then
-			print(`{LOG} Итог волны: {label} — выстрелов {data.shots}, убийств {data.kills}`)
-		elseif data.closest < math.huge then
-			warn(`{LOG} {label} за волну не выстрелила: враги подходили на {math.round(data.closest)} studs, а радиус {data.stats.Range}`)
-		end
-		data.shots, data.kills, data.closest = 0, 0, math.huge
+	local list: { TowerData } = {}
+	for _, data in towers do
+		table.insert(list, data)
 	end
-	if count == 0 then
+	if #list == 0 then
 		warn(`{LOG} Волна прошла, а стрелять некому: ставь башни клавишей 1 (поставленные руками не стреляют)`)
+		return
+	end
+	table.sort(list, function(a: TowerData, b: TowerData)
+		return a.id < b.id
+	end)
+	for _, data in list do
+		local who = `{data.label} ({data.owner.Name})`
+		if data.shots > 0 then
+			print(`{LOG} Итог волны: {who} — выстрелов {data.shots}, урон {data.damage}, добил {data.kills}`)
+		elseif data.closest < math.huge then
+			warn(`{LOG} {who} за волну не выстрелила: враги подходили на {math.round(data.closest)} studs, а радиус {data.stats.Range}`)
+		end
+		data.shots, data.damage, data.kills, data.closest = 0, 0, 0, math.huge
 	end
 end
 

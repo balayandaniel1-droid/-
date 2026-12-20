@@ -20,6 +20,7 @@ local WaveConfig = require(ReplicatedStorage:WaitForChild("WaveConfig"))
 local Economy = require(ServerScriptService:WaitForChild("Economy"))
 
 local LOG = "[WaveManager]"
+local MIN_PATH_LENGTH = 40 -- путь короче (studs) → предупреждение: враги проскочат башни
 
 --------------------------------------------------------------------------------
 -- Объекты сцены: если чего-то нет, падаем сразу и с понятным текстом
@@ -86,6 +87,7 @@ do
 		return a.order < b.order
 	end)
 
+	local pathNames: { string } = {} -- имена точек, чтобы в предупреждении было видно, какой отрезок короткий
 	for _, waypoint in waypoints do
 		local part = waypoint.part
 		local point = part.Position - Vector3.new(0, part.Size.Y / 2, 0)
@@ -93,6 +95,7 @@ do
 		-- две точки в одном месте дали бы отрезок нулевой длины и деление на 0
 		if not last or (point - last).Magnitude > 0.01 then
 			table.insert(pathPoints, point)
+			table.insert(pathNames, part.Name)
 		end
 	end
 
@@ -112,6 +115,21 @@ do
 	end
 
 	print(`{LOG} Путь готов: точек {#pathPoints}, длина {math.round(pathLength)} studs`)
+
+	-- Короткий путь = враги проскакивают мимо башен за доли секунды. Показываем каждый отрезок.
+	if pathLength < MIN_PATH_LENGTH then
+		local segments: { string } = {}
+		for i = 1, #pathPoints - 1 do
+			table.insert(segments, `{pathNames[i]}→{pathNames[i + 1]}: {string.format("%.1f", segmentEnd[i] - segmentStart[i])}`)
+		end
+		local speed = WaveConfig.GetWave(1).Speed
+		warn(
+			`{LOG} Путь всего {math.round(pathLength)} studs: враг со скоростью {speed} пробегает его за `
+				.. `{string.format("%.1f", pathLength / speed)} с, башни почти не успевают стрелять. `
+				.. `Отрезки (studs): {table.concat(segments, ", ")}. `
+				.. `Расставь Workspace.Waypoints по поворотам дороги: между соседними точками обычно 20–60 studs`
+		)
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -131,6 +149,7 @@ local activeEnemies: { [PVInstance]: EnemyData } = {}
 local aliveCount = 0
 local currentWave = 0
 local gameOver = false
+local waveStats = { spawned = 0, killed = 0, leaked = 0 } -- итог текущей волны для лога
 
 -- Чтобы враг стоял на дороге, а не тонул в ней наполовину.
 local function getHeightOffset(enemy: PVInstance): number
@@ -166,6 +185,7 @@ local function removeEnemy(enemy: PVInstance)
 end
 
 local function onEnemyKilled(enemy: PVInstance, data: EnemyData)
+	waveStats.killed += 1
 	-- Награду получает владелец башни, сделавшей последний выстрел (атрибут ставит TowerManager)
 	local killerId = enemy:GetAttribute("LastHitBy")
 	local killer = if typeof(killerId) == "number" then Players:GetPlayerByUserId(killerId) else nil
@@ -179,6 +199,7 @@ local function onEnemyKilled(enemy: PVInstance, data: EnemyData)
 end
 
 local function onEnemyFinished(enemy: PVInstance, data: EnemyData)
+	waveStats.leaked += 1
 	local newHealth = math.max(0, baseHealth.Value - data.damage)
 	print(`{LOG} {enemy.Name} дошёл до базы: -{data.damage}, у базы {newHealth} HP`)
 	removeEnemy(enemy)
@@ -224,6 +245,7 @@ local function spawnEnemy(wave: WaveConfig.Wave)
 	enemy.Parent = enemiesFolder -- в мир кладём последним, уже полностью настроенного
 	activeEnemies[enemy] = data
 	aliveCount += 1
+	waveStats.spawned += 1
 end
 
 --------------------------------------------------------------------------------
@@ -281,6 +303,7 @@ local function runWaves()
 
 	while not gameOver do
 		currentWave += 1
+		waveStats.spawned, waveStats.killed, waveStats.leaked = 0, 0, 0
 		local wave = WaveConfig.GetWave(currentWave)
 		print(`{LOG} Волна {currentWave}: {wave.Count} × {wave.Enemy}, HP {wave.Health}, скорость {wave.Speed}`)
 
@@ -300,7 +323,10 @@ local function runWaves()
 		if not gameOver then
 			local bonus = WaveConfig.GetWaveBonus(currentWave)
 			Economy.AddCashToAll(bonus)
-			print(`{LOG} Волна {currentWave} завершена, у базы {baseHealth.Value} HP, бонус +{bonus}$ каждому`)
+			print(
+				`{LOG} Волна {currentWave} завершена: убито {waveStats.killed} из {waveStats.spawned}, `
+					.. `дошло до базы {waveStats.leaked}, у базы {baseHealth.Value} HP, бонус +{bonus}$ каждому`
+			)
 			task.wait(WaveConfig.Intermission)
 		end
 	end
