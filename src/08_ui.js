@@ -263,7 +263,9 @@ const UI = {
     this.show(html, 'pause');
   },
   showResults(r) {
-    const head = '<div class="ph ' + (r.win ? 'green' : 'red') + '"><h2>' + (r.win ? 'ПОБЕДА!' : 'БАЗА ПАЛА') + '</h2></div>';
+    const st = r.win ? (r.base > 0.9 ? 3 : r.base > 0.5 ? 2 : 1) : 0;
+    const stars = '<div class="res-stars">' + [0, 1, 2].map((i) => '<i class="' + (i < st ? 'on' : '') + (i === 1 ? ' mid' : '') + '"></i>').join('') + '</div>';
+    const head = '<div class="ph ' + (r.win ? 'green' : 'red') + '"><h2>' + (r.win ? 'ПОБЕДА!' : 'ШТАБ ПАЛ') + '</h2></div>' + stars;
     const html = '<div class="panel narrow">' + head + '<div class="pb">' +
       '<div class="res-stats"><div><b>' + r.waves + (r.maxWave !== Infinity ? '/' + r.maxWave : '') + '</b><span>Волны</span></div><div><b>' + fmt(r.kills) + '</b><span>Убито</span></div><div><b>' + r.leaks + '</b><span>Прорвались</span></div><div><b class="ol-s money">$' + fmt(r.earned) + '</b><span>Заработал</span></div></div>' +
       '<div class="reward ol"><span class="coin"></span>+' + fmt(r.coins) + (r.gems ? ' <span style="font-size:.8em">💎+' + r.gems + '</span>' : '') + ' <span style="font-size:.6em;color:#7cd3ff">+' + (r.xp || 0) + ' опыта</span></div><div class="reward-note">' + (r.isBest ? 'Новый рекорд!' : 'Монеты для магазина') + '</div></div>' +

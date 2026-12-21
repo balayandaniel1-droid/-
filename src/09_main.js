@@ -31,6 +31,7 @@ async function fadeTo(fn) {
 function showLobbyHud() {
   $('lobbyHud').classList.remove('hidden');
   $('joy').classList.toggle('hidden', !isTouch);
+  $('joy').classList.remove('inb');
   $('jumpBtn').classList.toggle('hidden', !isTouch);
   UI.coins();
 }
@@ -45,6 +46,8 @@ function goBattle(mapId, diffId) {
     Music.play('battle');
     STATE = 'battle';
     $('battleHud').classList.remove('hidden');
+    $('joy').classList.toggle('hidden', !isTouch);
+    $('joy').classList.add('inb');
     onResize();
   });
 }
@@ -56,7 +59,7 @@ function goLobby() {
     $('bossBar').classList.add('hidden');
     STATE = 'lobby';
     L.active = true;
-    renderer.toneMappingExposure = PRESETS.day.exposure;
+    renderer.toneMappingExposure = PRESETS.canyon.exposure;
     showLobbyHud();
     refreshLobbyDisplay();
     Music.play('lobby');
@@ -192,7 +195,7 @@ async function boot() {
   L.active = true;
   L.cinematic = true;
   STATE = 'lobby';
-  renderer.toneMappingExposure = PRESETS.day.exposure;
+  renderer.toneMappingExposure = PRESETS.canyon.exposure;
   onResize();
   setBootProgress(1, 'Готово!');
   $('bootLoad').classList.add('hidden');

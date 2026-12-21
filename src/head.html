@@ -380,6 +380,11 @@ input[type=range]{width:180px;accent-color:#22b24a}
 .dr b{font:900 14px/1.1 var(--font)}
 .dr.got{opacity:.45}
 .dr.now{background:linear-gradient(180deg,#ffe26b,#ffaa1c);transform:scale(1.06)}
+.joy.inb{left:auto;right:24px;bottom:150px}
+.res-stars{display:flex;justify-content:center;align-items:flex-end;gap:8px;padding:12px 0 0}
+.res-stars i{width:46px;height:46px;background:#c3cad6;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.res-stars i.mid{width:60px;height:60px}
+.res-stars i.on{background:linear-gradient(180deg,#ffe26b,#ffaa1c)}
 </style>
 </head>
 <body>
@@ -407,11 +412,13 @@ input[type=range]{width:180px;accent-color:#22b24a}
   <div class="wallet ol"><span class="coin"></span><b id="coinsText">0</b><span class="gem">💎</span><b id="gemsText">0</b></div>
   <div class="lvl-card"><b id="lvlText" class="ol-s">УР. 1</b><div class="lv-bar"><div id="lvlFill"></div></div></div>
   <div id="prompt" class="prompt hidden"><span class="key" id="promptKey">E</span><span class="pt"><b id="promptText"></b><i id="promptSub"></i></span></div>
-  <div id="joy" class="joy hidden"><div id="joyKnob"></div></div>
   <button id="jumpBtn" class="rb blue jump-btn hidden">⤒</button>
 </div>
 
 <!-- ============ БОЙ ============ -->
+<div id="joyHud" class="hud">
+  <div id="joy" class="joy hidden"><div id="joyKnob"></div></div>
+</div>
 <div id="battleHud" class="hud hidden">
   <div class="b-base">
     <div class="dp base-card">

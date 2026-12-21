@@ -384,6 +384,11 @@ input[type=range]{width:180px;accent-color:#22b24a}
 .dr b{font:900 14px/1.1 var(--font)}
 .dr.got{opacity:.45}
 .dr.now{background:linear-gradient(180deg,#ffe26b,#ffaa1c);transform:scale(1.06)}
+.joy.inb{left:auto;right:24px;bottom:150px}
+.res-stars{display:flex;justify-content:center;align-items:flex-end;gap:8px;padding:12px 0 0}
+.res-stars i{width:46px;height:46px;background:#c3cad6;clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+.res-stars i.mid{width:60px;height:60px}
+.res-stars i.on{background:linear-gradient(180deg,#ffe26b,#ffaa1c)}
 </style>
 </head>
 <body>
@@ -411,11 +416,13 @@ input[type=range]{width:180px;accent-color:#22b24a}
   <div class="wallet ol"><span class="coin"></span><b id="coinsText">0</b><span class="gem">💎</span><b id="gemsText">0</b></div>
   <div class="lvl-card"><b id="lvlText" class="ol-s">УР. 1</b><div class="lv-bar"><div id="lvlFill"></div></div></div>
   <div id="prompt" class="prompt hidden"><span class="key" id="promptKey">E</span><span class="pt"><b id="promptText"></b><i id="promptSub"></i></span></div>
-  <div id="joy" class="joy hidden"><div id="joyKnob"></div></div>
   <button id="jumpBtn" class="rb blue jump-btn hidden">⤒</button>
 </div>
 
 <!-- ============ БОЙ ============ -->
+<div id="joyHud" class="hud">
+  <div id="joy" class="joy hidden"><div id="joyKnob"></div></div>
+</div>
 <div id="battleHud" class="hud hidden">
   <div class="b-base">
     <div class="dp base-card">
@@ -5690,7 +5697,7 @@ function finishBattle(win) {
   else Sound.defeat();
   setTimeout(() => {
     if (!B.active) return;
-    UI.showResults({ win, waves: B.wavesDone, maxWave: B.maxWave, kills: B.stats.kills, leaks: B.stats.leaks, coins, gems, xp, earned: B.stats.earned, isBest, map: B.map, diff: B.diff });
+    UI.showResults({ win, waves: B.wavesDone, maxWave: B.maxWave, kills: B.stats.kills, leaks: B.stats.leaks, coins, gems, xp, base: B.baseHp / B.baseMax, earned: B.stats.earned, isBest, map: B.map, diff: B.diff });
   }, win ? 1400 : 1900);
 }
 
@@ -7423,7 +7430,9 @@ const UI = {
     this.show(html, 'pause');
   },
   showResults(r) {
-    const head = '<div class="ph ' + (r.win ? 'green' : 'red') + '"><h2>' + (r.win ? 'ПОБЕДА!' : 'БАЗА ПАЛА') + '</h2></div>';
+    const st = r.win ? (r.base > 0.9 ? 3 : r.base > 0.5 ? 2 : 1) : 0;
+    const stars = '<div class="res-stars">' + [0, 1, 2].map((i) => '<i class="' + (i < st ? 'on' : '') + (i === 1 ? ' mid' : '') + '"></i>').join('') + '</div>';
+    const head = '<div class="ph ' + (r.win ? 'green' : 'red') + '"><h2>' + (r.win ? 'ПОБЕДА!' : 'ШТАБ ПАЛ') + '</h2></div>' + stars;
     const html = '<div class="panel narrow">' + head + '<div class="pb">' +
       '<div class="res-stats"><div><b>' + r.waves + (r.maxWave !== Infinity ? '/' + r.maxWave : '') + '</b><span>Волны</span></div><div><b>' + fmt(r.kills) + '</b><span>Убито</span></div><div><b>' + r.leaks + '</b><span>Прорвались</span></div><div><b class="ol-s money">$' + fmt(r.earned) + '</b><span>Заработал</span></div></div>' +
       '<div class="reward ol"><span class="coin"></span>+' + fmt(r.coins) + (r.gems ? ' <span style="font-size:.8em">💎+' + r.gems + '</span>' : '') + ' <span style="font-size:.6em;color:#7cd3ff">+' + (r.xp || 0) + ' опыта</span></div><div class="reward-note">' + (r.isBest ? 'Новый рекорд!' : 'Монеты для магазина') + '</div></div>' +
@@ -7830,6 +7839,7 @@ async function fadeTo(fn) {
 function showLobbyHud() {
   $('lobbyHud').classList.remove('hidden');
   $('joy').classList.toggle('hidden', !isTouch);
+  $('joy').classList.remove('inb');
   $('jumpBtn').classList.toggle('hidden', !isTouch);
   UI.coins();
 }
@@ -7844,6 +7854,8 @@ function goBattle(mapId, diffId) {
     Music.play('battle');
     STATE = 'battle';
     $('battleHud').classList.remove('hidden');
+    $('joy').classList.toggle('hidden', !isTouch);
+    $('joy').classList.add('inb');
     onResize();
   });
 }
@@ -7855,7 +7867,7 @@ function goLobby() {
     $('bossBar').classList.add('hidden');
     STATE = 'lobby';
     L.active = true;
-    renderer.toneMappingExposure = PRESETS.day.exposure;
+    renderer.toneMappingExposure = PRESETS.canyon.exposure;
     showLobbyHud();
     refreshLobbyDisplay();
     Music.play('lobby');
@@ -7991,7 +8003,7 @@ async function boot() {
   L.active = true;
   L.cinematic = true;
   STATE = 'lobby';
-  renderer.toneMappingExposure = PRESETS.day.exposure;
+  renderer.toneMappingExposure = PRESETS.canyon.exposure;
   onResize();
   setBootProgress(1, 'Готово!');
   $('bootLoad').classList.add('hidden');

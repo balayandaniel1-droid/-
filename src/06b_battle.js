@@ -963,7 +963,7 @@ function finishBattle(win) {
   else Sound.defeat();
   setTimeout(() => {
     if (!B.active) return;
-    UI.showResults({ win, waves: B.wavesDone, maxWave: B.maxWave, kills: B.stats.kills, leaks: B.stats.leaks, coins, gems, xp, earned: B.stats.earned, isBest, map: B.map, diff: B.diff });
+    UI.showResults({ win, waves: B.wavesDone, maxWave: B.maxWave, kills: B.stats.kills, leaks: B.stats.leaks, coins, gems, xp, base: B.baseHp / B.baseMax, earned: B.stats.earned, isBest, map: B.map, diff: B.diff });
   }, win ? 1400 : 1900);
 }
 
