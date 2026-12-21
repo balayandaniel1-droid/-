@@ -323,6 +323,35 @@ input[type=range]{width:180px;accent-color:#22b24a}
   .jump-btn{width:72px;height:72px;right:20px;bottom:20px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- Бой по макету ---------- */
+.dp{background:rgba(18,20,27,.74);border:2px solid rgba(0,0,0,.55);border-radius:14px}
+.base-card{display:flex;gap:10px;align-items:center;padding:8px 14px 8px 8px}
+.base-card .ico{width:44px;height:44px;flex:none}
+.base-card .bc{flex:1}
+.base-card .hpbar{height:24px}
+.chips{display:flex;gap:8px;margin-top:8px}
+.chip{display:flex;gap:6px;align-items:center;padding:4px 10px 4px 6px}
+.chip .ci{font-size:20px}
+.chip b{display:block;font:900 18px/1 var(--font)}
+.chip i{display:block;font:800 11px/1.1 var(--font);font-style:normal;color:#c9d2e0}
+.wave-pill{padding:4px 22px}
+.wave-row{display:flex;gap:10px;align-items:center;margin-top:6px}
+.wave-row #nextWaveBtn{margin:0}
+.rb.dark{background:linear-gradient(180deg,#525b6e,#2a2f3a);box-shadow:0 4px 0 #14161d}
+.rb.sq{width:52px;height:52px;padding:0;display:flex;align-items:center;justify-content:center;font:900 22px/1 var(--font);color:#ffd84d}
+.rb.sq svg{width:28px;height:28px}
+#hotbarRow{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:10px;align-items:flex-end}
+#hotbarRow #hotbar{position:static;transform:none}
+.cash{display:flex;gap:6px;align-items:center;padding:6px 14px 6px 8px;margin:0;font:900 30px/1 var(--font)}
+.cash .ci{font-size:28px}
+.next-wave{position:absolute;left:12px;bottom:12px;padding:8px 10px}
+.nw-t{font:900 14px/1 var(--font);color:#ffd84d;margin-bottom:6px}
+.nw-list{display:flex;gap:6px}
+.nw-e{position:relative;width:54px;height:54px;border:2px solid var(--ink);border-radius:10px;background:linear-gradient(180deg,#4a5263,#232833);overflow:hidden}
+.nw-e img{width:100%;height:100%;object-fit:contain}
+.nw-e b{position:absolute;right:2px;bottom:2px;font:900 13px/1 var(--font);background:rgba(18,20,27,.85);border-radius:6px;padding:1px 4px}
+.unit-panel{left:12px;right:auto;top:156px;bottom:auto}
 </style>
 </head>
 <body>
@@ -354,25 +383,32 @@ input[type=range]{width:180px;accent-color:#22b24a}
 <!-- ============ БОЙ ============ -->
 <div id="battleHud" class="hud hidden">
   <div class="b-base">
-    <div class="lbl ol-s">БАЗА</div>
-    <div class="hpbar"><div id="baseFill"></div><b class="ol-s" id="baseText">100 / 100</b></div>
+    <div class="dp base-card">
+      <svg class="ico" viewBox="0 0 48 48"><path d="M24 5 L40 11 Q40 32 24 43 Q8 32 8 11 Z" fill="#3fd27a" stroke="#14161d" stroke-width="3" stroke-linejoin="round"/><path d="M24 33 Q15 26.5 15 21.5 Q15 16.5 19.5 16.5 Q22.5 16.5 24 19.5 Q25.5 16.5 28.5 16.5 Q33 16.5 33 21.5 Q33 26.5 24 33 Z" fill="#fff" stroke="#14161d" stroke-width="2"/></svg>
+      <div class="bc"><div class="lbl ol-s">ШТАБ</div><div class="hpbar"><div id="baseFill"></div><b class="ol-s" id="baseText">100 / 100</b></div></div>
+    </div>
+    <div class="chips">
+      <div class="dp chip"><span class="ci">☠</span><div><b class="ol-s" id="stKills">0</b><i>убито</i></div></div>
+      <div class="dp chip"><span class="ci">🚽</span><div><b class="ol-s" id="stField">0</b><i>на поле</i></div></div>
+      <div class="dp chip"><span class="ci">👤</span><div><b class="ol-s" id="stUnits">0</b><i>юнитов</i></div></div>
+    </div>
   </div>
   <div class="b-wave">
-    <div id="waveText" class="ol">ПОДГОТОВКА</div>
-    <div id="waveSub" class="ol-s">Расставь юнитов</div>
-    <button id="nextWaveBtn" class="rb">Начать бой</button>
+    <div class="dp wave-pill"><div id="waveText" class="ol">ПОДГОТОВКА</div></div>
+    <div class="wave-row"><span id="waveSub" class="ol-s">Расставь юнитов</span><button id="nextWaveBtn" class="rb yellow small">Начать бой</button></div>
   </div>
   <div class="b-right">
-    <div class="cash ol money">$<b id="cashText">0</b></div>
-    <button id="autoBtn" class="rb gray small" title="Волны сами (G)">АВТО</button>
-    <button id="speedBtn" class="rb yellow small" title="Скорость (F)">x1</button>
-    <button id="pauseBtn" class="rb blue small" title="Пауза (Esc)"><svg viewBox="0 0 24 24" fill="#fff"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
+    <button id="speedBtn" class="rb dark sq" title="Скорость (F)">x1</button>
+    <button id="autoBtn" class="rb small" title="Волны сами (G)">АВТО</button>
+    <button id="viewBtn" class="rb dark sq" title="Обзор карты (V)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="#fff"/></svg></button>
+    <button id="pauseBtn" class="rb dark sq" title="Пауза (Esc)"><svg viewBox="0 0 24 24" fill="#fff"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
   </div>
+  <div id="nextWave" class="dp next-wave hidden"><div class="nw-t ol-s">СЛЕДУЮЩАЯ ВОЛНА</div><div class="nw-list" id="nextWaveList"></div></div>
   <div id="bossBar" class="boss hidden"><div class="boss-name ol" id="bossName">Босс</div><div class="hpbar"><div id="bossFill"></div></div></div>
   <div id="announce"><div class="a1" id="announce1"></div><div class="a2" id="announce2"></div></div>
   <div id="floaters"></div>
   <div id="placeHint" class="place-hint hidden">Нажми на землю, чтобы поставить</div>
-  <div id="hotbar"></div>
+  <div id="hotbarRow"><div class="dp cash"><span class="ci">💵</span><b class="ol money">$<span id="cashText">0</span></b></div><div id="hotbar"></div></div>
   <div id="unitPanel" class="unit-panel hidden">
     <div class="up-head">
       <img id="upImg" alt="">

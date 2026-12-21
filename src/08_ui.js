@@ -463,6 +463,7 @@ function setupUI() {
   $('nextWaveBtn').addEventListener('click', () => { Sound.click(); nextWaveNow(); });
   $('speedBtn').addEventListener('click', () => cycleSpeed());
   $('autoBtn').addEventListener('click', () => toggleAuto());
+  $('viewBtn').addEventListener('click', () => toggleCamMode());
   $('pauseBtn').addEventListener('click', () => { Sound.click(); UI.togglePause(); });
   $('hotbar').addEventListener('click', (e) => {
     const c = e.target.closest('.hcard[data-id]');

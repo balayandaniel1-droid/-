@@ -1495,6 +1495,23 @@ function battleHud(dt, force) {
     setTxt('nextWaveBtn', btn);
     nb.classList.remove('hidden');
   } else nb.classList.add('hidden');
+  let alive2 = 0;
+  for (const e of B.enemies) if (e.alive) alive2++;
+  setTxt('stKills', String(B.stats.kills));
+  setTxt('stField', String(alive2 + B.queue.length));
+  setTxt('stUnits', String(B.units.length));
+  const nextW = B.wave + 1;
+  const showNext = !B.ended && (B.maxWave === Infinity || nextW <= B.maxWave);
+  if (_hudLast.nw !== (showNext ? nextW : -1)) {
+    _hudLast.nw = showNext ? nextW : -1;
+    const box = $('nextWave');
+    if (showNext) {
+      const cnt = {};
+      for (const q of makeWave(nextW, B.diff, isFinalWave(nextW), B.map.seed)) cnt[q.type] = (cnt[q.type] || 0) + 1;
+      $('nextWaveList').innerHTML = Object.keys(cnt).slice(0, 5).map((t) => '<div class="nw-e" title="' + escapeHtml(ENEMY_DEFS[t].name) + '"><img alt="" src="' + (PORTRAITS['enemy_' + t] || PORTRAITS.toilet || '') + '"><b class="ol-s">×' + cnt[t] + '</b></div>').join('');
+      box.classList.remove('hidden');
+    } else box.classList.add('hidden');
+  }
   let boss = null;
   for (const e of B.enemies) if (e.alive && e.def.boss && (!boss || e.maxHp > boss.maxHp)) boss = e;
   const bb = $('bossBar');

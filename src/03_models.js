@@ -774,6 +774,19 @@ async function makePortraits(onProgress) {
     sc.remove(o);
     disposeTree(o);
   }
+  for (const t of ['basic', 'fast', 'armored', 'spider', 'scientist', 'big', 'heli', 'boss1', 'boss2']) {
+    if (!ENEMY_DEFS[t]) continue;
+    const g = buildToiletGroup(t);
+    g.lid.rotation.x = -1.72;
+    g.jaw.rotation.x = 0.3;
+    g.root.rotation.y = -0.5;
+    sc.add(g.root);
+    framePortrait(cam, g.root, 0.4, 0.2);
+    tr.render(sc, cam);
+    PORTRAITS['enemy_' + t] = tr.domElement.toDataURL('image/png');
+    sc.remove(g.root);
+    disposeTree(g.root);
+  }
   const tg = buildToiletGroup('basic');
   tg.lid.rotation.x = -1.72;
   tg.jaw.rotation.x = 0.3;
