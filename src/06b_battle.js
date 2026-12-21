@@ -244,6 +244,7 @@ function hurt(e, dmg, src, pierce, armorFactor) {
 }
 
 function killEnemy(e, src) {
+  if (e.def.boss) B.stats.bosses = (B.stats.bosses || 0) + 1;
   e.alive = false;
   e.hp = 0;
   e.dying = 0.001;
@@ -433,6 +434,7 @@ function removeUnitVisual(u) {
 
 function placeUnit(id, x, z) {
   const def = UNIT_DEFS[id];
+  if (B.stats) B.stats.placed = (B.stats.placed || 0) + 1;
   const lvl = (Save.data.units[id] && Save.data.units[id].lvl) || 1;
   const near = closestOnPath(B.map.path, x, z);
   const u = {
@@ -945,6 +947,9 @@ function finishBattle(win) {
   const coins = matchCoins(B.wavesDone, B.stats.kills, B.diff, win);
   const d = Save.data;
   d.coins += coins;
+  const gems = win ? ({ easy: 2, normal: 5, nightmare: 10, endless: 5 }[B.diff.id] || 3) : 0;
+  d.gems = (d.gems || 0) + gems;
+  const xp = QUESTS.onBattle({ kills: B.stats.kills, waves: B.wavesDone, placed: B.stats.placed || 0, earned: B.stats.earned, bosses: B.stats.bosses || 0, win, diff: B.diff });
   d.stats.games++;
   if (win) d.stats.wins++;
   d.stats.kills += B.stats.kills;
@@ -958,7 +963,7 @@ function finishBattle(win) {
   else Sound.defeat();
   setTimeout(() => {
     if (!B.active) return;
-    UI.showResults({ win, waves: B.wavesDone, maxWave: B.maxWave, kills: B.stats.kills, leaks: B.stats.leaks, coins, earned: B.stats.earned, isBest, map: B.map, diff: B.diff });
+    UI.showResults({ win, waves: B.wavesDone, maxWave: B.maxWave, kills: B.stats.kills, leaks: B.stats.leaks, coins, gems, xp, earned: B.stats.earned, isBest, map: B.map, diff: B.diff });
   }, win ? 1400 : 1900);
 }
 

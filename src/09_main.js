@@ -221,6 +221,7 @@ window.__td = {
   placeUnit: (id, x, z) => placeUnit(id, x, z),
   placeCheck, upgradeUnit, sellUnit, nextWaveNow, spawnEnemy,
   ff: battleFastForward,
+  finish: finishBattle,
   enter: () => $('bootBtn').click()
 };
 

@@ -352,6 +352,34 @@ input[type=range]{width:180px;accent-color:#22b24a}
 .nw-e img{width:100%;height:100%;object-fit:contain}
 .nw-e b{position:absolute;right:2px;bottom:2px;font:900 13px/1 var(--font);background:rgba(18,20,27,.85);border-radius:6px;padding:1px 4px}
 .unit-panel{left:12px;right:auto;top:156px;bottom:auto}
+.ph.orange{background:linear-gradient(180deg,#ffc067,#ff8a1f)}
+.ph.purple{background:linear-gradient(180deg,#d7a2ff,#9a4cf0)}
+.tile.orange{background:linear-gradient(180deg,#ffc067,#ff8a1f)}
+.tile.pink{background:linear-gradient(180deg,#ff8fb0,#e8456f)}
+.tile svg{width:46px;height:46px}
+.tbadge{position:absolute;right:-6px;top:-6px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:linear-gradient(180deg,#ff6b6b,#e02e2e);border:2.5px solid var(--ink);font:900 15px/21px var(--font);font-style:normal;text-align:center}
+.wallet .gem{font-size:22px;margin-left:10px}
+.lvl-card{position:absolute;right:14px;top:66px;display:flex;gap:8px;align-items:center;padding:4px 10px;background:rgba(18,20,27,.74);border:2px solid rgba(0,0,0,.55);border-radius:12px}
+.lvl-card b{font:900 15px/1 var(--font)}
+.lv-bar{width:120px;height:12px;border:2px solid var(--ink);border-radius:6px;background:#0c0e13;overflow:hidden}
+.lv-bar>div{height:100%;width:0;background:linear-gradient(180deg,#7cd3ff,#2186f0)}
+.q-tabs{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.q-left{margin-left:auto;font:800 15px/1 var(--font);color:#3b4252}
+.quest{display:flex;gap:14px;align-items:center;padding:10px 14px;margin-bottom:10px;background:#fff;border:2px solid #c3cbd8;border-radius:16px}
+.quest.done{border:3px solid #2fb33d;background:linear-gradient(180deg,#f3fff0,#ddf7d6)}
+.q-main{flex:1}
+.q-main>b{display:block;font:900 18px/1.2 var(--font);color:#2b3040;margin-bottom:6px}
+.q-bar{height:20px}
+.q-bar>div{background:linear-gradient(180deg,#ffe26b,#ffaa1c)}
+.quest.done .q-bar>div{background:linear-gradient(180deg,#8ef06a,#2fb33d)}
+.q-bar b{font-size:13px}
+.q-rew{padding:6px 10px;border-radius:12px;background:rgba(18,20,27,.85);font:900 16px/1 var(--font);white-space:nowrap}
+.daily{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.dr{padding:10px 4px;border-radius:12px;border:3px solid var(--ink);background:linear-gradient(180deg,#4a5263,#232833);text-align:center;display:flex;flex-direction:column;gap:6px}
+.dr span{font:900 13px/1 var(--font)}
+.dr b{font:900 14px/1.1 var(--font)}
+.dr.got{opacity:.45}
+.dr.now{background:linear-gradient(180deg,#ffe26b,#ffaa1c);transform:scale(1.06)}
 </style>
 </head>
 <body>
@@ -372,9 +400,12 @@ input[type=range]{width:180px;accent-color:#22b24a}
     <button class="tile red" data-open="battles" title="Сражения (M)"><svg viewBox="0 0 24 24" fill="#fff" stroke="#16203a" stroke-width="1.6" stroke-linejoin="round"><path d="M3 3l7.5 7.5-1.8 1.8L2 5.6V3zM21 3v2.6l-6.7 6.7-1.8-1.8L20 3zM6.5 13.5l4 4-1.6 1.6-1.4-1.4-2.6 2.6-1.4-1.4 2.6-2.6-1.2-1.2zM17.5 13.5l1.6 1.6-1.2 1.2 2.6 2.6-1.4 1.4-2.6-2.6-1.4 1.4-1.6-1.6z"/></svg><span>Бой</span><kbd>M</kbd></button>
     <button class="tile blue" data-open="squad" title="Отряд (Q)"><img id="tileSquad" alt=""><span>Отряд</span><kbd>Q</kbd></button>
     <button class="tile green" data-open="shop" title="Магазин (B)"><img id="tileShop" alt=""><span>Магазин</span><kbd>B</kbd></button>
+    <button class="tile orange" data-open="quests" title="Задания"><svg viewBox="0 0 48 48"><rect x="10" y="9" width="28" height="32" rx="4" fill="#fff3d4" stroke="#16203a" stroke-width="3"/><path d="M16 18 L32 18 M16 25 L32 25 M16 32 L27 32" stroke="#b08a4a" stroke-width="2.6" stroke-linecap="round"/><circle cx="33" cy="35" r="7" fill="#3fd27a" stroke="#16203a" stroke-width="2.4"/></svg><span>Задания</span><em id="qBadge" class="tbadge ol-s hidden">0</em></button>
+    <button class="tile pink" data-open="rewards" title="Награды"><svg viewBox="0 0 48 48"><rect x="7" y="19" width="34" height="22" rx="3" fill="#ff5f7e" stroke="#16203a" stroke-width="3"/><rect x="5" y="13" width="38" height="8" rx="3" fill="#ff7a93" stroke="#16203a" stroke-width="2.6"/><rect x="21" y="13" width="6" height="28" fill="#ffcd2e"/><path d="M24 13 Q16 2 11 8 Q9 13 24 13 Q39 13 37 8 Q32 2 24 13 Z" fill="#ffcd2e" stroke="#16203a" stroke-width="2.4"/></svg><span>Награды</span><em id="rBadge" class="tbadge ol-s hidden">!</em></button>
     <button class="tile purple" data-open="settings" title="Настройки"><svg viewBox="0 0 24 24" fill="#fff" stroke="#16203a" stroke-width="1.4"><path d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3.4" fill="#16203a"/></svg><span>Опции</span></button>
   </div>
-  <div class="wallet ol"><span class="coin"></span><b id="coinsText">0</b></div>
+  <div class="wallet ol"><span class="coin"></span><b id="coinsText">0</b><span class="gem">💎</span><b id="gemsText">0</b></div>
+  <div class="lvl-card"><b id="lvlText" class="ol-s">УР. 1</b><div class="lv-bar"><div id="lvlFill"></div></div></div>
   <div id="prompt" class="prompt hidden"><span class="key" id="promptKey">E</span><span class="pt"><b id="promptText"></b><i id="promptSub"></i></span></div>
   <div id="joy" class="joy hidden"><div id="joyKnob"></div></div>
   <button id="jumpBtn" class="rb blue jump-btn hidden">⤒</button>

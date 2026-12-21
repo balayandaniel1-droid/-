@@ -82,6 +82,7 @@ const UI = {
   },
   coins() {
     $('coinsText').textContent = fmt(Save.data.coins);
+    refreshLobbyBadges();
   },
   head(title, color, closeAct) {
     return '<div class="ph ' + (color || '') + '"><h2>' + title + '</h2><div class="ph-right"><div class="pill ol-s"><span class="coin"></span><b>' + fmt(Save.data.coins) + '</b></div><button class="close" data-act="' + (closeAct || 'close') + '" aria-label="Закрыть">' + CLOSE_SVG + '</button></div></div>';
@@ -265,7 +266,7 @@ const UI = {
     const head = '<div class="ph ' + (r.win ? 'green' : 'red') + '"><h2>' + (r.win ? 'ПОБЕДА!' : 'БАЗА ПАЛА') + '</h2></div>';
     const html = '<div class="panel narrow">' + head + '<div class="pb">' +
       '<div class="res-stats"><div><b>' + r.waves + (r.maxWave !== Infinity ? '/' + r.maxWave : '') + '</b><span>Волны</span></div><div><b>' + fmt(r.kills) + '</b><span>Убито</span></div><div><b>' + r.leaks + '</b><span>Прорвались</span></div><div><b class="ol-s money">$' + fmt(r.earned) + '</b><span>Заработал</span></div></div>' +
-      '<div class="reward ol"><span class="coin"></span>+' + fmt(r.coins) + '</div><div class="reward-note">' + (r.isBest ? 'Новый рекорд!' : 'Монеты для магазина') + '</div></div>' +
+      '<div class="reward ol"><span class="coin"></span>+' + fmt(r.coins) + (r.gems ? ' <span style="font-size:.8em">💎+' + r.gems + '</span>' : '') + ' <span style="font-size:.6em;color:#7cd3ff">+' + (r.xp || 0) + ' опыта</span></div><div class="reward-note">' + (r.isBest ? 'Новый рекорд!' : 'Монеты для магазина') + '</div></div>' +
       '<div class="pf"><button class="rb blue" data-act="retry">Ещё раз</button><button class="rb big" data-act="tolobby">В штаб</button></div></div>';
     this.show(html, 'results');
   }
@@ -284,6 +285,9 @@ function onModalClick(e) {
   const d = Save.data;
   Sound.click();
   switch (act) {
+    case 'qtab': UI.openQuests(id); return;
+    case 'qclaim': { const [k, i] = id.split(':'); QUESTS.claim(k, Number(i)); UI.openQuests(k); return; }
+    case 'dclaim': claimDaily(); return;
     case 'close':
       UI.close();
       break;
@@ -455,6 +459,8 @@ function setupUI() {
       if (w === 'battles') UI.openBattles();
       else if (w === 'squad') UI.openSquad();
       else if (w === 'shop') UI.openShop();
+      else if (w === 'quests') UI.openQuests();
+      else if (w === 'rewards') UI.openRewards();
       else UI.openSettings(false);
     });
   });
