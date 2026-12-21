@@ -185,7 +185,7 @@ async function boot() {
   await makePortraits((p) => setBootProgress(0.3 + p * 0.45, 'Готовим агентов…'));
   setBootProgress(0.8, 'Строим штаб…');
   await nextFrame();
-  buildLobby();
+  buildPlaza();
   setupUI();
   setupJoystick();
   setupInput();

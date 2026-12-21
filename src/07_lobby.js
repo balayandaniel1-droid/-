@@ -360,6 +360,7 @@ function refreshLobbyDisplay() {
 }
 
 function animateWalker(rig, walk, moving, dt) {
+  if (rig.kind === 'avatar') { animateAvatar(rig, walk, moving); return; }
   const sw = Math.sin(walk) * 0.6 * moving;
   rig.legL.rotation.x = sw;
   rig.legR.rotation.x = -sw;
@@ -503,7 +504,7 @@ function lobbyUpdate(dt) {
   let near = null, nd = Infinity;
   for (const g of L.gates) {
     const d = Math.hypot(P.pos.x - g.fx, P.pos.z - g.fz);
-    if (d < 4.2 && d < nd) { nd = d; near = { kind: 'gate', map: g.map, text: MAPS[g.map].name, sub: 'Начать бой' }; }
+    if (d < 4.2 && d < nd) { nd = d; near = { kind: 'gate', map: g.map, diff: g.diff, text: g.title || MAPS[g.map].name, sub: 'Войти в лифт' }; }
   }
   for (const t of L.terminals) {
     const d = Math.hypot(P.pos.x - t.x, P.pos.z - t.z);
@@ -525,9 +526,11 @@ function lobbyInteract() {
   Sound.click();
   if (n.kind === 'gate') {
     Sound.portal();
+    if (n.diff) UI.modeSel.diff = n.diff;
     UI.openMode(n.map);
   } else if (n.kind === 'squad') UI.openSquad();
   else if (n.kind === 'shop') UI.openShop();
+  else if (n.kind === 'quests') { if (UI.openQuests) UI.openQuests(); else toast('Задания скоро появятся'); }
 }
 
 /* ---------- Ввод в лобби ---------- */
