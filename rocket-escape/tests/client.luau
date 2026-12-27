@@ -65,6 +65,7 @@ local function screen(size)
 end
 screen(PC)
 services.Lighting.Extra = {}
+Mock.missing["rbxassetid://12222253"] = true -- one sound that does not load
 Mock.side = "client"
 Mock.strict = true
 
@@ -84,6 +85,8 @@ local Data = serverContext.require(server.Services.DataService)
 local data = Data.get(player)
 check("profile arrived", State.data ~= nil and State.data.coins == data.coins)
 check("loading screen is gone", gui:FindFirstChild("Loading") == nil)
+check("a missing sound is noticed", #Mock.warnings == 1 and string.find(Mock.warnings[1], "sound rare did not load") ~= nil, Mock.warnings[1])
+table.clear(Mock.warnings)
 
 ---------------------------------------------------------------- helpers
 local function find(root, name)
@@ -460,6 +463,61 @@ for i, rocket in Rockets.List do
 	click("Flight", "Close", 3)
 end
 
+section("sounds")
+do
+	local Sound = context.require(client.Core.Sound)
+	local Sounds = context.require(Mock.shared.Config.Sounds)
+	local SoundService = services.SoundService
+	local function playing(name)
+		return SoundService:FindFirstChild(name)
+	end
+	Mock.run(9)
+	Sound.play("buy", 1.5)
+	check("sound of the library", playing("buy") and playing("buy").SoundId == "rbxassetid://" .. Sounds.buy.id and playing("buy").PlaybackSpeed == 1.5)
+	Sound.play("rare")
+	check("spare sound", playing("rare") and playing("rare").SoundId == Sounds.rare.spare)
+	Mock.run(9)
+	check("sounds are removed", playing("buy") == nil and playing("rare") == nil)
+	local first = playing("music")
+	check("music of the base", first ~= nil and playing("flightMusic") == nil)
+	first.Ended:Fire()
+	Mock.run(2)
+	check("next track", playing("music") and playing("music").SoundId ~= first.SoundId and playing("music").Volume == Sounds.music.volume)
+	local used = {}
+	local function read(path)
+		if fs.isDir(path) then
+			for _, name in fs.readDir(path) do
+				read(path .. "/" .. name)
+			end
+			return
+		end
+		for name in string.gmatch(fs.readFile(path), 'Sound%.%a+%("(%a+)"') do
+			used[name] = true
+		end
+	end
+	read(Loader.root .. "src/client")
+	for name in used do
+		check("sound " .. name .. " is known", Sounds[name] ~= nil)
+	end
+	check("sounds are used", next(used) ~= nil)
+end
+
+section("graphics follow the device")
+do
+	local Settings = context.require(client.Core.Settings)
+	local Lighting = services.Lighting
+	Settings.set("quality", "auto")
+	Mock.run(20)
+	check("full picture at first", not Settings.low() and Lighting.GlobalShadows == true)
+	Mock.run(12, 0.1)
+	check("slow device gets less", Settings.low() and Lighting.GlobalShadows == false)
+	Settings.set("quality", "high")
+	Mock.run(12, 0.1)
+	check("the choice of the player stays", not Settings.low() and Lighting.GlobalShadows == true)
+	Settings.set("quality", "auto")
+	Mock.run(1)
+end
+
 section("events and leaving")
 local seen = {}
 for _ = 1, 700 do
@@ -478,7 +536,24 @@ for _ = 1, 700 do
 end
 check("all events were shown", seen.MeteorShower and seen.DoubleCoins and seen.GalaxyPortal and seen.SpaceRace)
 Mock.removePlayer(bob)
-Mock.run(1)
+services.LogService.MessageOut:Fire("[Client] Window: Nova has no rocket", roblox.Enum.MessageType.MessageWarning)
+Mock.run(45)
+Mock.removePlayer(player)
+Mock.run(3)
+do
+	local key, text = next(Mock.stores.Reports_v1 or {})
+	local report = if text then serde.decode("json", text) else nil
+	check("report is written", report ~= nil and next(Mock.stores.Reports_v1, key) == nil)
+	if report then
+		check("screen and frames", report.screen[1] == 874 and report.base[3] > 60 and report.flight[3] > 10, text)
+		check("steps of the visit", report.steps[1] == "0 loaded" and #report.steps == 40, text)
+		check(
+			"the player is not named",
+			report.errors[1] == "[Client] Window: <player> has no rocket" and not string.find(text .. key, "Nova") and not string.find(text .. key, "101"),
+			text
+		)
+	end
+end
 section("end")
 print(`\n{passed} passed, {failed} failed, {count} pictures`)
 process.exit(if failed == 0 then 0 else 1)

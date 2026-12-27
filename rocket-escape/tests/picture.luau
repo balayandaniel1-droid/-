@@ -150,7 +150,16 @@ function Picture.write(path, services, ModelInfo, now)
 			end
 			if clear < 0.99 then
 				-- the size of the root tells the scale even after a tween
-				table.insert(list, { k = "prop", model = item.Name, cf = { item:GetPivot():GetComponents() }, scale = item:GetScale(), color = paint or (not plain and glow) or nil, glow = glow, light = not shadow, tr = clear })
+				table.insert(list, {
+					k = "prop",
+					model = item.Name,
+					cf = { item:GetPivot():GetComponents() },
+					scale = item:GetScale(),
+					color = paint or (not plain and glow) or nil,
+					glow = glow,
+					light = not shadow,
+					tr = clear,
+				})
 			end
 			for _, child in item.PrimaryPart:GetChildren() do
 				walk(child)

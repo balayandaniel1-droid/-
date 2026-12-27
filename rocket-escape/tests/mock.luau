@@ -116,7 +116,7 @@ local methods = {}
 local EVENTS = {}
 for name in
 	string.gmatch(
-		"PlayerAdded PlayerRemoving Heartbeat RenderStepped PreRender Stepped ChildAdded ChildRemoved DescendantAdded AncestryChanged Destroying Died CharacterAdded CharacterRemoving OnServerEvent OnClientEvent Triggered PromptTriggered Activated MouseEnter MouseLeave MouseButton1Down MouseButton1Up PromptShown PromptHidden InputBegan InputEnded InputChanged FocusLost Completed Touched Changed Ended Loaded LastInputTypeChanged StateChanged",
+		"PlayerAdded PlayerRemoving Heartbeat RenderStepped PreRender Stepped ChildAdded ChildRemoved DescendantAdded AncestryChanged Destroying Died CharacterAdded CharacterRemoving OnServerEvent OnClientEvent Triggered PromptTriggered Activated MouseEnter MouseLeave MouseButton1Down MouseButton1Up PromptShown PromptHidden InputBegan InputEnded InputChanged FocusLost Completed Touched Changed Ended Loaded LastInputTypeChanged StateChanged MessageOut",
 		"%S+"
 	)
 do
@@ -187,6 +187,7 @@ local ZERO = {
 	Transparency = 0,
 	Volume = 0.5,
 	PlaybackSpeed = 1,
+	IsLoaded = true,
 	Scale = 1,
 	FieldOfView = 70,
 	C0 = roblox.CFrame.new(),
@@ -806,7 +807,22 @@ service("Debris").Extra = {
 	end,
 }
 service("ProximityPromptService")
-service("ContentProvider").Extra = { PreloadAsync = function() end }
+Mock.missing = {} -- [asset id] = true: it does not load
+service("ContentProvider").Extra = {
+	PreloadAsync = function(_, list, report)
+		for _, item in list do
+			if report and type(item) == "table" and item:IsA("Sound") then
+				report(item.SoundId, if Mock.missing[item.SoundId] then roblox.Enum.AssetFetchStatus.Failure else roblox.Enum.AssetFetchStatus.Success)
+			end
+		end
+	end,
+}
+service("LogService")
+service("Stats").Extra = {
+	GetTotalMemoryUsageMb = function()
+		return 512
+	end,
+}
 service("TextService").Extra = {}
 service("LocalizationService").RobloxLocaleId = "ru-ru"
 service("GuiService").Extra = {
@@ -893,7 +909,11 @@ service("TweenService").Extra = {
 						end
 					end
 				end
-				table.insert(tweens, 1, { tween = tween, inst = inst, goal = table.clone(goal), from = {}, start = clock + (info[6] or 0), time = info[1] or 1, style = info[2], direction = info[3] })
+				table.insert(
+					tweens,
+					1,
+					{ tween = tween, inst = inst, goal = table.clone(goal), from = {}, start = clock + (info[6] or 0), time = info[1] or 1, style = info[2], direction = info[3] }
+				)
 			end)
 			return tween
 		end
@@ -932,6 +952,12 @@ service("InsertService")
 service("MarketplaceService")
 service("StarterPlayer")
 
+local closing = {}
+function Mock.onClose()
+	for _, fn in closing do
+		task.spawn(fn)
+	end
+end
 game.JobId = "job-1"
 game.PlaceId = 1
 game.Extra = {
@@ -940,7 +966,7 @@ game.Extra = {
 		return services[name]
 	end,
 	BindToClose = function(_, fn)
-		Mock.onClose = fn
+		table.insert(closing, fn)
 	end,
 	IsLoaded = function()
 		return true

@@ -1,5 +1,6 @@
 -- lune run tests/server : integration tests of the real server code on the real map.
 local process = require("@lune/process")
+local roblox = require("@lune/roblox")
 local Mock = require("./mock")
 local Loader = require("./loader")
 
@@ -490,6 +491,34 @@ raw.data.coins = 888
 Mock.stores.Profiles_v1.u_303 = HttpDecode:JSONEncode(raw)
 Mock.run(15)
 check("gets the fresh data", Data.get(cat) and Data.get(cat).coins == 888)
+
+section("reports of the clients")
+local dot = Mock.addPlayer(404, "Dot")
+Mock.run(2)
+Mock.services.LogService.MessageOut:Fire("Players.Dot.PlayerGui is lost", roblox.Enum.MessageType.MessageError)
+check("report is taken", (Mock.request(dot, "report", {
+	screen = { 874, 402, "x", 0 / 0 },
+	touch = true,
+	memory = 900.4,
+	fps = { base = { 58.2, 31, 60 }, other = { 1 } },
+	steps = { "1 loaded", "3 ready", 5, "9 lost" },
+	errors = { string.rep("я", 300), "\255\254" },
+	coins = 1e9,
+})))
+check("only a table", not (Mock.request(dot, "report", "text")))
+Mock.removePlayer(dot)
+Mock.run(2)
+local entry = nil
+for _, text in Mock.stores.Reports_v1 or {} do
+	entry = HttpDecode:JSONDecode(text)
+end
+check("report is stored", entry ~= nil)
+if entry then
+	check("numbers are cleaned", entry.screen[1] == 874 and entry.screen[3] == 0 and entry.screen[4] == 0 and #entry.screen == 5 and entry.memory == 900 and entry.base[1] == 58)
+	check("texts are cleaned", #entry.steps == 2 and #entry.errors == 1 and #entry.errors[1] <= 200 and utf8.len(entry.errors[1]) ~= nil, #entry.errors)
+	check("nothing else", entry.coins == nil and entry.other == nil)
+	check("errors of the server without names", entry.server[1] == "Players.<player>.PlayerGui is lost", entry.server[1])
+end
 
 section("rate limit and shutdown")
 local refused = 0

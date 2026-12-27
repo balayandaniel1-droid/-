@@ -1,5 +1,6 @@
 --!strict
 -- Sounds from Config/Sounds. Groups live in SoundService: Music and Effects.
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
@@ -17,24 +18,28 @@ local function group(name: string): SoundGroup
 	return item
 end
 local music, effects = group("Music"), group("Effects")
+local broken: { [string]: boolean } = {} -- names whose asset did not load
+
+local function content(id: number): string
+	return "rbxassetid://" .. id
+end
 
 local function create(name: string): Sound?
 	local config = Sounds[name]
 	if not config then
 		return nil
 	end
-	local id = if config.id ~= 0 then "rbxassetid://" .. config.id else config.fallback
-	if id == "" then
+	local id = if config.id and not broken[name] then content(config.id) else config.spare
+	if not id then
 		return nil
 	end
 	local sound = Instance.new("Sound")
 	sound.Name = name
 	sound.SoundId = id
 	sound.Volume = config.volume
-	-- Fallback files are re-pitched to fit; the uploaded originals already sound right.
-	sound.PlaybackSpeed = if config.id ~= 0 then 1 else config.speed
+	sound.PlaybackSpeed = config.speed or 1
 	sound.Looped = config.looped == true
-	sound.SoundGroup = if name == "music" or name == "flightMusic" then music else effects
+	sound.SoundGroup = effects
 	return sound
 end
 
@@ -68,24 +73,85 @@ function Sound.loop(name: string, parent: Instance?): Sound?
 	return sound
 end
 
-local track: Sound? = nil
-function Sound.music(name: string)
-	local old = track
-	if old and old.Name == name then
+---------------------------------------------------------------- music
+local playing: Sound? = nil
+local theme: string? = nil
+local places: { [string]: number } = {} -- number of the track in every list
+
+local function fade(sound: Sound, volume: number, seconds: number)
+	TweenService:Create(sound, TweenInfo.new(seconds), { Volume = volume }):Play()
+end
+
+local function track(name: string)
+	local config = Sounds[name]
+	local list = config and config.tracks
+	if theme ~= name or not list then
 		return
 	end
+	local place = (places[name] or 0) % #list + 1
+	places[name] = place
+	local sound = Instance.new("Sound")
+	sound.Name = name
+	sound.SoundId = content(list[place])
+	sound.Volume = 0
+	sound.SoundGroup = music
+	sound.Parent = SoundService
+	playing = sound
+	sound.Ended:Once(function()
+		sound:Destroy()
+		if playing == sound then
+			track(name)
+		end
+	end)
+	sound:Play()
+	fade(sound, config.volume, 1.5)
+	task.delay(15, function()
+		if playing == sound and not sound.IsLoaded then
+			sound:Destroy()
+			track(name)
+		end
+	end)
+end
+
+-- Starts the list of tracks called name; the old one fades out.
+function Sound.music(name: string)
+	if theme == name then
+		return
+	end
+	theme = name
+	local old = playing
+	playing = nil
 	if old then
-		TweenService:Create(old, TweenInfo.new(1), { Volume = 0 }):Play()
+		fade(old, 0, 1)
 		task.delay(1.1, function()
 			old:Destroy()
 		end)
 	end
-	local new = Sound.loop(name)
-	track = new
-	if new then
-		local volume = new.Volume
-		new.Volume = 0
-		TweenService:Create(new, TweenInfo.new(1.5), { Volume = volume }):Play()
+	track(name)
+end
+
+-- Files are fetched before they are needed; a broken one is replaced by its spare.
+local function fetch()
+	local names: { [string]: string } = {}
+	local list = {}
+	for name, config in Sounds do
+		if config.id then
+			local sound = create(name)
+			if sound then
+				names[sound.SoundId] = name
+				table.insert(list, sound)
+			end
+		end
+	end
+	ContentProvider:PreloadAsync(list :: { any }, function(id: string, status: Enum.AssetFetchStatus)
+		local name = names[id]
+		if name and status == Enum.AssetFetchStatus.Failure then
+			broken[name] = true
+			warn(`[Client] sound {name} did not load`)
+		end
+	end)
+	for _, sound in list do
+		sound:Destroy()
 	end
 end
 
@@ -100,6 +166,7 @@ function Sound.start()
 		end
 	end)
 	apply()
+	task.spawn(fetch)
 	Sound.music("music")
 end
 

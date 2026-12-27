@@ -19,6 +19,7 @@ local ORDER = {
 	"EventService",
 	"LaunchService",
 	"LeaderboardService",
+	"ReportService",
 }
 
 local loaded: { [string]: any } = {}

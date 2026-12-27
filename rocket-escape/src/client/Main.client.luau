@@ -7,6 +7,8 @@ end
 local Client = script.Parent
 
 local State = require(Client.Core.State)
+local Settings = require(Client.Core.Settings)
+local Report = require(Client.Core.Report)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
 
@@ -15,6 +17,11 @@ for _, item in { Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGu
 	StarterGui:SetCoreGuiEnabled(item, false)
 end
 
+local reporting, trouble = pcall(Report.start)
+if not reporting then
+	warn(`[Client] Report: {trouble}`)
+end
+Report.step("loaded")
 Kit.start()
 local CENTER = Enum.TextXAlignment.Center
 local loading = Kit.screen("Loading", 100)
@@ -39,6 +46,7 @@ State.start()
 while not State.data do
 	task.wait(0.1)
 end
+Report.step("profile")
 
 local ORDER = {
 	Client.Core.Sound,
@@ -80,9 +88,25 @@ for _, module in ORDER do
 	end
 end
 
-local Interact = (require :: any)(Client.World.Interact)
-local Overlay = (require :: any)(Client.UI.Overlay)
-Interact.hatch:connect(Overlay.hatch)
+local ok, err = pcall(function()
+	local Interact = (require :: any)(Client.World.Interact)
+	local Overlay = (require :: any)(Client.UI.Overlay)
+	Interact.hatch:connect(Overlay.hatch)
+	-- How far the visit went, for the report.
+	local Flight = (require :: any)(Client.Flight.Flight)
+	Flight.changed:connect(function(phase)
+		Report.step(phase)
+		Report.phase(if phase == "idle" then "base" else "flight")
+	end)
+	Kit.windowChanged:connect(function(name)
+		if name then
+			Report.step(name)
+		end
+	end)
+end)
+if not ok then
+	warn(`[Client] signals: {err}`)
+end
 
 task.wait(0.6) -- the nearest models are built meanwhile
 for _, item in { cover, middle } do
@@ -93,4 +117,6 @@ local gui = loading.Parent
 if gui then
 	gui:Destroy()
 end
+Report.step("ready")
+Settings.watch()
 print("[RocketEscape] client is ready")

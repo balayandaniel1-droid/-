@@ -971,7 +971,7 @@ local function create(window: Window, parent: Frame)
 			})
 			tabs[tab.id] = { icon = icon, label = label, scale = new("UIScale", { Parent = button }) }
 			button.Activated:Connect(function()
-				Sound.play("click")
+				Sound.play("tab")
 				if window.select then
 					window.select(tab.id)
 				end
