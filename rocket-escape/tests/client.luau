@@ -229,9 +229,21 @@ click(tutorial, "Button")
 check("hand on the launch button", find(tutorial, "Pointer").Visible)
 check("path to the pad", player.Character.HumanoidRootPart:FindFirstChildOfClass("Beam") ~= nil)
 shot("phone_tutorial_pad", nil, "Launch")
+-- The terminals in front of the rocket disappear for the time of the flight.
+local function terminalsHidden()
+	local count = 0
+	for _, model in services.Workspace.Map.PersonalBases:GetDescendants() do
+		if model:IsA("Model") and string.sub(model.Name, 1, 8) == "Terminal" then
+			local part = model:FindFirstChildWhichIsA("BasePart")
+			count += if rawget(part, "_props").LocalTransparencyModifier == 1 then 1 else 0
+		end
+	end
+	return count
+end
 click("Hud", "Launch", 2)
 check("countdown", Flight.phase == "countdown", Flight.phase)
 section("countdown")
+check("free view of the rocket", terminalsHidden() == 3, terminalsHidden())
 check("menu is hidden", not shown(find(gui.Hud, "Launch")))
 shot("phone_countdown", "pad")
 while services.Workspace:GetServerTimeNow() < Flight.info.liftoff - 0.03 do
@@ -252,6 +264,12 @@ while Flight.phase ~= "idle" and limit < 400 do
 end
 check("landed", Flight.phase == "idle" and data.stats.launches == 1, Flight.phase)
 Mock.run(3)
+check("terminals are back", terminalsHidden() == 0)
+do
+	local camera = services.Workspace.CurrentCamera
+	local toPad = (Flight.info.pad.Position - camera.CFrame.Position).Unit
+	check("the camera looks at the pad again", camera.CameraType.Name == "Custom" and camera.CFrame.LookVector:Dot(toPad) > 0.9, camera.CFrame.LookVector)
+end
 check("results are shown", find(gui.Flight, "Results") ~= nil)
 check("same coins as on the server", State.data.coins == data.coins, `{State.data.coins} {data.coins}`)
 shot("phone_results")

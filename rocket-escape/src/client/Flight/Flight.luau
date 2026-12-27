@@ -81,6 +81,18 @@ local function shakeOffset(amount: number): CFrame
 	return CFrame.new(math.noise(t, 0, 0) * amount, math.noise(0, t, 0) * amount, 0) * CFrame.Angles(0, 0, math.noise(0, 0, t) * amount * 0.03)
 end
 
+-- The camera of Roblox keeps the direction it finds, so it is put behind the player.
+local ahead: Vector3? = nil -- where the player looks, as the server said
+local function lookAhead()
+	local camera, character = Workspace.CurrentCamera, player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if camera and root and root:IsA("BasePart") then
+		local look = ahead or root.CFrame.LookVector
+		local at = root.Position + UP * 2
+		camera.CFrame = CFrame.lookAt(at - look * 13 + UP * 4, at)
+	end
+end
+
 local function smooth(k: number): number
 	k = math.clamp(k, 0, 1)
 	return k * k * (3 - 2 * k)
@@ -109,14 +121,24 @@ local function padCamera(camera: Camera, t: number)
 	local tall = ModelInfo[stage.rocket.id].size.Y
 	local far = 1 / Scene.scale(stage.rocket.id)
 	local k = smooth(1 + t / GameConfig.COUNTDOWN)
-	local eye = stage.pad * CFrame.Angles(0, 0.45 - k * 0.7, 0) * Vector3.new(0, 4 + k * 2, -(8 + tall * 1.05) * (1.2 - k * 0.2))
+	local view = LaunchFx.view(stage)
+	local wide = if view then smooth((t + 1.5) / 1.5) else 0
+	local away = 1 + wide * (if view then view.far - 1 else 0)
+	local eye = stage.pad * CFrame.Angles(0, 0.45 - k * 0.7, 0) * Vector3.new(0, 4 + k * 2, -(8 + tall * 1.05) * (1.2 - k * 0.2) * away)
 	local aim = stage.pad * Vector3.new(0, tall * 0.52, 0)
 	local fov = 62
+	if view then
+		aim = aim:Lerp(stage.pad * view.at, wide)
+	end
 	if t >= 0 then
 		local center, back = root.CFrame * Vector3.new(0, tall / 2, 0), stage.pad.LookVector
-		local rise = smooth((t - 0.9) / 1.7)
+		local late = if view then view.till - 0.4 else 0.9
+		local rise = smooth((t - late) / (2.6 - late))
+		if not view then
+			aim = center
+		end
 		eye = eye:Lerp(center + back * (15 * far) + UP * (17 * far), rise)
-		aim = center:Lerp(center - back * (6 * far) - UP * (4 * far), rise)
+		aim = aim:Lerp(center - back * (6 * far) - UP * (4 * far), rise)
 		fov = 62 + rise * 4
 	end
 	eyeNow, aimNow = eye, aim
@@ -271,6 +293,7 @@ local function cleanup()
 		camera.FieldOfView = 70
 		camera.CameraType = Enum.CameraType.Custom
 	end
+	lookAhead()
 	local world = tostring(player:GetAttribute("World") or "Earth")
 	Scenery.show(world)
 	AtmosphereController.world(world, 0)
@@ -392,6 +415,13 @@ end
 
 function Flight.start()
 	LaunchFx.start()
+	lookAhead()
+	State.on("placed", function(look)
+		ahead = look
+		if Flight.phase == "idle" then
+			lookAhead()
+		end
+	end)
 	State.on("groupStart", Flight.run)
 	State.on("timing", function(quality)
 		Flight.quality = quality

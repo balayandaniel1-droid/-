@@ -33,7 +33,10 @@ type Style = {
 	charge: (number, Stage) -> CFrame,
 	path: (number, Stage) -> CFrame,
 	power: (number) -> number, -- flame power by time, negative before lift-off
+	view: View?,
 }
+-- For a scene that needs room: the camera looks at a point over the pad from farther away until some second.
+export type View = { at: Vector3, far: number, till: number }
 
 local LaunchFx = {}
 local CINEMATIC = 2.8 -- the pilot sees this much of the lift-off, then the flight begins
@@ -420,14 +423,20 @@ local STYLES: { [string]: Style } = {
 			return CFrame.new(0, k * 2, 0) * CFrame.Angles(0, k * 6, 0)
 		end,
 		path = function(t)
-			if t < 1.5 then
-				local angle = (t / 1.5) ^ 1.3 * math.pi * 2
-				local radius = 16
-				return CFrame.new(radius * (1 - math.cos(angle)), 2 + radius * math.sin(angle) + t * 8, 0) * CFrame.Angles(0, 0, -angle)
+			local start, seconds, radius = 0.45, 1.15, 12
+			local height = 2 + 44 * math.min(t, start)
+			if t < start then
+				return CFrame.new(0, height, 0)
 			end
-			return CFrame.new(0, 14 + rise(t - 1.5, 60, 24), 0)
+			local k = (t - start) / seconds
+			if k < 1 then
+				local angle = k * math.pi * 2
+				return CFrame.new(radius * (1 - math.cos(angle)), height + radius * math.sin(angle) + k * 10, 0) * CFrame.Angles(0, 0, -angle)
+			end
+			return CFrame.new(0, height + 10 + rise(t - start - seconds, 66, 24), 0)
 		end,
 		power = ramp(1, 1.8),
+		view = { at = Vector3.new(9, 21, 0), far = 1.75, till = 1.6 },
 	},
 	-- Universe One: everything gathers into a point and begins again.
 	BigBang = {
@@ -463,6 +472,10 @@ end
 function LaunchFx.offset(stage: Stage, t: number): CFrame
 	local style = STYLES[stage.rocket.launch] or STYLES.Classic
 	return if t < 0 then style.charge(math.clamp(1 + t / GameConfig.COUNTDOWN, 0, 1), stage) else style.path(t, stage)
+end
+
+function LaunchFx.view(stage: Stage): View?
+	return (STYLES[stage.rocket.launch] or STYLES.Classic).view
 end
 
 -- Puts the rocket on the pad and plays the scene. onDone runs after the cinematic part.

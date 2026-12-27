@@ -94,6 +94,9 @@ local function spawnCharacter(player: Player)
 		warn(`[Base] {err}`)
 	end
 	player:SetAttribute("World", "Earth")
+	if not spot then
+		WorldService.enter(player, "Earth") -- more players than bases: this one lives in the spaceport
+	end
 end
 
 local function assign(player: Player)
@@ -104,13 +107,14 @@ local function assign(player: Player)
 	for _, base in list do
 		if base:IsA("Model") and not base:GetAttribute("Owner") then
 			owned[player] = base
+			WorldService.homes[player] = BaseService.part(player, "Spawn") :: BasePart
 			base:SetAttribute("Owner", player.UserId)
 			base:SetAttribute("OwnerName", player.DisplayName)
 			rebuild(player)
 			return
 		end
 	end
-	warn("[Base] no free base for " .. player.Name)
+	warn("[Base] no free base")
 end
 
 local function upgradeBase(player: Player): (boolean, any?)
@@ -218,6 +222,7 @@ function BaseService.start()
 	Players.PlayerRemoving:Connect(function(player)
 		local base = owned[player]
 		owned[player] = nil
+		WorldService.homes[player] = nil
 		if base then
 			for _, name in { "Owner", "OwnerName", "Level", "Visitors" } do
 				base:SetAttribute(name, nil)

@@ -10,7 +10,9 @@ local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 
-local WorldService = {}
+local WorldService = {
+	homes = {} :: { [Player]: BasePart }, -- where players appear on their bases, see BaseService
+}
 local TRIAL_COOLDOWN = 60
 local TRIAL_SPEED = GameConfig.WALK_SPEED * 1.5 -- nobody runs a trial faster than this
 local trials: { [Player]: boolean } = {}
@@ -47,6 +49,7 @@ function WorldService.teleport(player: Player, cframe: CFrame): boolean
 		return false
 	end
 	character:PivotTo(cframe + Vector3.new(0, 4, 0))
+	Router.push(player, "placed", cframe.LookVector) -- the camera turns there
 	return true
 end
 
@@ -68,6 +71,11 @@ local function travel(player: Player, id: string): (boolean, any?)
 		return false, "worldLocked"
 	elseif player:GetAttribute("Flying") then
 		return false, "flying"
+	end
+	local home = WorldService.homes[player]
+	if id == "Earth" and home then
+		player:SetAttribute("World", id)
+		return WorldService.teleport(player, home.CFrame), "error"
 	end
 	return WorldService.enter(player, id), "error"
 end

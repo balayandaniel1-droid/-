@@ -219,11 +219,21 @@ function Picture.write(path, services, ModelInfo, now)
 		world = if entry:FindFirstChild("Scenery") then entry.Name else world
 	end
 	world = if map.SharedSpaceport:FindFirstChild("Scenery") then "Earth" else world
+	-- Models of the map that the client has made invisible.
+	local hidden = {}
+	for _, model in map:GetDescendants() do
+		local part = if model:IsA("Model") then model:FindFirstChildWhichIsA("BasePart") else nil
+		if part and rawget(part, "_props").LocalTransparencyModifier == 1 then
+			local position = (model:FindFirstChild("Root") or part).Position
+			table.insert(hidden, { position.X, position.Y, position.Z })
+		end
+	end
 	local air = services.Lighting:FindFirstChildOfClass("Atmosphere")
 	fs.writeFile(
 		path,
 		serde.encode("json", {
 			items = list,
+			hidden = hidden,
 			world = world,
 			clock = services.Lighting.ClockTime,
 			density = air and rawget(air, "_props").Density or 0,

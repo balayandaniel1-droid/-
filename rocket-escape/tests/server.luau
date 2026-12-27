@@ -272,7 +272,7 @@ end
 
 section("pets")
 data.coins = 1e13
-Mock.request(ann, "travel", "Earth")
+check("travel to Earth ends on the own base", (Mock.request(ann, "travel", "Earth")) and (rootOf(ann).Position - base.Spawn.Position).Magnitude < 10)
 local seen = {}
 for i = 1, 70 do
 	Mock.run(0.9)
@@ -520,6 +520,32 @@ if entry then
 	check("errors of the server without names", entry.server[1] == "Players.<player>.PlayerGui is lost", entry.server[1])
 end
 
+section("more players than bases")
+do
+	local map, crowd, homeless = Mock.services.Workspace.Map, {}, nil
+	for i = 1, #map.PersonalBases:GetChildren() + 1 do
+		table.insert(crowd, Mock.addPlayer(900 + i, "Crowd" .. i))
+	end
+	Mock.run(4)
+	for _, someone in crowd do
+		local own = false
+		for _, b in map.PersonalBases:GetChildren() do
+			own = own or b:GetAttribute("Owner") == someone.UserId
+		end
+		homeless = if own then homeless else someone
+	end
+	check("somebody has no base", homeless ~= nil)
+	check("stands in the spaceport", (rootOf(homeless).Position - map.SharedSpaceport.Arrival.Position).Magnitude < 12)
+	check("walks to a pad", (Mock.request(homeless, "goToPad")))
+	Mock.run(0.6)
+	check("and starts", (Mock.request(homeless, "launch")))
+	Mock.run(1)
+	for _, someone in crowd do
+		Mock.removePlayer(someone)
+	end
+	Mock.run(3)
+end
+
 section("rate limit and shutdown")
 local refused = 0
 for _ = 1, 100 do
@@ -540,7 +566,7 @@ for _, e in Mock.errors do
 	print("  ERROR " .. e)
 end
 for _, w in Mock.warnings do
-	if not string.find(w, "HTTP 500") then
+	if not string.find(w, "HTTP 500") and not string.find(w, "no free base") then
 		print("  warn: " .. w)
 	end
 end

@@ -77,7 +77,8 @@ class Stage:
     def prepare(self, data):
         world = data.get("world")
         sky = air(data, world)
-        key = (world, sky)
+        hidden = [(p[0], p[2]) for p in data.get("hidden", [])] if world else []
+        key = (world, sky, str(hidden))
         if key == self.key:
             return
         self.key, self.extra, self.cache = key, [], {}
@@ -89,6 +90,7 @@ class Stage:
             i = [k for k, _ in order].index(world)
             hi = order[i + 1][1] - 1 if i + 1 < len(order) else len(self.dump["items"])
             items = [it for it in self.dump["items"][order[i][1] - 1:hi] if not it.get("example")]
+            items = [it for it in items if it.get("model", "")[:8] != "Terminal" or all(math.dist((it["cf"][0], it["cf"][2]), p) > 1 for p in hidden)]
             Map.build(items, Matrix.Translation(-CENTERS[world]), cache=self.cache)
 
     def draw(self, data, out):

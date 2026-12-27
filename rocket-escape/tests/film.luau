@@ -1,7 +1,7 @@
 -- lune run tests/film <folder> <rocket> <world> <moment> ... : pictures of a launch, drawn by blender/scene.py
 -- moment: "walk" = the view of a walking player, a number = seconds after lift-off, "s900" = studs flown,
 -- "look:x,y,z,tx,ty,tz" = a free camera, coordinates from the middle of the landing site (players appear at z = 36)
--- RE_LEVEL = level of the base, RE_FIRST=1 = the very first flight of a new player
+-- RE_LEVEL = level of the base, RE_FIRST=1 = the very first flight of a new player, RE_BEST=1 = every upgrade is bought
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Mock = require("./mock")
@@ -44,7 +44,12 @@ data.stats.launches = if process.env.RE_FIRST then 0 else 5
 data.tutorial = if process.env.RE_FIRST then data.tutorial else 99
 data.rockets[rocketId] = true
 data.worlds[worldId] = true
-Data.mark(player, "rockets", "worlds", "stats", "tutorial", "base")
+if process.env.RE_BEST then
+	for _, upgrade in context.require(services.ReplicatedStorage.Shared.Config.Upgrades).List do
+		data.upgrades[upgrade.id] = upgrade.max
+	end
+end
+Data.mark(player, "rockets", "worlds", "stats", "tutorial", "base", "upgrades")
 Mock.run(0.5)
 local function ask(...)
 	local args = { ... }

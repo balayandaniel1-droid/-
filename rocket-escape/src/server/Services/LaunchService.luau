@@ -297,13 +297,12 @@ local function goToPad(player: Player): (boolean, any?)
 	if not data or player:GetAttribute("Flying") then
 		return false, "flying"
 	end
-	local pad: Instance? = nil
-	if world == "Earth" then
-		pad = BaseService.part(player, "Pad")
-	else
+	local pad: Instance? = if world == "Earth" then BaseService.part(player, "Pad") else nil
+	if not pad then
 		local folder = WorldService.folder(world)
 		local pads = folder and folder:FindFirstChild("Pads")
-		pad = pads and pads:GetChildren()[1]
+		local list = if pads then pads:GetChildren() else {}
+		pad = list[player.UserId % math.max(#list, 1) + 1]
 	end
 	if pad and pad:IsA("BasePart") then
 		return WorldService.teleport(player, pad.CFrame * STAND), "error"
