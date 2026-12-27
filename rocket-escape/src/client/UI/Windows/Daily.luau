@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage.Shared
 local Workspace = game:GetService("Workspace")
 local Daily = require(Shared.Config.Daily)
 local Format = require(Shared.Format)
+local Income = require(Shared.Income)
 local Client = script.Parent.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -26,8 +27,8 @@ function DailyWindow.ready(): boolean
 end
 
 local function amount(entry: any): (string, string)
-	if entry.flights then
-		return "Coin", Format.number(math.max(entry.flights * State.data.stats.flightCoins, 1))
+	if entry.minutes then
+		return "Coin", Format.number(Income.earnings(State.data, entry.minutes * 60))
 	elseif entry.gems then
 		return "Gem", tostring(entry.gems)
 	end

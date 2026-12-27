@@ -21,7 +21,7 @@ end
 
 -- Coins per second of one stand.
 function Income.rate(profile: any, stand: Stand, event: number?): number
-	return Stats.petIncome(profile, profile.pets[stand.pet] or "") * (event or Income.event())
+	return Stats.petIncome(profile, stand.pet) * (event or Income.event())
 end
 
 -- Coins that wait on a stand.
@@ -38,6 +38,11 @@ function Income.perSecond(profile: any): number
 		total += Income.rate(profile, stand)
 	end
 	return total
+end
+
+-- Side rewards (events, daily gifts) are what the pets earn in this time.
+function Income.earnings(profile: any, seconds: number): number
+	return math.max(10, math.floor(Income.perSecond(profile) * seconds))
 end
 
 -- All stands together: coins that wait.
@@ -75,7 +80,7 @@ function Income.weakest(profile: any): (string?, number)
 	for i = 1, Stats.stands(profile) do
 		local stand = profile.stands[tostring(i)]
 		if stand then
-			local income = Stats.petIncome(profile, profile.pets[stand.pet] or "")
+			local income = Stats.petIncome(profile, stand.pet)
 			if income < least then
 				slot, least = tostring(i), income
 			end

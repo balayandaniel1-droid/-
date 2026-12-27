@@ -154,7 +154,7 @@ end
 local base = map.PersonalBases.Base1
 local spawnAt = base.Spawn.Position
 way("to the pad", spawnAt, base.Pad.CFrame * Vector3.new(0, -1.8, -24))
-for _, name in { "RocketTerminal", "UpgradeTerminal", "BaseTerminal" } do
+for _, name in { "RocketTerminal", "UpgradeTerminal", "BaseTerminal", "EggNest", "Altar" } do
 	local spot = base:FindFirstChild(name, true)
 	if spot then
 		way("to " .. name, spawnAt, spot.CFrame * Vector3.new(0, -4.5, -4))

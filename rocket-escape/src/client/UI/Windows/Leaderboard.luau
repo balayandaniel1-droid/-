@@ -12,16 +12,16 @@ local Kit = require(Client.UI.Kit)
 local Leaderboard = {
 	tables = {} :: { [string]: { { user: number, name: string, value: number } } },
 	list = {
-		{ id = "Distance", text = "boardDistance", icon = "SpaceRing" },
+		{ id = "Distance", text = "boardHeight", icon = "SpaceRing" },
 		{ id = "Launches", text = "boardLaunches", icon = "Rocket" },
 		{ id = "Coins", text = "boardCoins", icon = "Coin" },
 		{ id = "Rebirths", text = "boardRebirths", icon = "Rebirth" },
-		{ id = "RareRockets", text = "boardRareRockets", icon = "SolarFlare" },
+		{ id = "Income", text = "boardIncome", icon = "StoneGolem" },
 	},
 }
 
 function Leaderboard.value(board: string, value: number): string
-	return if board == "Distance" then Format.distance(value) else Format.number(value)
+	return if board == "Distance" then Format.distance(value) elseif board == "Income" then Locale.t("perSecond", Format.number(value)) else Format.number(value)
 end
 
 local MEDAL = { Color3.fromHex("FFC53D"), Color3.fromHex("B4C0D9"), Color3.fromHex("DB8C4F") }

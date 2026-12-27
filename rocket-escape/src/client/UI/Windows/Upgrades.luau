@@ -13,27 +13,23 @@ local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
+local Parts = require(Client.UI.Parts)
 local Overlay = require(Client.UI.Overlay)
 
 local CENTER = Enum.TextXAlignment.Center
-local COLORS = { power = Theme.Orange, fuel = Theme.Red, speed = Theme.Blue, control = Theme.Violet, coins = Theme.Gold, launch = Theme.Pink } :: { [string]: Color3 }
+local COLORS = { power = Theme.Orange, fuel = Theme.Red, speed = Theme.Blue, luck = Theme.Violet, income = Theme.Gold, twin = Theme.Pink } :: { [string]: Color3 }
 
 ---------------------------------------------------------------- upgrades
--- What the player really gets, taken from the same formulas as the flight.
-local function effect(data: any, id: string): string
-	local stats = Stats.flight(data)
-	if id == "power" then
-		return Locale.t("effPower", Format.number(stats.power * 100))
-	elseif id == "fuel" then
-		return Locale.t("effFuel", string.format("%.1f", stats.fuel / stats.burn))
-	elseif id == "speed" then
-		return Format.speed(stats.speed)
-	elseif id == "control" then
-		return Locale.t("effControl", math.floor(stats.control))
-	elseif id == "coins" then
-		return Locale.t("effCoins", Format.multiplier(stats.coins))
+-- What the player really gets, taken from the same formulas as the flight: a word and a number.
+local function effect(data: any, id: string): (string, string)
+	if id == "luck" then
+		return "effLuck", Parts.percent(Stats.luck(data) * 100)
+	elseif id == "twin" then
+		return "effTwin", Parts.percent(Stats.twin(data) * 100)
+	elseif id == "income" then
+		return "effIncome", Format.multiplier(Stats.incomeFactor(data))
 	end
-	return Locale.t("effLaunch", math.floor(stats.start * 100))
+	return "effHeight", Format.distance(Stats.flight(data).height)
 end
 
 local function upgrades(parent: Frame): () -> ()
@@ -120,10 +116,12 @@ local function upgrades(parent: Frame): () -> ()
 			local now = Stats.level(data, upgrade.id)
 			level.Text = Locale.t("level", now, upgrade.max)
 			set(now / upgrade.max)
-			local text = effect(data, upgrade.id)
+			local word, number = effect(data, upgrade.id)
+			local text = `{Locale.t(word)} {number}`
 			if now < upgrade.max then
 				data.upgrades[upgrade.id] = now + 1
-				text ..= `  <font color="#{Theme.Yellow:ToHex()}">→ {string.match(effect(data, upgrade.id), "[%d%.,x]+[KMB]?%%?") or ""}</font>`
+				local _, better = effect(data, upgrade.id)
+				text ..= ` <font color="#{Theme.Yellow:ToHex()}">→ {better}</font>`
 				data.upgrades[upgrade.id] = if now > 0 then now else nil
 				local price = Upgrades.price(upgrade.id, now)
 				button:set({ text = Format.number(price), icon = "Coin", enabled = data.coins >= price })
@@ -340,7 +338,7 @@ local function rebirth(parent: Frame): () -> ()
 	local height = if compact then 31 else 48
 	local rows = Kit.frame({ Name = "Rows", Size = UDim2.new(1, 0, 1, if compact then -58 else -84), Parent = right }, { Kit.list(false, if compact then 4 else 8) })
 	local texts = {}
-	for i, name in { "Coin", "Gem", "Star", "Coin", "Up", "Rocket", "Lock" } do
+	for i, name in { "Paw", "Gem", "Star", "Coin", "Up", "Rocket", "Lock" } do
 		local color = if i <= 3 then Theme.Good elseif i <= 6 then Theme.Bad else Theme.Gem
 		local item = Kit.well({ Size = UDim2.new(1, 0, 0, height), LayoutOrder = i, Parent = rows })
 		Kit.icon(name, { Size = UDim2.fromOffset(height - 3, height - 3), Position = UDim2.fromOffset(6, 1), Parent = item })
@@ -375,10 +373,10 @@ local function rebirth(parent: Frame): () -> ()
 		local data = State.data
 		local n = data.rebirths
 		count.Text = Locale.t("rebirthCount", n)
-		multiplier.Text = Locale.t("effCoins", Format.multiplier(1 + n * Rebirth.COIN_BONUS))
+		multiplier.Text = `{Locale.t("effIncome")} {Format.multiplier(1 + n * Rebirth.COIN_BONUS)}`
 		texts[1].Text = Locale.t("rebirthBonus", math.floor(Rebirth.COIN_BONUS * 100))
 		texts[2].Text = Locale.t("rebirthGems", Rebirth.gems(n))
-		texts[3].Text = if n + 1 == Rebirth.PET_SLOT_AT then Locale.t("rebirthSlot") elseif n < 3 then Locale.t("rebirthRockets") else Locale.t("rebirthMore")
+		texts[3].Text = Locale.t(if n < 3 then "rebirthRockets" else "rebirthMore")
 		texts[4].Text = Locale.t("rebirthLoseCoins")
 		texts[5].Text = Locale.t("rebirthLoseUpgrades")
 		texts[6].Text = Locale.t("rebirthLoseRockets")

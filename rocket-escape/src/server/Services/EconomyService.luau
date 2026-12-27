@@ -39,10 +39,9 @@ function EconomyService.give(player: Player, reward: { [string]: number })
 	end
 end
 
--- Side rewards (events, daily gifts) are what the pets of the player earn in this time.
 function EconomyService.earnings(player: Player, seconds: number): number
 	local data = DataService.get(player)
-	return if data then math.max(10, math.floor(Income.perSecond(data) * seconds)) else 0
+	return if data then Income.earnings(data, seconds) else 0
 end
 
 function EconomyService.bump(player: Player, stat: string, amount: number?)

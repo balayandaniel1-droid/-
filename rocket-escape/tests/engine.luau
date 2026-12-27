@@ -176,10 +176,6 @@ end
 function Net.Push:FireAllClients(name, data)
 	Net.Push:FireClient(hero, name, data)
 end
-Net.Flight = { OnServerEvent = signal() }
-function Net.Flight:FireServer(...)
-	task.delay(0.03, Net.Flight.OnServerEvent.Fire, Net.Flight.OnServerEvent, hero, ...)
-end
 
 local stores: { [string]: { [string]: any } } = {}
 local function store(_, name: string)
@@ -451,35 +447,65 @@ local function mark(...)
 	Data.mark(hero, ...)
 	task.wait(0.4)
 end
-local function fly(seconds: number)
+-- Waits for the end of a flight that has been started; after some seconds the button Skip is pressed.
+local function fly(skip: number?)
 	check(
 		"flight begins",
-		wait(12, function()
+		wait(14, function()
 			return Flight.phase == "flight"
 		end),
 		Flight.phase
 	)
-	task.wait(seconds)
-	Flight.land()
+	if skip then
+		task.wait(skip)
+		if Flight.phase == "flight" then
+			click(gui.Flight, "Skip", 0)
+		end
+	end
 	check(
 		"flight ends",
-		wait(8, function()
+		wait(40, function()
 			return Flight.phase == "idle"
 		end),
 		Flight.phase
 	)
-	task.wait(0.6)
+	check(
+		"results are shown",
+		wait(4, function()
+			return gui.Flight:FindFirstChild("Results", true)
+		end)
+	)
+	task.wait(1.6)
 end
 local function rich()
 	data.coins, data.gems, data.rp = 48_600_000, 730, 64
 	data.stats.bestDistance, data.stats.launches, data.stats.totalDistance = 21_000, 64, 312_000
-	data.upgrades = { power = 14, fuel = 9, speed = 20, control = 5, coins = 11 }
+	data.upgrades = { power = 14, fuel = 9, speed = 20, luck = 5, income = 11 }
+	local Enchants = client.require(RS.Shared.Config.Enchants).List
 	for i, pet in client.require(RS.Shared.Config.Pets).List do
-		data.pets[tostring(500 + i)] = if i <= 9 then pet.id else nil
+		if i <= 14 then
+			local uid = tostring(500 + i)
+			data.pets[uid], data.found[pet.id] = pet.id, true
+			data.enchants[uid] = if i <= #Enchants then Enchants[i].id else nil
+		end
 	end
-	data.equipped = { "503", "507" }
+	for slot, uid in { "501", "502", "503", "504", "505", "506" } do
+		data.stands[tostring(slot)] = { pet = uid, saved = 900 * slot, since = workspace:GetServerTimeNow() }
+	end
+	data.companion = "508"
+	data.eggs = { Earth1 = 3, Moon2 = 1, Mars1 = 2 }
+	data.worlds.Moon, data.worlds.Mars = true, true
 	data.base.level = 2
-	mark("coins", "gems", "rp", "stats", "upgrades", "pets", "equipped", "base")
+	server.require(ServerScripts.Server.Services.PetService).refresh(hero)
+	mark("coins", "gems", "rp", "stats", "upgrades", "pets", "enchants", "stands", "companion", "eggs", "found", "worlds", "base")
+end
+local function ownBase(): Instance
+	for _, base in workspace.Map.PersonalBases:GetChildren() do
+		if base:GetAttribute("Owner") == hero.UserId then
+			return base
+		end
+	end
+	error("no base")
 end
 
 ---------------------------------------------------------------- parts
@@ -487,39 +513,47 @@ local PARTS = {}
 function PARTS.first()
 	inspect("greeting")
 	click(gui.Tutorial, "Button")
-	click(gui.Tutorial, "Button")
-	inspect("way to the pad")
+	inspect("the button to press")
 	click(gui.Hud, "Launch", 1.5)
 	check("countdown", Flight.phase == "countdown", Flight.phase)
 	inspect("countdown")
-	wait(5, function()
-		return workspace:GetServerTimeNow() > Flight.info.liftoff - 0.05
+	wait(6, function()
+		return Flight.phase == "liftoff"
 	end)
-	click(gui.Flight, "Start", 0.4)
-	inspect("start")
-	check("start is noticed", Flight.quality ~= nil and Flight.quality > 0, Flight.quality)
+	task.wait(0.5)
+	inspect("lift-off")
 	check(
 		"flight begins",
-		wait(6, function()
+		wait(8, function()
 			return Flight.phase == "flight"
 		end),
 		Flight.phase
 	)
-	task.wait(4)
-	inspect("flight")
-	check(
-		"flight ends",
-		wait(60, function()
-			return Flight.phase == "idle"
-		end),
-		Flight.phase
-	)
 	task.wait(2.5)
+	inspect("flight")
+	check("the rocket is on its way", Flight.point ~= nil)
+	fly()
 	inspect("results")
-	check("first launch is counted", data.stats.launches == 1 and data.coins > 0, data.coins)
-	out.first = { m = data.stats.bestDistance, coins = data.coins }
-	click(gui.Flight, "Close")
-	inspect("hud")
+	local egg = next(data.eggs)
+	check("the first launch brings an egg", data.stats.launches == 1 and egg ~= nil)
+	out.first = { m = math.round(data.stats.bestDistance), egg = egg }
+	click(gui.Flight, "Open", 1)
+	inspect("egg")
+	check("the egg is opened", next(data.eggs) == nil and next(data.pets) ~= nil)
+	task.wait(3)
+	inspect("pet")
+	click(gui.Overlay, "Place", 1)
+	check("the pet stands on the base", data.stands["1"] ~= nil and gui.Overlay:FindFirstChild("Hatch", true) == nil)
+	local pet = client.require(RS.Shared.Config.Pets).ById[data.pets[data.stands["1"].pet]]
+	check("everybody sees it", string.find(tostring(ownBase():GetAttribute("Pets")), pet.id, 1, true), ownBase():GetAttribute("Pets"))
+	out.pet = pet.id .. " " .. tostring(data.enchants[data.stands["1"].pet])
+	task.wait(14)
+	inspect("collect")
+	click(gui.Hud, "Collect", 0.8)
+	check("coins of the pet", data.coins >= 10, data.coins)
+	data.coins = 40
+	mark("coins")
+	inspect("first money")
 	click(gui.Hud, "Upgrades", 0.8)
 	inspect("first upgrade")
 	click(gui.Windows:FindFirstChild("power", true), "Button", 0.8)
@@ -533,7 +567,7 @@ function PARTS.first()
 	players.PlayerRemoving:Fire(hero)
 	task.wait(1.5)
 	local saved = stores.Profiles_v1.u_101
-	check("the visit is saved", saved and saved.data and saved.data.stats.launches == 1 and saved.data.upgrades.power == 1)
+	check("the visit is saved", saved and saved.data and saved.data.stats.launches == 1 and saved.data.upgrades.power == 1 and saved.data.stands["1"])
 	local _, technical = next(stores.Reports_v1 or {})
 	check("report", technical ~= nil)
 	out.report = technical
@@ -541,7 +575,7 @@ end
 local WINDOWS = {
 	{ "Rockets", { "Shop", "Hangar" } },
 	{ "Upgrades", { "Upgrades", "Research", "Rebirth" } },
-	{ "Pets", { "Pets", "Capsules" } },
+	{ "Pets", { "Pets", "Eggs", "Enchant", "Found" } },
 	{ "Quests", { "Story", "Daily", "Achievements" } },
 	{ "Worlds", { "Worlds" } },
 	{ "Daily", { "Daily" } },
@@ -586,23 +620,9 @@ function PARTS.buying()
 	mark("coins", "gems", "rp")
 	Kit.open("Worlds")
 	task.wait(0.6)
-	click(page("Worlds", "Worlds"):FindFirstChild("Mars", true) :: Instance, "Button", 0.8)
-	check("Mars is open", data.worlds.Mars)
 	click(page("Worlds", "Worlds"):FindFirstChild("Mars", true) :: Instance, "Button", 1.5)
 	check("travel to Mars", hero:GetAttribute("World") == "Mars", hero:GetAttribute("World"))
 	inspect("Mars")
-	for _, world in client.require(Config.Worlds).List do
-		data.worlds[world.id] = true
-	end
-	mark("worlds")
-	for _, capsule in client.require(Config.Pets).Capsules do
-		Kit.open("Pets", "Capsules")
-		task.wait(0.6)
-		click(page("Pets", "Capsules"):FindFirstChild(capsule.id, true) :: Instance, "Button", 3.6)
-		check("capsule " .. capsule.id, gui.Overlay:FindFirstChild("Hatch", true))
-		inspect("capsule " .. capsule.id)
-		task.wait(2.6)
-	end
 	Kit.open("Upgrades", "Research")
 	for _, node in client.require(Config.Tech).List do
 		check("research " .. node.id, State.request("buyTech", node.id))
@@ -610,7 +630,7 @@ function PARTS.buying()
 	end
 	inspect("Research done")
 	Kit.close()
-	for level = 3, 4 do
+	for level = 3, #client.require(Config.Base).Levels do
 		check("base " .. level, State.request("upgradeBase"))
 		task.wait(0.55)
 	end
@@ -624,7 +644,7 @@ function PARTS.buying()
 	Kit.open("Base", "Base")
 	task.wait(0.8)
 	inspect("Base full")
-	data.coins = 2e8
+	data.coins = client.require(Config.Rebirth).price(0)
 	mark("coins")
 	Kit.open("Upgrades", "Rebirth")
 	task.wait(0.6)
@@ -638,6 +658,92 @@ function PARTS.buying()
 	end
 	check("rebirth", data.rebirths == 1, data.rebirths)
 	inspect("rebirth")
+end
+-- Eggs of all worlds, the altar, the yard with the largest pets in every enchantment.
+function PARTS.pets()
+	rich()
+	data.stats.bestDistance = 9e6
+	mark("stats")
+	for _, id in { "Earth5", "Moon5", "Mars5", "Crystal5", "Ice5", "Golden5" } do
+		data.eggs = { [id] = 1 }
+		mark("eggs")
+		Kit.open("Pets", "Eggs")
+		task.wait(0.5)
+		click(page("Pets", "Eggs"), id, 0.3)
+		click(page("Pets", "Eggs"), "Open", 0.8)
+		check("egg " .. id, gui.Overlay:FindFirstChild("Hatch", true) and data.eggs[id] == nil)
+		inspect("egg " .. id)
+		task.wait(3)
+		inspect("pet of " .. id)
+		click(gui.Overlay, "Keep", 0.5)
+	end
+	data.enchants["501"], data.gems = nil, 30
+	mark("enchants", "gems")
+	Kit.open("Pets", "Pets")
+	task.wait(0.6)
+	click(page("Pets", "Pets"), "501", 0.3)
+	click(page("Pets", "Pets"), "Enchant", 0.6)
+	click(page("Pets", "Enchant"):FindFirstChild("Detail") :: Instance, "Enchant", 1)
+	inspect("the light runs")
+	check(
+		"the enchantment is shown",
+		wait(12, function()
+			return gui.Overlay:FindFirstChild("Again", true)
+		end)
+	)
+	task.wait(0.6)
+	inspect("enchanted")
+	check("paid with gems", data.gems == 20 and data.enchants["501"] ~= nil, data.gems)
+	click(gui.Overlay, "Done", 0.5)
+	Kit.close()
+	-- The whole yard, every enchantment twice.
+	data.base.level = #client.require(RS.Shared.Config.Base).Levels
+	local List, Enchants = client.require(RS.Shared.Config.Pets).List, client.require(RS.Shared.Config.Enchants).List
+	local best = {}
+	for _, pet in List do
+		if pet.rank >= 5 then
+			table.insert(best, pet)
+		end
+	end
+	for slot = 1, 12 do
+		local uid = "9" .. slot
+		data.pets[uid], data.enchants[uid] = best[slot].id, Enchants[(slot - 1) % #Enchants + 1].id
+		data.stands[tostring(slot)] = { pet = uid, saved = 0, since = workspace:GetServerTimeNow() }
+	end
+	data.companion = "508"
+	mark("base", "pets", "enchants", "stands", "companion")
+	server.require(ServerScripts.Server.Services.PetService).refresh(hero)
+	task.wait(4)
+	inspect("full yard")
+	local base = ownBase()
+	local shown = client.require(Client.World.Yard)
+	check("the yard module runs", shown ~= nil)
+	local auras, sparks, pets = 0, 0, 0
+	for _, item in workspace:GetDescendants() do
+		if item:IsA("Model") and string.sub(item.Name, 1, 4) == "Aura" then
+			auras += 1
+		elseif item:IsA("ParticleEmitter") and item.Parent and item.Parent.Name == "EnchantField" and item.Enabled then
+			sparks += 1
+		end
+	end
+	for _, pet in best do
+		for _, item in workspace:GetDescendants() do
+			if item:IsA("Model") and item.Name == pet.id and item.Parent and not item:IsDescendantOf(workspace.Map) then
+				pets += 1
+			end
+		end
+	end
+	out.yard = { auras = auras, sparks = sparks, pets = pets, published = #tostring(base:GetAttribute("Pets")) }
+	check("twelve pets stand there", pets >= 12, pets)
+	check("auras of the pets and of the companion", auras == 13, auras)
+	check("sparks", sparks == 13, sparks)
+	-- How expensive the full yard is for a server that draws nothing: only the script.
+	local began, frames = os.clock(), 0
+	while os.clock() - began < 3 do
+		task.wait()
+		frames += 1
+	end
+	out.fps = math.round(frames / 3)
 end
 local function go(target: Vector3)
 	hero.Character:PivotTo(CFrame.new(target + Vector3.new(0, 3, 0)))
@@ -685,7 +791,7 @@ function PARTS.events()
 		elseif id == "SpaceRace" then
 			check("to the pad", State.request("goToPad"))
 			click(gui.Hud, "Launch", 0.3)
-			fly(2)
+			fly(3.2)
 			click(gui.Flight, "Close")
 			inspect("race")
 		end
@@ -751,7 +857,7 @@ function PARTS.trial()
 	)
 	task.wait(0.8)
 	click(gui.Hud, "Launch", 0.4)
-	fly(2)
+	fly(3.2)
 end
 function PARTS.others()
 	rich()
@@ -768,9 +874,11 @@ function PARTS.others()
 	local function ask(...): (boolean, any?)
 		return Net.Request.OnServerInvoke(bob, ...)
 	end
-	theirs.pets["1"], theirs.pets["2"] = "GalaxyFox", "SolarPhoenix"
-	theirs.equipped = { "1", "2" }
-	Data.mark(bob, "pets", "equipped")
+	theirs.pets["1"], theirs.pets["2"], theirs.enchants["2"] = "LavaGolem", "SolarPhoenix", "Rainbow"
+	theirs.stands["1"] = { pet = "1", saved = 0, since = workspace:GetServerTimeNow() }
+	theirs.companion = "2"
+	Data.mark(bob, "pets", "enchants", "stands", "companion")
+	server.require(ServerScripts.Server.Services.PetService).refresh(bob)
 	check("visit", State.request("visit", 202))
 	task.wait(1)
 	inspect("visit")
@@ -783,10 +891,14 @@ function PARTS.others()
 				return ask("launch")
 			end)
 		)
-		task.wait(8)
-		Net.Flight.OnServerEvent:Fire(bob, "land", 1e6)
-		task.wait(1.2)
-		check("Bob is back", not bob:GetAttribute("Flying"))
+		task.wait(7)
+		ask("skip")
+		check(
+			"Bob is back",
+			wait(20, function()
+				return not bob:GetAttribute("Flying")
+			end)
+		)
 		table.insert(out.done, id)
 	end
 	-- Both together from the spaceport.
@@ -804,10 +916,8 @@ function PARTS.others()
 		end),
 		Flight.phase
 	)
-	fly(4)
+	fly()
 	inspect("group results")
-	Net.Flight.OnServerEvent:Fire(bob, "land", 1e6)
-	task.wait(0.6)
 	-- Bob leaves.
 	table.remove(players.list, table.find(players.list, bob))
 	bob.Parent = nil
@@ -828,10 +938,8 @@ local function rockets(from: number, to: number)
 			mark("rockets")
 			State.request("equipRocket", rocket.id)
 			click(gui.Hud, "Launch", 0.3)
-			fly(3)
-			if gui.Flight:FindFirstChild("Results", true) then
-				click(gui.Flight, "Close")
-			end
+			fly(3.4)
+			click(gui.Flight, "Close")
 			table.insert(out.done, rocket.id)
 		end
 	end
@@ -856,10 +964,8 @@ function PARTS.worlds()
 		task.wait(1.5)
 		check("scenery of " .. id, hero:GetAttribute("World") == id)
 		click(gui.Hud, "Launch", 0.3)
-		fly(3)
-		if gui.Flight:FindFirstChild("Results", true) then
-			click(gui.Flight, "Close")
-		end
+		fly(3.4)
+		click(gui.Flight, "Close")
 		table.insert(out.done, id)
 	end
 end

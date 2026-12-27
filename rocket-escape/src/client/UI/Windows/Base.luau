@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local Base = require(Shared.Config.Base)
 local Format = require(Shared.Format)
+local Stats = require(Shared.Stats)
 local Client = script.Parent.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -181,7 +182,9 @@ local function site(parent: Frame): () -> ()
 		local base = State.data.base
 		local nextLevel = Base.Levels[base.level + 1]
 		level.Text = Locale.t("baseLevel", base.level)
-		slots.Text = Locale.t("baseSlots", Base.Levels[base.level].slots)
+		-- Places for pets now and after the next level.
+		slots.Text = Locale.t("baseStands", Stats.stands(State.data))
+			.. if nextLevel then ` → {Stats.stands(State.data) + nextLevel.stands - Base.Levels[base.level].stands}` else ""
 		if nextLevel then
 			upgrade:set({ text = Format.number(nextLevel.price), icon = "Coin", enabled = State.data.coins >= nextLevel.price })
 		else

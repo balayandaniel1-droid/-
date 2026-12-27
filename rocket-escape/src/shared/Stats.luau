@@ -9,6 +9,7 @@ local Pets = require(Config.Pets)
 local Tech = require(Config.Tech)
 local Rebirth = require(Config.Rebirth)
 local Base = require(Config.Base)
+local Enchants = require(Config.Enchants)
 
 export type Flight = {
 	speed: number, -- m/s
@@ -83,14 +84,14 @@ function Stats.incomeFactor(profile: any): number
 		* (1 + profile.rebirths * Rebirth.COIN_BONUS)
 end
 
--- Coins per second of one pet.
-function Stats.petIncome(profile: any, petId: string): number
-	local pet = Pets.ById[petId]
-	return if pet then pet.income * Stats.incomeFactor(profile) else 0
+-- Coins per second of one pet of the player.
+function Stats.petIncome(profile: any, uid: string): number
+	local pet = Pets.ById[profile.pets[uid] or ""]
+	return if pet then pet.income * Enchants.factor(profile.enchants[uid]) * Stats.incomeFactor(profile) else 0
 end
 
-function Stats.sellPrice(profile: any, petId: string): number
-	return math.floor(Stats.petIncome(profile, petId) * Pets.SELL_SECONDS)
+function Stats.sellPrice(profile: any, uid: string): number
+	return math.floor(Stats.petIncome(profile, uid) * Pets.SELL_SECONDS)
 end
 
 -- Places for pets in the yard.

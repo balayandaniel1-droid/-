@@ -1,5 +1,6 @@
 --!strict
 -- StarterPlayer.StarterPlayerScripts.Client.Main - starts the client modules in order.
+local Players = game:GetService("Players")
 local StarterGui = game:GetService("StarterGui")
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -42,6 +43,8 @@ Kit.text("ROCKET ESCAPE", 62, {
 	Parent = middle,
 })
 
+local SHOWN = 3 -- pets that the camera follows to their stands
+
 State.start()
 while not State.data do
 	task.wait(0.1)
@@ -67,6 +70,7 @@ local ORDER = {
 	Client.UI.Windows.Leaderboard,
 	Client.UI.Windows.Base,
 	Client.UI.Windows.Settings,
+	Client.World.Yard,
 	Client.UI.Hud,
 	Client.UI.FlightHud,
 	Client.UI.Tutorial,
@@ -91,7 +95,28 @@ end
 local ok, err = pcall(function()
 	local Interact = (require :: any)(Client.World.Interact)
 	local Overlay = (require :: any)(Client.UI.Overlay)
-	Interact.hatch:connect(Overlay.hatch)
+	local Parts = (require :: any)(Client.UI.Parts)
+	local PetsWindow = (require :: any)(Client.UI.Windows.Pets)
+	local Yard = (require :: any)(Client.World.Yard)
+	Interact.eggs:connect(function()
+		local egg = Parts.bestEgg(State.data)
+		if egg then
+			Overlay.hatch(egg)
+		end
+	end)
+	Interact.stand:connect(function(slot)
+		if Yard.closed(slot) then
+			Kit.open("Base")
+		else
+			PetsWindow.choose(slot)
+		end
+	end)
+	-- The first pets are shown on their new places.
+	Overlay.hatched:connect(function(slot)
+		if slot and State.data.stats.petsHatched <= SHOWN then
+			Yard.show(slot)
+		end
+	end)
 	-- How far the visit went, for the report.
 	local Flight = (require :: any)(Client.Flight.Flight)
 	Flight.changed:connect(function(phase)
@@ -120,3 +145,12 @@ end
 Report.step("ready")
 Settings.watch()
 print("[RocketEscape] client is ready")
+
+-- What the pets have earned since the last visit.
+local player = Players.LocalPlayer
+local seconds, coins = player:GetAttribute("AwayTime"), player:GetAttribute("AwayCoins")
+if type(seconds) == "number" and type(coins) == "number" then
+	local Overlay = (require :: any)(Client.UI.Overlay)
+	Overlay.away(seconds, coins)
+	State.request("collect", "")
+end

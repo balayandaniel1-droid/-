@@ -1,5 +1,5 @@
 --!strict
--- Every world has six pets, from Common to Mythic. They come out of the eggs of their world (Eggs.luau),
+-- Every world has six creatures, from Common to Mythic. They come out of the eggs of their world (Eggs.luau),
 -- stand on the base and earn coins. income = coins per second without upgrades.
 
 export type Pet = { id: string, world: string, rarity: string, rank: number, income: number, name: { en: string, ru: string } }
@@ -31,52 +31,52 @@ local function world(id: string, names: { { string } })
 end
 
 world("Earth", {
-	{ "Chick", "Chick", "Цыплёнок" },
-	{ "Piglet", "Piglet", "Поросёнок" },
-	{ "SpaceCat", "Space Cat", "Космокот" },
-	{ "Panda", "Panda", "Панда" },
-	{ "CometPup", "Comet Pup", "Щенок-комета" },
-	{ "Unicorn", "Unicorn", "Единорог" },
+	{ "StoneGolem", "Stone Golem", "Каменный голем" },
+	{ "Thornback", "Thornback", "Шипохвост" },
+	{ "Treant", "Ancient Guardian", "Древний страж" },
+	{ "Stormhorn", "Stormhorn", "Грозорог" },
+	{ "SkyGriffin", "Sky Griffin", "Небесный грифон" },
+	{ "EmeraldDragon", "Emerald Dragon", "Изумрудный дракон" },
 })
 world("Moon", {
-	{ "MoonMouse", "Moon Mouse", "Лунная мышь" },
-	{ "MoonBunny", "Moon Bunny", "Лунный кролик" },
-	{ "MiniAstronaut", "Mini Astronaut", "Мини-космонавт" },
-	{ "MoonOwl", "Moon Owl", "Лунная сова" },
-	{ "LunarWolf", "Lunar Wolf", "Лунный волк" },
-	{ "MoonWhale", "Moon Whale", "Лунный кит" },
+	{ "MoonBeetle", "Moon Beetle", "Лунный жук-рогач" },
+	{ "LunarKnight", "Lunar Knight", "Лунный рыцарь" },
+	{ "MoonFang", "Moon Fang", "Лунный клык" },
+	{ "EclipseReaper", "Eclipse Reaper", "Жнец затмения" },
+	{ "MoonColossus", "Moon Colossus", "Лунный колосс" },
+	{ "StarLeviathan", "Star Leviathan", "Звёздный левиафан" },
 })
 world("Mars", {
-	{ "MarsCrab", "Mars Crab", "Марсианский краб" },
-	{ "BabyAlien", "Baby Alien", "Малыш-пришелец" },
-	{ "AsteroidTurtle", "Asteroid Turtle", "Черепаха-астероид" },
-	{ "StarRobot", "Star Robot", "Звёздный робот" },
-	{ "LavaLizard", "Lava Lizard", "Лавовая ящерица" },
+	{ "MagmaScorpion", "Magma Scorpion", "Магмовый скорпион" },
+	{ "WarMech", "War Mech", "Боевой робот" },
+	{ "LavaGolem", "Lava Golem", "Лавовый голем" },
+	{ "Cerberus", "Cerberus", "Цербер" },
+	{ "Ifrit", "Ifrit", "Ифрит" },
 	{ "SolarPhoenix", "Solar Phoenix", "Солнечный феникс" },
 })
 world("Crystal", {
-	{ "CrystalSnail", "Crystal Snail", "Кристальная улитка" },
-	{ "CrystalHedgehog", "Crystal Hedgehog", "Кристальный ёж" },
-	{ "CrystalBat", "Crystal Bat", "Кристальный нетопырь" },
-	{ "CrystalAxolotl", "Crystal Axolotl", "Кристальный аксолотль" },
-	{ "GalaxyFox", "Galaxy Fox", "Галактическая лиса" },
-	{ "CrystalStag", "Crystal Stag", "Кристальный олень" },
+	{ "CrystalMantis", "Crystal Mantis", "Кристальный богомол" },
+	{ "PrismSpirit", "Prism Spirit", "Дух призмы" },
+	{ "CrystalRhino", "Crystal Rhino", "Кристальный носорог" },
+	{ "AmethystKnight", "Amethyst Knight", "Аметистовый рыцарь" },
+	{ "CrystalHydra", "Crystal Hydra", "Кристальная гидра" },
+	{ "CrystalDragon", "Crystal Dragon", "Кристальный дракон" },
 })
 world("Ice", {
-	{ "Penguin", "Penguin", "Пингвин" },
-	{ "Seal", "Seal", "Тюлень" },
-	{ "PolarBear", "Polar Bear", "Белый медведь" },
-	{ "Yeti", "Yeti", "Йети" },
-	{ "Mammoth", "Mammoth", "Мамонт" },
-	{ "CosmicDragon", "Cosmic Dragon", "Космический дракон" },
+	{ "IceFang", "Ice Fang", "Ледяной саблезуб" },
+	{ "IceGolem", "Ice Golem", "Ледяной голем" },
+	{ "YetiChief", "Yeti Chief", "Вождь йети" },
+	{ "WarMammoth", "War Mammoth", "Боевой мамонт" },
+	{ "FrostKing", "Frost King", "Ледяной король" },
+	{ "FrostDragon", "Frost Dragon", "Ледяной дракон" },
 })
 world("Golden", {
-	{ "GoldenBee", "Golden Bee", "Золотая пчела" },
-	{ "GoldenFrog", "Golden Frog", "Золотая жаба" },
-	{ "LuckyCat", "Lucky Cat", "Кот удачи" },
-	{ "GoldenLion", "Golden Lion", "Золотой лев" },
-	{ "Sphinx", "Sphinx", "Сфинкс" },
-	{ "NebulaMonster", "Nebula Monster", "Монстр туманности" },
+	{ "GoldCobra", "Golden Cobra", "Золотая кобра" },
+	{ "AnubisGuard", "Anubis Guard", "Страж Анубис" },
+	{ "SunLion", "Sun Lion", "Солнечный лев" },
+	{ "GoldMinotaur", "Golden Minotaur", "Золотой минотавр" },
+	{ "PharaohTitan", "Pharaoh Titan", "Титан-фараон" },
+	{ "GalaxyDragon", "Galaxy Dragon", "Дракон галактики" },
 })
 
 return {

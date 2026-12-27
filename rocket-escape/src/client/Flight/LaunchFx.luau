@@ -1,5 +1,5 @@
 --!strict
--- Lift-off scenes: every rocket has its own way to leave the pad.
+-- Lift-off scenes: every rocket has its own way to leave the pad. And the landing, the same for all.
 -- charge(k, stage)  k = 0..1 during the countdown, returns the offset of the rocket on the pad
 -- path(t, stage)    t = seconds after lift-off, returns the offset from the pad
 local Debris = game:GetService("Debris")
@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Rockets = require(ReplicatedStorage.Shared.Config.Rockets)
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local FlightModel = require(ReplicatedStorage.Shared.FlightModel)
 local Models = require(script.Parent.Parent.Core.Models)
 local Settings = require(script.Parent.Parent.Core.Settings)
 local Exhaust = require(script.Parent.Exhaust)
@@ -20,7 +21,7 @@ export type Stage = {
 	model: Model,
 	exhaust: Exhaust.Exhaust,
 	folder: Folder,
-	liftoff: number, -- server time
+	liftoff: number, -- server time; of a landing: when it begins
 	shake: number, -- the camera reads this
 	flash: number, -- 0..1, white screen, the UI reads this
 	marks: { [string]: boolean },
@@ -39,8 +40,9 @@ type Style = {
 export type View = { at: Vector3, far: number, till: number }
 
 local LaunchFx = {}
-local CINEMATIC = 2.8 -- the pilot sees this much of the lift-off, then the flight begins
-local WATCHED = 6 -- everybody else sees the rocket climb this long
+local WATCHED = 6 -- the player sees the lift-off scene, everybody else sees the rocket climb this long
+local TOUCH = 1.45 -- seconds of a landing until the rocket stands
+local FALL = 74 -- studs above the pad where it begins
 local container = Instance.new("Folder")
 container.Name = "Launches"
 
@@ -478,8 +480,8 @@ function LaunchFx.view(stage: Stage): View?
 	return (STYLES[stage.rocket.launch] or STYLES.Classic).view
 end
 
--- Puts the rocket on the pad and plays the scene. onDone runs after the cinematic part.
-function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (() -> ())?): Stage
+-- A rocket on the pad; step(t, dt) runs every frame with the seconds since `start`.
+local function build(pad: CFrame, rocketId: string, start: number, step: (Stage, number, number) -> ()): Stage
 	local rocket = Rockets.ById[rocketId] or Rockets.List[1]
 	local folder = Instance.new("Folder")
 	folder.Name = "Launch"
@@ -492,7 +494,7 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 		model = model,
 		exhaust = Exhaust.attach(model.PrimaryPart :: BasePart, rocket.id, 1),
 		folder = folder,
-		liftoff = liftoff,
+		liftoff = start,
 		shake = 0,
 		flash = 0,
 		marks = {},
@@ -501,17 +503,24 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 		nextPuff = -99,
 		dead = false,
 	}
-	local style = STYLES[rocket.launch] or STYLES.Classic
 	local connection: RBXScriptConnection
 	connection = RunService.PreRender:Connect(function(dt)
 		if stage.dead then
 			connection:Disconnect()
 			return
 		end
-		local t = Workspace:GetServerTimeNow() - liftoff
 		stage.shake = math.max(0, stage.shake - dt * 1.5)
 		stage.flash = math.max(0, stage.flash - dt * 1.6)
-		Models.move(model, pad * LaunchFx.offset(stage, t))
+		step(stage, Workspace:GetServerTimeNow() - start, dt)
+	end)
+	return stage
+end
+
+-- Puts the rocket on the pad and plays the lift-off. onDone runs after the scene.
+function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (() -> ())?): Stage
+	return build(pad, rocketId, liftoff, function(stage, t)
+		local style = STYLES[stage.rocket.launch] or STYLES.Classic
+		Models.move(stage.model, pad * LaunchFx.offset(stage, t))
 		stage.exhaust:set(style.power(t))
 		smoke(stage, t)
 		if t > -1.4 and once(stage, "smoke") then
@@ -530,7 +539,7 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 		if t > 1.2 and once(stage, "clear") then
 			stage.exhaust:smoke(false)
 		end
-		if t >= (if onDone then CINEMATIC else WATCHED) and once(stage, "done") then
+		if t >= (if onDone then FlightModel.LIFTOFF else WATCHED) and once(stage, "done") then
 			if onDone then
 				onDone()
 			else
@@ -538,7 +547,81 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 			end
 		end
 	end)
-	return stage
+end
+
+---------------------------------------------------------------- landing
+-- Where the eggs come to lie: on the ground in front of the pad.
+local NEST = { Vector3.new(-1, -2.4, -25), Vector3.new(4.6, -2.4, -23.5) }
+LaunchFx.NEST = NEST[1]
+local EGG = 1.7 -- scale
+
+-- An egg jumps out of the rocket, bounces twice and lies there.
+local function eggPath(from: Vector3, to: Vector3, t: number): Vector3
+	local flight, first, second = 0.55, 0.3, 0.2
+	if t < flight then
+		local k = t / flight
+		return from:Lerp(to, k) + Vector3.new(0, 4 * 9 * k * (1 - k), 0)
+	end
+	t -= flight
+	local high, k = if t < first then 2.4 else 0.8, if t < first then t / first else (t - first) / second
+	return to + Vector3.new(0, if k < 1 then 4 * high * k * (1 - k) else 0, 0)
+end
+
+-- The rocket comes back to the pad on its flame. eggs: models that jump out of it. onDone runs when all of it is over;
+-- without onDone the rocket is taken away by itself.
+function LaunchFx.land(pad: CFrame, rocketId: string, eggs: { string }, onDone: (() -> ())?): Stage
+	local info = Models.info(rocketId)
+	local tall = if info then info.size.Y else 20
+	local shown: { Model } = {}
+	return build(pad, rocketId, Workspace:GetServerTimeNow(), function(stage, t)
+		local left = math.max(0, 1 - t / TOUCH)
+		local height = FALL * left * left
+		local lean = math.sin(t * 5) * 0.06 * left
+		Models.move(stage.model, pad * CFrame.new(0, height, 0) * CFrame.Angles(lean, 0, lean * 0.7))
+		stage.exhaust:set(if left > 0 then 0.8 + left * 0.8 else 0)
+		if left > 0 and height < 30 and t >= stage.nextPuff and Settings.effects() then
+			stage.nextPuff = t + (if Settings.low() then 0.1 else 0.05)
+			roll(stage, math.random() * math.pi * 2, math.random(14, 24), math.random(6, 9), 1.5)
+		end
+		if left == 0 and once(stage, "touch") then
+			stage.shake = 0.8
+			shockwave(stage, 26, Color3.fromHex("FFFFFF"), 0.5)
+			if Settings.effects() then
+				for i = 1, if Settings.low() then 6 else 12 do
+					roll(stage, i * 2.4, 18 + i % 3 * 5, 7 + i % 4, 1.8)
+				end
+			end
+		end
+		for i, name in eggs do
+			local since = t - TOUCH - 0.1 - (i - 1) * 0.16
+			local to = NEST[i]
+			if since > 0 and to then
+				local egg = shown[i]
+				if not egg then
+					egg = Models.create(name, pad, { scale = EGG, dynamic = true, parent = stage.folder })
+					shown[i] = egg
+				end
+				local at = eggPath(Vector3.new(0, tall * 0.3 - 2, -3), to, since)
+				local rock = math.sin(t * 9) * 0.12 * math.clamp(1.6 - since, 0, 1)
+				Models.move(egg, pad * CFrame.new(at) * CFrame.Angles(0, math.min(since, 0.55) * 11.4, rock))
+				if since > 0.55 and once(stage, "egg" .. i) then
+					local colour = stage.rocket.trail[1]
+					tween(
+						shape(stage, Enum.PartType.Cylinder, Vector3.new(0.3, 3, 3), pad * CFrame.new(to + Vector3.new(0, 0.3, 0)) * FLAT, colour, 0.2),
+						0.5,
+						{ Size = Vector3.new(0.15, 15, 15), Transparency = 1 }
+					)
+				end
+			end
+		end
+		if t >= FlightModel.LANDING and once(stage, "done") then
+			if onDone then
+				onDone()
+			else
+				LaunchFx.stop(stage)
+			end
+		end
+	end)
 end
 
 -- smoke: seconds the clouds stay after the rocket has gone

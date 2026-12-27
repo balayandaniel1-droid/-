@@ -1307,3 +1307,31 @@ def IconCalendar(a):
 @prop()
 def IconFlask(a):
     Flask(a)
+
+
+@prop((0, 0, 0, 6.4, 6.4, 1.2), (0, 0, 0, 3, 3, 4))
+def EnchantAltar(a):
+    """Stone table with an open book: here pets get their enchantments."""
+    a.lathe("#2A2352", [(3.5, 0), (3.6, .15), (3.5, .55), (3, .62)], 8, None, 1)
+    a.lathe("#4A3C8C", [(2.9, .5), (3, .75), (2.7, 1.15), (2.1, 1.2)], 8, None, 1)
+    a.revolve("NeonViolet", [(3.02, .56), (3.24, .56), (3.24, .7), (3.02, .7)], 8, None, 1)
+    a.lathe("#5B4BA8", [(1.7, 1.1), (1.15, 1.7), (1.1, 2.7), (1.75, 3.3), (1.9, 3.6)], 8, None, 1)
+    a.lathe("Gold", [(1.95, 3.5), (2.05, 3.6), (2.05, 3.8), (1.9, 3.9)], 8, None, 1)
+    for i, m in a.ring(4, 2.75, 45):  # horns with floating flames
+        with m:
+            a.tube("#2A2352", [(0, 0, .8), (.5, 0, 2), (.45, 0, 3.2), (.05, 0, 4)], [.42, .34, .22, .05], 5, angle=1)
+            a.hull(("*FF7A1F", "*8FE9FF", "*FFE52E", "*8CFFD2")[i], [(0, 0, 1), (0, 0, -.45), (.26, 0, 0), (-.26, 0, 0), (0, .26, 0), (0, -.26, 0)], at(.05, 0, 4.9))
+    for i, m in a.ring(8, 1.33, 22.5):
+        with m:
+            a.box("NeonViolet", .1, .4, .55, at(-.16, 0, 1.95), 0, angle=1)
+    with a.move(at(0, 0, 4.15, rx=24)):  # the open book
+        for s in (1, -1):
+            a.box("#7A2FD0", 1.9, 2.5, .16, at(s * .96, 0, 0, ry=s * 7), .05, angle=1)
+            a.box("Cream", 1.75, 2.3, .3, at(s * .9, 0, .14, ry=s * 9), .06, angle=1)
+            for k in range(3):
+                a.box("*C77BFF", 1.1, .14, .06, at(s * .92, .65 - .6 * k, .46 + .12, ry=s * 9), 0, angle=1)
+        a.box("Gold", .22, 2.5, .3, None, .06, angle=1)
+    with a.move(at(0, 0, 6.6)):  # the stone of all enchantments
+        a.hull("*C77BFF", [(.62 * math.cos(math.pi * i / 3), .62 * math.sin(math.pi * i / 3), 0) for i in range(6)] + [(0, 0, 1.15), (0, 0, -1.15)])
+        a.torus("Gold", 1.1, .08, at(rx=24, ry=10), 16, 4, angle=1)
+        a.torus("Gold", 1.35, .07, at(rx=-30, ry=-16), 16, 4, angle=1)

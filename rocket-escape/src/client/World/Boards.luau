@@ -9,7 +9,9 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage.Shared
 local Format = require(Shared.Format)
 local Rockets = require(Shared.Config.Rockets)
-local Stats = require(Shared.Stats)
+local Pets = require(Shared.Config.Pets)
+local GameConfig = require(Shared.Config.GameConfig)
+local Income = require(Shared.Income)
 local Client = script.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -17,10 +19,10 @@ local Models = require(Client.Core.Models)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
 local Leaderboard = require(Client.UI.Windows.Leaderboard)
+local Sign = require(script.Parent.Sign)
 
 local player = Players.LocalPlayer
 local Boards = {}
-local CENTER = Enum.TextXAlignment.Center
 
 local function surface(part: BasePart, name: string, density: number): Frame
 	local gui = Kit.new("SurfaceGui", {
@@ -111,33 +113,6 @@ local function leaderboards()
 	end)
 end
 
----------------------------------------------------------------- signs in the air
-local function billboard(part: BasePart, name: string, width: number, height: number, distance: number): BillboardGui
-	return Kit.new("BillboardGui", {
-		Name = name,
-		Adornee = part,
-		Size = UDim2.new(width, 0, height, 0),
-		MaxDistance = distance,
-		LightInfluence = 0,
-		ResetOnSpawn = false,
-		Parent = player:WaitForChild("PlayerGui"),
-	})
-end
-
--- One line of a sign; top and height are shares of the sign.
-local function line(parent: Instance, top: number, height: number, color: Color3, heavy: boolean?): TextLabel
-	return Kit.text("", 10, {
-		Position = UDim2.fromScale(0, top),
-		Size = UDim2.fromScale(1, height),
-		TextScaled = true,
-		TextXAlignment = CENTER,
-		FontFace = if heavy then Theme.FontHeavy else nil,
-		TextColor3 = color,
-		outline = if heavy then 2 else 1.5,
-		Parent = parent,
-	})
-end
-
 ---------------------------------------------------------------- bases
 type Site = { base: Instance, title: TextLabel, sub: TextLabel, rocket: Model?, rocketId: string? }
 local sites: { Site } = {}
@@ -157,9 +132,11 @@ local function refreshSite(site: Site)
 	local name = base:GetAttribute("OwnerName")
 	site.title.Text = if owner == player then Locale.t("myBase") elseif name then tostring(name) else Locale.t("freeBase")
 	site.title.TextColor3 = if owner == player then Theme.Gold else Theme.White
-	site.sub.Text = if owner then Locale.t("baseLevel", base:GetAttribute("Level") or 1) else ""
-	-- The owner's rocket stands on the pad while it is not flying.
-	local rocket = if owner and not owner:GetAttribute("Flying") then owner:GetAttribute("Rocket") else nil
+	site.sub.Text = if owner
+		then `{Locale.t("baseLevel", base:GetAttribute("Level") or 1)}   {Locale.t("perSecond", Format.number(tonumber(base:GetAttribute("Income")) or 0))}`
+		else ""
+	-- The owner's rocket stands on the pad while it is not flying. RocketAway: this client still sees it land.
+	local rocket = if owner and not owner:GetAttribute("Flying") and not owner:GetAttribute("RocketAway") then owner:GetAttribute("Rocket") else nil
 	if rocket ~= site.rocketId then
 		if site.rocket then
 			site.rocket:Destroy()
@@ -210,10 +187,10 @@ local function bases()
 	for _, base in map:WaitForChild("PersonalBases"):GetChildren() do
 		local sign = base:FindFirstChild("Sign")
 		if sign and sign:IsA("BasePart") then
-			local gui = billboard(sign, "Sign" .. base.Name, 26, 7, 520)
-			local site: Site = { base = base, title = line(gui, 0, 0.62, Theme.White, true), sub = line(gui, 0.62, 0.38, Theme.Sky), rocket = nil, rocketId = nil }
+			local gui = Sign.new(sign, "Sign" .. base.Name, 26, 7, 520)
+			local site: Site = { base = base, title = Sign.line(gui, 0, 0.62, Theme.White, true), sub = Sign.line(gui, 0.62, 0.38, Theme.Sky), rocket = nil, rocketId = nil }
 			table.insert(sites, site)
-			for _, name in { "Owner", "OwnerName", "Level" } do
+			for _, name in { "Owner", "OwnerName", "Level", "Income" } do
 				base:GetAttributeChangedSignal(name):Connect(function()
 					refreshSite(site)
 				end)
@@ -221,8 +198,9 @@ local function bases()
 		end
 	end
 	local function watch(owner: Player)
-		owner:GetAttributeChangedSignal("Rocket"):Connect(refreshSites)
-		owner:GetAttributeChangedSignal("Flying"):Connect(refreshSites)
+		for _, name in { "Rocket", "Flying", "RocketAway" } do
+			owner:GetAttributeChangedSignal(name):Connect(refreshSites)
+		end
 		refreshSites()
 	end
 	player:GetAttributeChangedSignal("World"):Connect(park)
@@ -271,12 +249,12 @@ local function hangar()
 		plate.CanQuery = false
 		plate.CanTouch = false
 		plate.Parent = visuals()
-		local gui = billboard(plate, "HangarSign", 17, 6.6, 130)
+		local gui = Sign.new(plate, "HangarSign", 17, 6.6, 130)
 		goal = {
 			spot = spot,
-			title = line(gui, 0, 0.27, Theme.White),
-			name = line(gui, 0.27, 0.42, Theme.White, true),
-			price = line(gui, 0.7, 0.3, Theme.Gold),
+			title = Sign.line(gui, 0, 0.27, Theme.White),
+			name = Sign.line(gui, 0.27, 0.42, Theme.White, true),
+			price = Sign.line(gui, 0.7, 0.3, Theme.Gold),
 			model = nil,
 			id = nil,
 		}
@@ -311,9 +289,9 @@ local function dream()
 	local spot = port and port:FindFirstChild("DreamSign")
 	if spot and spot:IsA("BasePart") then
 		local rocket = Rockets.List[#Rockets.List]
-		local gui = billboard(spot, "DreamSign", 30, 8, 420)
-		line(gui, 0, 0.6, Theme.Gold, true).Text = rocket.name
-		local sub = line(gui, 0.62, 0.36, Theme.White)
+		local gui = Sign.new(spot, "DreamSign", 30, 8, 420)
+		Sign.line(gui, 0, 0.6, Theme.Gold, true).Text = rocket.name
+		local sub = Sign.line(gui, 0.62, 0.36, Theme.White)
 		local function refresh()
 			sub.Text = Locale.t("dreamRocket")
 		end
@@ -343,7 +321,7 @@ local function statsPanel()
 			statsGui = frame
 			statsTitle =
 				Kit.text("", 34, { Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame })
-			for i, key in { "launches", "best", "total", "rockets", "multiplier" } do
+			for i, key in { "income", "best", "launches", "pets", "found" } do
 				local y = 60 + (i - 1) * 42
 				statsRows[i] = {
 					key = key,
@@ -363,16 +341,19 @@ local function statsPanel()
 	if statsTitle then
 		statsTitle.Text = Locale.t("statsTitle")
 	end
-	local rockets = 0
-	for _ in data.rockets do
-		rockets += 1
+	local pets, found = 0, 0
+	for _ in data.pets do
+		pets += 1
+	end
+	for _ in data.found do
+		found += 1
 	end
 	local values: { [string]: string } = {
-		launches = Format.number(data.stats.launches),
+		income = Locale.t("perSecond", Format.number(Income.perSecond(data))),
 		best = Format.distance(data.stats.bestDistance),
-		total = Format.distance(data.stats.totalDistance),
-		rockets = `{rockets} / 15`,
-		multiplier = Format.multiplier(Stats.coinMultiplier(data)),
+		launches = Format.number(data.stats.launches),
+		pets = `{pets} / {GameConfig.MAX_PETS}`,
+		found = `{found} / {#Pets.List}`,
 	}
 	for _, row in statsRows do
 		row.label.Text = Locale.t("stats_" .. row.key)

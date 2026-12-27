@@ -1,24 +1,25 @@
 --!strict
--- Main screen: money, side buttons, world info, launch button, event banner.
-local CollectionService = game:GetService("CollectionService")
+-- Main screen: money, side buttons, launch, collecting, eggs, event banner.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
-local Worlds = require(Shared.Config.Worlds)
+local Eggs = require(Shared.Config.Eggs)
 local Format = require(Shared.Format)
+local Income = require(Shared.Income)
 local QuestProgress = require(Shared.QuestProgress)
 local Upgrades = require(Shared.Config.Upgrades)
-local GameConfig = require(Shared.Config.GameConfig)
 local Client = script.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
 local Flight = require(Client.Flight.Flight)
 local Interact = require(Client.World.Interact)
+local Yard = require(Client.World.Yard)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
+local Overlay = require(script.Parent.Overlay)
 local Parts = require(script.Parent.Parts)
 local Toast = require(script.Parent.Toast)
 local DailyWindow = require(script.Parent.Windows.Daily)
@@ -30,50 +31,15 @@ local root: Frame? = nil
 local content: Frame? = nil
 local updates: { () -> () } = {}
 
-local function nearPad(): boolean
-	local character = player.Character
-	local body = character and character:FindFirstChild("HumanoidRootPart")
-	if body and body:IsA("BasePart") then
-		for _, pad in CollectionService:GetTagged("LaunchPad") do
-			if pad:IsA("BasePart") and (pad.Position - body.Position).Magnitude < GameConfig.PAD_DISTANCE - 4 then
-				return true
-			end
-		end
-	end
-	return false
-end
-
--- One button does everything: brings the player to the pad and starts the rocket.
-local moving = false
-function Hud.launch()
-	if moving or Flight.phase ~= "idle" then
-		return
-	end
-	moving = true
-	if player:GetAttribute("World") == "Galaxy" then
-		State.request("leavePortal")
-		task.wait(1)
-	end
-	if not nearPad() then
-		if not State.request("goToPad") then
-			moving = false
-			return
-		end
-		task.wait(0.8)
-	end
-	Flight.launch()
-	moving = false
-end
-
 ---------------------------------------------------------------- side buttons
 type Entry = { id: string, icon: string, color: Color3, window: string, tab: string?, after: number }
 -- after: number of flights. A newcomer sees only what is needed now, the rest appears flight by flight.
 local WIDE: { Entry } = {
-	{ id = "Shop", icon = "Cart", color = Theme.Lime, window = "Rockets", tab = "Shop", after = 1 },
+	{ id = "Pets", icon = "Paw", color = Theme.Pink, window = "Pets", after = 1 },
 	{ id = "Upgrades", icon = "Up", color = Theme.Orange, window = "Upgrades", tab = "Upgrades", after = 1 },
-	{ id = "Rockets", icon = "Rocket", color = Theme.Blue, window = "Rockets", tab = "Hangar", after = 2 },
+	{ id = "Shop", icon = "Cart", color = Theme.Lime, window = "Rockets", tab = "Shop", after = 2 },
 	{ id = "Quests", icon = "Scroll", color = Theme.Gold, window = "Quests", after = 2 },
-	{ id = "Pets", icon = "Paw", color = Theme.Pink, window = "Pets", after = 3 },
+	{ id = "Base", icon = "Home", color = Theme.Blue, window = "Base", after = 2 },
 	{ id = "Worlds", icon = "Planet", color = Theme.Violet, window = "Worlds", after = 3 },
 }
 local SQUARE: { Entry } = {
@@ -94,15 +60,6 @@ local BADGES: { [string]: (data: any) -> number } = {
 		for _, upgrade in Upgrades.List do
 			local level = data.upgrades[upgrade.id] or 0
 			if level < upgrade.max and Upgrades.price(upgrade.id, level) <= data.coins then
-				count += 1
-			end
-		end
-		return count
-	end,
-	Worlds = function(data)
-		local count = 0
-		for _, world in Worlds.List do
-			if not data.worlds[world.id] and data.stats.bestDistance >= world.distance and data.coins >= world.price then
 				count += 1
 			end
 		end
@@ -194,82 +151,73 @@ local function sides(parent: Frame)
 end
 
 ---------------------------------------------------------------- lower edge
+-- LAUNCH always in the middle, the savings of the pets on its left, eggs or the way home on its right.
 local function bottom(parent: Frame)
 	local compact = Kit.compact
 	local height = if compact then 54 else 76
+	local side, middle = if compact then 164 else 236, if compact then 206 else 290
 	local bar = Kit.frame({
 		Name = "Bottom",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, if compact then -10 else -20),
-		Size = UDim2.fromOffset(if compact then 480 else 720, height),
+		Size = UDim2.fromOffset(side * 2 + middle + 28, height),
 		Parent = parent,
-	}, { Kit.list(true, 14, "Center", "Bottom") })
-	local side = if compact then 118 else 190
-	-- Where the player is: planet, name, coin bonus. No panel, only letters.
-	local info = Kit.frame({ Name = "World", Size = UDim2.fromOffset(side, height - 12), LayoutOrder = 1, Parent = bar })
-	local planet: ViewportFrame? = nil
-	local shown = ""
-	local size = height - 12
-	local title = Kit.text("", if compact then 15 else 22, {
-		Position = UDim2.fromOffset(size + 4, 0),
-		Size = UDim2.new(1, -size - 4, 0.5, 0),
-		FontFace = Theme.FontNumber,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = info,
 	})
-	local bonus = Kit.text("", if compact then 13 else 18, {
-		Position = UDim2.new(0, size + 4, 0.5, 0),
-		Size = UDim2.new(1, -size - 4, 0.5, 0),
-		FontFace = Theme.FontNumber,
-		TextColor3 = Theme.Coin,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = info,
-	})
-	table.insert(updates, function()
-		local id = tostring(player:GetAttribute("World") or "Earth")
-		local world = Worlds.ById[id]
-		if shown ~= id then
-			shown = id
-			if planet then
-				planet:Destroy()
-			end
-			planet = Kit.icon(if world then world.planet else "PortalGate", { Size = UDim2.fromOffset(size, size), Parent = info })
-		end
-		title.Text = if world then Locale.pick(world.name) else Locale.t("galaxy")
-		bonus.Text = if world then Locale.t("effCoins", Format.multiplier(world.coins)) else ""
-		info.Visible = State.data.stats.launches > 0
-	end)
-	local launch = Kit.button({
-		name = "Launch",
-		text = Locale.t("launch"),
-		color = Theme.Gold,
-		icon = "Rocket",
-		textSize = if compact then 28 else 40,
-		size = UDim2.fromOffset(if compact then 206 else 290, height),
-		order = 2,
-		parent = bar,
-		onClick = Hud.launch,
-	})
+	local function button(id: string, x: number, width: number, tall: number, color: Color3, textSize: number, icon: string, onClick: () -> ()): Kit.Button
+		return Kit.button({
+			name = id,
+			icon = icon,
+			color = color,
+			textSize = textSize,
+			iconSize = math.floor(textSize * 1.6),
+			anchor = Vector2.new(x, 1),
+			position = UDim2.fromScale(x, 1),
+			size = UDim2.fromOffset(width, tall),
+			parent = bar,
+			onClick = onClick,
+		})
+	end
+	local launch = button("Launch", 0.5, middle, height, Theme.Gold, if compact then 28 else 40, "Rocket", Flight.launch)
+	launch:set({ text = Locale.t("launch") })
 	Kit.targets.Launch = launch.frame
-	local base = Kit.button({
-		name = "Base",
-		text = Locale.t("toBase"),
-		color = Theme.Blue,
-		icon = "Home",
-		textSize = if compact then 15 else 21,
-		iconSize = if compact then 26 else 36,
-		gap = -1,
-		size = UDim2.fromOffset(side, height - 16),
-		order = 3,
-		parent = bar,
-		onClick = function()
-			if State.request("visit", player.UserId) then
-				Sound.play("world")
-			end
-		end,
-	})
+
+	local small = if compact then 17 else 24
+	local collect = button("Collect", 0, side, height - 10, Theme.Lime, small, "Coin", function()
+		local ok, coins = State.request("collect", "")
+		if ok then
+			Sound.play("coin")
+			Toast.reward({ coins = coins })
+		end
+	end)
+	Kit.targets.Collect = collect.frame
 	table.insert(updates, function()
-		base.frame.Visible = State.data.stats.launches > 0
+		local waiting = Income.waiting(State.data)
+		collect.frame.Visible = next(State.data.stands) ~= nil
+		collect:set({ text = Locale.t("collectAll", Format.number(waiting)), enabled = waiting >= 1 })
+	end)
+
+	-- An egg that waits is more important than the way home.
+	local egg: string? = nil
+	local right: Kit.Button
+	right = button("Egg", 1, side, height - 10, Theme.Violet, small, "Egg", function()
+		if egg then
+			Overlay.hatch(egg)
+		elseif State.request("visit", player.UserId) then
+			Sound.play("world")
+		end
+	end)
+	Kit.targets.Egg = right.frame
+	local badge = Kit.badge(right.frame)
+	table.insert(updates, function()
+		egg = Parts.bestEgg(State.data)
+		local best = Eggs.ById[egg or ""]
+		if best then
+			right:set({ text = Locale.t("openEgg"), icon = best.model, color = Theme.Violet })
+		else
+			right:set({ text = Locale.t("toBase"), icon = "Home", color = Theme.Blue })
+		end
+		badge(Parts.eggCount(State.data))
+		right.frame.Visible = best ~= nil or Yard.away()
 	end)
 end
 
@@ -374,7 +322,8 @@ local function rebuild()
 	local frame = Kit.frame({ Name = "Content", Size = UDim2.fromScale(1, 1), Parent = parent })
 	content = frame
 	local compact = Kit.compact
-	local _, money = Parts.money(if compact then 31 else 44, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 9 else 14), Parent = frame })
+	local _, money =
+		Parts.money(if compact then 31 else 44, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 9 else 14), Parent = frame }, true)
 	table.insert(updates, money)
 	sides(frame)
 	bottom(frame)
@@ -412,9 +361,8 @@ function Hud.start()
 			Kit.close()
 		end
 	end)
-	Interact.open:connect(function(window)
-		Kit.open(window)
-	end)
+	Interact.open:connect(Kit.open)
+	Overlay.busy:connect(Hud.hide)
 	Interact.trial:connect(function(value)
 		trial = value
 		Hud.refresh()

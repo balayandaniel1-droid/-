@@ -15,8 +15,9 @@ local Flight = require(Client.Flight.Flight)
 
 local player = Players.LocalPlayer
 local Interact = {
-	open = Signal.new(), -- window name
-	hatch = Signal.new(), -- capsule id
+	open = Signal.new(), -- window name, tab or nil
+	stand = Signal.new(), -- number of a stand of the own base
+	eggs = Signal.new(), -- the nest of the own base
 	reward = Signal.new(), -- reward table, title key
 	trial = Signal.new(), -- { world, index, total, endsAt } or nil when it is over
 }
@@ -34,7 +35,8 @@ end
 
 local actions: { [string]: (string) -> () } = {}
 function actions.Open(value)
-	Interact.open:fire(value)
+	local parts = string.split(value, "/")
+	Interact.open:fire(parts[1], parts[2])
 end
 function actions.Launch()
 	Flight.launch()
@@ -48,8 +50,11 @@ end
 function actions.LeavePortal()
 	State.request("leavePortal")
 end
-function actions.Hatch(value)
-	Interact.hatch:fire(value)
+function actions.Stand(value)
+	Interact.stand:fire(value)
+end
+function actions.Eggs()
+	Interact.eggs:fire()
 end
 function actions.Trial(value)
 	local ok, info = State.request("trial", value)

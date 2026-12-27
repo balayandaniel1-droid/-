@@ -1,192 +1,186 @@
 --!strict
--- What stands beside the road: clouds and balloons of the sky, then stations, asteroids, planets and gates.
--- Sights.list() only makes a plan sorted by s, Scene puts the things into Workspace when they come near.
+-- What the rocket passes on its way up: a ring with an egg where a level begins, clouds, planets, what floats in space.
+-- Sights.list() only makes a plan sorted by the moment a thing gets visible, Scene puts the things into Workspace.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Worlds = require(ReplicatedStorage.Shared.Config.Worlds)
+local Shared = ReplicatedStorage.Shared
+local Eggs = require(Shared.Config.Eggs)
+local Worlds = require(Shared.Config.Worlds)
+local FlightModel = require(Shared.FlightModel)
 
 export type Sight = {
+	kind: "ring" | "planet" | "thing",
 	model: string,
-	s: number,
-	x: number,
-	y: number,
+	from: number, -- height of the rocket when the thing comes into view
+	s: number, -- studs above the start
+	x: number, -- aside from the way: to the right of the first camera
+	z: number, -- and away from it
 	scale: number,
 	turn: CFrame,
 	spin: number, -- radians a second
-	run: number, -- studs a second along the road
+	run: number, -- studs a second to the right
 	color: Color3?,
-	depth: number?, -- planets: 0.3 = seen as if they were three times farther and bigger
-	space: boolean, -- stands in open space, otherwise in the sky of the world
-	from: number, -- s of the rocket when the thing gets visible
+	level: number?, -- planets: the rocket passes them at this level
+	egg: Eggs.Egg?, -- rings
+	reached: boolean, -- rings: false for the one the rocket does not reach
+}
+
+export type Plan = {
+	list: { Sight },
+	deck: number?, -- height of the thick clouds
+	space: number?, -- height where open space begins
+	world: (levels: number) -> string,
 }
 
 local Sights = {
-	FOG = 610, -- the rocket enters the clouds
-	SPACE = 880, -- and leaves them in open space
-	ZONE = 1500, -- from planet to planet
-	VIEW = 1000, -- how far the sights are seen in space
-	SKY = 650, -- and between the clouds
+	STEP = 170, -- studs between two levels for the planets: they are far away and move slowly
 }
-local LENGTH = 21000 -- longer than any flight
+local VIEW = 420 -- how far things are seen
+local FAR = 5.5 -- levels ahead at which a planet gets visible
+local LEVELS = Eggs.LEVELS
 
--- The planets of the road, what floats around it and the light there.
-type Stop = { planet: string, size: number, things: { string }, light: Color3 }
 local function c(hex: string): Color3
 	return Color3.fromHex(hex)
 end
-local STOPS: { Stop } = {
-	{ planet = "PlanetMoon", size = 11, things = { "Satellite", "Asteroid", "Asteroid" }, light = c("FFFFFF") },
-	{ planet = "PlanetMars", size = 12.5, things = { "Asteroid", "Asteroid", "Meteor" }, light = c("FFE6D4") },
-	{ planet = "PlanetCrystal", size = 12, things = { "SpaceCrystal", "SpaceCrystal", "Asteroid" }, light = c("F0E0FF") },
-	{ planet = "PlanetIce", size = 11, things = { "IceShard", "IceShard", "Satellite" }, light = c("E0F4FF") },
-	{ planet = "PlanetGolden", size = 11, things = { "GoldPillar", "GoldPillar", "Obelisk" }, light = c("FFF2D6") },
-	{ planet = "Sun", size = 17, things = { "Meteor", "Asteroid", "Ufo" }, light = c("FFEBC4") },
-	{ planet = "BlackHole", size = 8, things = { "SpaceCrystal", "Asteroid", "Ufo" }, light = c("EBDCFF") },
+
+-- What floats around a world. size: scale of the planet, things: what is passed, dust: colour of its clouds
+type Zone = { planet: string, size: number, things: { string }, dust: Color3?, gate: Color3 }
+local ZONES: { [string]: Zone } = {
+	Moon = { planet = "PlanetMoon", size = 4.4, things = { "Satellite", "Asteroid", "Asteroid" }, gate = c("BFD2FF") },
+	Mars = { planet = "PlanetMars", size = 4.7, things = { "Asteroid", "Meteor", "Asteroid" }, dust = c("E58058"), gate = c("FF7A45") },
+	Crystal = { planet = "PlanetCrystal", size = 4.6, things = { "SpaceCrystal", "SpaceCrystal", "Asteroid" }, dust = c("A06BFF"), gate = c("B46BFF") },
+	Ice = { planet = "PlanetIce", size = 4.4, things = { "IceShard", "IceShard", "Satellite" }, dust = c("CDEFFF"), gate = c("6FDCFF") },
+	Golden = { planet = "PlanetGolden", size = 4.2, things = { "GoldPillar", "GoldPillar", "Obelisk" }, dust = c("FFD88A"), gate = c("FFC53D") },
+	Galaxy = { planet = "BlackHole", size = 3.6, things = { "SpaceCrystal", "Asteroid", "Ufo" }, dust = c("7A4BD8"), gate = c("FF9AE0") },
 }
--- natural size of a thing beside the road
-local SCALE: { [string]: number } = { Satellite = 1.5, Asteroid = 1.5, Meteor = 2.4, SpaceCrystal = 1.6, IceShard = 1.7, GoldPillar = 0.9, Obelisk = 0.5, Ufo = 1.3 }
+-- natural size of a thing beside the way
+local SCALE: { [string]: number } = { Satellite = 0.9, Asteroid = 0.9, Meteor = 1.4, SpaceCrystal = 0.9, IceShard = 1, GoldPillar = 0.5, Obelisk = 0.3, Ufo = 0.9 }
 
--- The clouds of a world and what else hangs in its sky.
-local SKIES: { [string]: { cloud: Color3?, things: { string } } } = {
-	Earth = { things = { "Balloon", "Balloon", "FloatingIsland" } },
-	Mars = { cloud = c("F2B088"), things = { "RockSmall", "Meteor" } },
-	Crystal = { cloud = c("C9A2FF"), things = { "SpaceCrystal", "SpaceCrystal" } },
-	Ice = { things = { "IceShard", "Balloon" } },
-	Golden = { cloud = c("FFE9B8"), things = { "FloatingIsland", "Balloon" } },
-}
+local FLAT = CFrame.Angles(math.pi / 2, 0, 0) -- rings lie on their side, the rocket flies up through them
 
-function Sights.hasAir(world: string): boolean
-	return SKIES[world] ~= nil
+-- The world around a level, "Galaxy" behind the last one.
+function Sights.world(levels: number): string
+	local world = Worlds.List[math.floor(levels / LEVELS + 1e-6) + 1]
+	return if world then world.id else "Galaxy"
 end
 
--- The colour of the fog on the way to space.
-function Sights.fog(world: string): Color3
-	local sky = SKIES[world]
-	return if not sky then c("C9C2FF") elseif sky.cloud then sky.cloud:Lerp(Color3.new(1, 1, 1), 0.35) else c("F4FAFF")
+function Sights.gate(world: string): Color3
+	local zone = ZONES[world]
+	return if zone then zone.gate else c("FFFFFF")
 end
 
--- The road goes past the next planets first.
-local function stops(world: string): { Stop }
-	local home = 0
-	for i, stop in STOPS do
-		if Worlds.ById[world] and stop.planet == Worlds.ById[world].planet then
-			home = i
-		end
-	end
-	local list = {}
-	for i = 1, #STOPS do
-		local stop = STOPS[(home + i - 1) % #STOPS + 1]
-		if i < #STOPS or home == 0 then
-			table.insert(list, stop)
-		end
-	end
-	return list
-end
-
--- The light of the zone the rocket is in, nil before space.
-function Sights.light(world: string, s: number): Color3?
-	local list = stops(world)
-	return if s < Sights.SPACE then nil else list[math.floor((s - Sights.SPACE) / Sights.ZONE) % #list + 1].light
-end
-
-function Sights.list(world: string, seed: number, low: boolean): { Sight }
+function Sights.list(curve: FlightModel.Curve, seed: number, low: boolean): Plan
 	local rng = Random.new(seed)
 	local list: { Sight } = {}
-	local function put(model: string, s: number, x: number, y: number, scale: number, turn: CFrame, extra: { [string]: any }?)
-		local more: { [string]: any } = extra or {}
-		table.insert(list, {
-			model = model,
-			s = s,
-			x = x,
-			y = y,
-			scale = scale,
-			turn = turn,
-			spin = more.spin or 0,
-			run = more.run or 0,
-			color = more.color,
-			depth = more.depth,
-			space = more.space ~= false,
-			from = s - (if more.space == false then Sights.SKY else Sights.VIEW / (more.depth or 1)),
-		})
+	local perLevel, top = curve.length / curve.levels, curve.length
+	local function put(kind: any, model: string, s: number, x: number, z: number, scale: number, turn: CFrame, extra: { [string]: any }?)
+		local sight: { [string]: any } = extra or {}
+		sight.kind, sight.model, sight.s, sight.x, sight.z, sight.scale, sight.turn = kind, model, s, x, z, scale, turn
+		sight.from = sight.from or s - VIEW
+		sight.spin, sight.run, sight.reached = sight.spin or 0, sight.run or 0, sight.reached == true
+		table.insert(list, sight :: any)
 	end
+	-- Somewhere around the way, but not where the camera flies (it looks along +z).
 	local function aside(near: number, far: number): (number, number)
-		local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(near, far)
-		return math.cos(angle) * distance, math.sin(angle) * distance
+		local distance = rng:NextNumber(near, far)
+		local angle = rng:NextNumber(-1, 1) * (if distance < 60 then 2.2 else math.pi)
+		return math.sin(angle) * distance, math.cos(angle) * distance
 	end
-	local function level(): CFrame -- upright, any side to the front
+	local function upright(): CFrame
 		return CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
 	end
 	local function any(): CFrame
 		return CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), rng:NextNumber(0, 6))
 	end
 
-	local sky = SKIES[world]
-	if sky then
-		-- Few clouds at first, a whole field of them before space.
-		local s = 190
-		while s < Sights.SPACE + 40 do
-			local thick = math.clamp((s - 420) / 300, 0, 1)
-			local x, y = aside(48 - thick * 16, 170 - thick * 80)
-			put("CloudPuff", s, x, y, rng:NextNumber(1.3, 2.6) + thick, level(), { color = sky.cloud, space = false })
-			s += (if low then 60 else 38) * (1 - thick * 0.6)
+	local deck = if curve.levels >= 1 then math.clamp(perLevel, 270, top - 270) else nil
+	local space = if curve.levels >= LEVELS then math.max(perLevel * LEVELS, (deck :: number) + 160) else nil
+
+	-- Rings: every level begins with one, its egg floats in the middle.
+	local reached = math.min(math.floor(curve.levels) + 1, #Eggs.List)
+	for i = 1, math.min(reached + 1, #Eggs.List) do
+		local egg = Eggs.List[i]
+		local border = i > 1 and egg.level == 1 -- a new world: a big gate
+		local s = if i > reached
+			then top + 16 -- the next one is so near
+			elseif i == 1 then math.min(110, perLevel * 0.45)
+			else math.min(perLevel * (i - 1), top - 6)
+		put("ring", if border then "SpaceGate" else "SpaceRing", s, 0, 0, if border then 0.62 else 1.35, FLAT, {
+			egg = egg,
+			reached = i <= reached,
+			color = if border then Sights.gate(egg.world) else nil,
+			spin = if border then 0.5 else 0.9,
+		})
+	end
+
+	-- The sky of the Earth: a few clouds, more and more of them up to the thick layer.
+	local sky = deck or top + 80
+	local s = 60
+	while s < (if deck then deck + 30 else top + 90) do
+		local thick = if deck then math.clamp((s - deck + 170) / 150, 0, 1) else 0
+		local x, z = aside(40 - thick * 18, 170 - thick * 90)
+		put("thing", "CloudPuff", s, x, z, rng:NextNumber(1.1, 2.4) + thick, upright())
+		s += (if low then 46 else 26) * (1 - thick * 0.65)
+	end
+	for i, name in { "Balloon", "FloatingIsland", "Balloon" } do
+		local side = if i % 2 == 1 then 1 else -1
+		put("thing", name, sky * (0.2 + i * 0.2), side * rng:NextNumber(44, 58), rng:NextNumber(20, 50), if name == "Balloon" then 1.1 else 0.9, upright(), { spin = 0.12 })
+	end
+	put("thing", "PinkCruiser", sky * 0.5, -230, 74, 0.7, CFrame.Angles(0, math.pi / 2, 0), { run = 74 })
+
+	-- Between the clouds and space: thin clouds, then the first satellites and the station.
+	if deck then
+		local ends = space or top + 60
+		local height = ends - deck
+		for i = 1, if low then 4 else 9 do
+			local x, z = aside(50, 170)
+			put("thing", "CloudPuff", deck + 40 + height * 0.35 * i / 9, x, z, rng:NextNumber(0.7, 1.5), upright())
 		end
-		for i, thing in sky.things do
-			local side = if i % 2 == 1 then 1 else -1
-			put(
-				thing,
-				250 + i * 110,
-				side * rng:NextNumber(46, 62),
-				rng:NextNumber(-16, 14),
-				1.4 * (if thing == "FloatingIsland" then 0.8 else 1),
-				level(),
-				{ spin = 0.1, space = false }
-			)
-		end
-		if world == "Earth" then
-			put("PinkCruiser", 330, 74, 26, 0.8, CFrame.identity, { run = 46, space = false })
-		end
-	else
-		for i = 1, if low then 10 else 20 do -- no air: rocks from the very start
-			local x, y = aside(44, 120)
-			put(if i % 5 == 0 then "Satellite" else "Asteroid", 110 + i * (if low then 74 else 37), x, y, rng:NextNumber(0.7, 2.2), any(), { spin = 0.3, space = false })
+		if curve.levels > 2.6 then
+			for i = 1, 3 do
+				local x, z = aside(34, 80)
+				put("thing", "Satellite", deck + height * (0.35 + i * 0.17), x, z, rng:NextNumber(0.6, 1.1), any(), { spin = 0.3 })
+			end
+			put("thing", "SpaceStation", deck + height * 0.86, 92, 60, 1.05, CFrame.Angles(0.5, 0, 0.35), { spin = 0.25 })
 		end
 	end
 
-	-- Space begins with the home planet below and a station beside the road.
-	local home = Worlds.ById[world]
-	if home then
-		put(home.planet, Sights.SPACE + 620, -70, -400, 32, CFrame.Angles(1.25, 0.8, 0), { spin = 0.03 })
-	end
-	put("SpaceStation", Sights.SPACE + 560, 118, 34, 1.7, CFrame.Angles(0.5, 0, 0.35), { spin = 0.25 })
-
-	local road = stops(world)
-	for zone = 0, math.floor((LENGTH - Sights.SPACE) / Sights.ZONE) do
-		local stop = road[zone % #road + 1]
-		local from = Sights.SPACE + zone * Sights.ZONE
-		put("SpaceGate", from + (if zone == 0 then 170 else 60), 0, 0, 1, CFrame.identity, { spin = 0, color = stop.light })
-		local side = if zone % 2 == 0 then -1 else 1
-		put(
-			stop.planet,
-			from + Sights.ZONE,
-			side * rng:NextNumber(520, 600),
-			rng:NextNumber(-60, 200),
-			stop.size,
-			CFrame.Angles(0.3, rng:NextNumber(0, 6), side * 0.25),
-			{ spin = 0.05, depth = 0.3 }
-		)
-		local s = from + 60
-		while s < from + Sights.ZONE do
-			local thing = stop.things[rng:NextInteger(1, #stop.things)]
-			local near = rng:NextNumber() < 0.45
-			local x, y = aside(if near then 38 else 70, if near then 62 else 190)
-			local scale = SCALE[thing] * (if near then rng:NextNumber(0.35, 0.7) else rng:NextNumber(0.9, 2.2))
-			put(thing, s, x, y, scale, any(), { spin = rng:NextNumber(-0.5, 0.5) })
-			s += (if low then 90 else 46) * rng:NextNumber(0.6, 1.4)
+	-- Space: every world with its planet, on the left and on the right in turn.
+	local last = math.floor(curve.levels / LEVELS)
+	for i = 1, math.min(last + 1, #Worlds.List) do
+		local world = Worlds.List[i + 1]
+		local zone = ZONES[if world then world.id else "Galaxy"]
+		local level = LEVELS * i + 1.6
+		if i == last then
+			level = math.max(level, curve.levels + 0.7) -- the world that was reached stands beside the rocket at the end
+		end
+		local side = (if i % 2 == 0 then -1 else 1) * math.rad(50)
+		put("planet", zone.planet, 0, math.sin(side) * 330, math.cos(side) * 330, zone.size, CFrame.Angles(0.35, rng:NextNumber(0, 6), 0.2), {
+			level = level,
+			spin = 0.06,
+			from = math.max((level - FAR) * perLevel, if deck then deck + 20 else top * 2),
+		})
+		local from, to = math.max(LEVELS * i * perLevel, space or math.huge), math.min(LEVELS * (i + 1) * perLevel, top + 90)
+		s = from + 20
+		while s < to do
+			local thing = zone.things[rng:NextInteger(1, #zone.things)]
+			local near = rng:NextNumber() < 0.4
+			local x, z = aside(if near then 24 else 48, if near then 44 else 160)
+			put("thing", thing, s, x, z, SCALE[thing] * (if near then rng:NextNumber(0.4, 0.8) else rng:NextNumber(0.9, 2.4)), any(), { spin = rng:NextNumber(-0.6, 0.6) })
+			s += (if low then 34 else 17) * rng:NextNumber(0.6, 1.4)
+		end
+		if zone.dust then
+			s = from + 40
+			while s < to do
+				local x, z = aside(90, 200)
+				put("thing", "CloudPuff", s, x, z, rng:NextNumber(2.4, 4.6), any(), { color = zone.dust, spin = 0.05 })
+				s += (if low then 120 else 60) * rng:NextNumber(0.6, 1.4)
+			end
 		end
 	end
 	table.sort(list, function(a: Sight, b: Sight): boolean
 		return a.from < b.from
 	end)
-	return list
+	return { list = list, deck = deck, space = space, world = Sights.world }
 end
 
 return Sights

@@ -14,7 +14,7 @@ local budget: { [Player]: { tokens: number, at: number } } = {}
 
 local BUDGET, REFILL = 30, 15 -- requests in a burst, requests per second
 
--- Shared by Request and Flight.
+-- One budget for everything a player sends.
 function Router.allow(player: Player, cost: number?): boolean
 	local now = os.clock()
 	local entry = budget[player]

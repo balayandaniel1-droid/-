@@ -5,9 +5,10 @@ from lands import LANDS
 from sky import SKIES
 from space import SPACE
 from eggs import EGGS
+from auras import AURAS
 from stickers import STICKERS
 from outlines import plates
-PACKS = {"Rockets": ROCKETS, "Pets": PETS, "Eggs": EGGS, "Props": PROPS, "Lands": LANDS, "Sky": SKIES, "Space": SPACE, "Stickers": STICKERS}
+PACKS = {"Rockets": ROCKETS, "Pets": PETS, "Eggs": EGGS, "Auras": AURAS, "Props": PROPS, "Lands": LANDS, "Sky": SKIES, "Space": SPACE, "Stickers": STICKERS}
 # models that the interface shows as 3D icons
 ICONS = [*ROCKETS, *PETS, *EGGS,
          "PlanetEarth", "PlanetMoon", "PlanetMars", "PlanetIce", "PlanetCrystal", "PlanetGolden",

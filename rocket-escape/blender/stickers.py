@@ -521,3 +521,83 @@ def Bag(a):
     a.up().line("B0611A", [(-15, 20), (15, 20)], 8)
     a.oval("FFE27A", 0, -15, 17, 17, False)
     a.up().poly("C97A12", [(x, y - 15) for x, y in star(12, 5.4)], False)
+
+
+# ------------------------------------------------------------------ ENCHANTMENTS
+@sticker
+def Wind(a):
+    for color, width, out in (("7CF2C4", 11, True), ("E4FFF4", 4, False)):
+        a.line(color, [(-42, 12), (14, 12)], width, out)
+        a.arc(color, 14, 25, 13, width, -90, 150, out)
+        a.line(color, [(-34, -6), (26, -6)], width, out)
+        a.arc(color, 26, -18, 12, width, 90, -150, out)
+        a.line(color, [(-24, -24), (0, -24)], width, out)
+        a.arc(color, 0, -33, 9, width, 90, -140, out)
+        a.up()
+
+
+@sticker
+def Snow(a):
+    for color, width, out in (("6FD8FF", 11, True), ("EAFBFF", 5, False)):
+        for i in range(6):
+            t = 60 * i + 30
+            a.line(color, turn([(0, 0), (42, 0)], t), width, out)
+            a.line(color, turn([(23, 0), (34, 12)], t), width, out)
+            a.line(color, turn([(23, 0), (34, -12)], t), width, out)
+        a.up()
+
+
+@sticker
+def Skull(a):
+    a.poly("A45BFF", mirror(curve((0, 44), (30, 44), (38, 16), (42, -2), (28, -14), (24, -18), (22, -38), (18, -42), (0, -42))))
+    a.up().poly("C99BFF", curve((-26, 14), (-24, 34), (-4, 37), (-14, 26), (-26, 14)), False)
+    a.up()
+    for s in (1, -1):
+        a.poly("190D33", [(s * x, y) for x, y in ((5, 2), (28, 14), (30, 0), (20, -9), (8, -7))], False)
+        a.line("190D33", [(s * 7, -28), (s * 7, -42)], 4, False)
+    a.poly("190D33", [(0, -8), (5, -17), (-5, -17)], False)
+    a.up()
+    for s in (1, -1):
+        a.oval("FFFFFF", s * 18, 1, 4, out=False, n=14)
+
+
+@sticker
+def Sun(a):
+    a.poly("FFB52E", star(47, 27, 10))
+    a.up().oval("FFE36B", 0, 0, 25, out=False)
+    a.up().oval("FFFBE0", -5, 6, 13, out=False)
+
+
+@sticker
+def Rainbow(a):
+    for i, color in enumerate(("FF4D5E", "FF9A2B", "FFE23D", "4DE06A", "3DB8FF", "B061FF")):
+        a.arc(color, 0, -22, 43 - 5.4 * i, 6, 0, 180, True, n=16)
+    a.up()
+    for s in (1, -1):
+        for x, y, r in ((26, -24, 11), (38, -28, 9), (15, -29, 8)):
+            a.oval(W, s * x, y, r, n=18)
+
+
+@sticker
+def Galaxy(a):
+    a.oval("2B1B66", 0, 0, 43)
+    a.up()
+    arm = curve((4, 2), (24, 12), (22, -12), (18, -30), (-8, -33))
+    for color, width in (("FF6BE8", 11), ("FFC4F6", 4)):
+        for i in range(3):
+            a.line(color, turn(arm, 120 * i), width, False)
+        a.up()
+    a.oval("FFFFFF", 0, 0, 9, out=False, n=20)
+    for x, y, r in ((-28, 22, 7), (30, 14, 5), (14, -34, 5), (-32, -14, 4)):
+        a.poly("7DF3FF", [(x + px, y + py) for px, py in star(r, r * .4, 4)], False)
+
+
+@sticker
+def Magic(a):
+    a.line("5B3FC0", [(-36, -36), (8, 8)], 12)
+    a.up().line("8F73F2", [(-37, -33), (-12, -8)], 4, False)
+    a.line("FFC928", [(-2, -2), (8, 8)], 12, False)
+    a.up().poly("FFE23D", [(x + 17, y + 17) for x, y in star(29, 12.5)])
+    a.up().poly("FFFBD6", [(x + 17, y + 17) for x, y in star(15, 6.5)], False)
+    for x, y, r in ((-24, 24, 13), (30, -26, 11), (-6, 42, 8)):
+        a.poly("FF7BEA", [(x + px, y + py) for px, py in star(r, r * .36, 4)])

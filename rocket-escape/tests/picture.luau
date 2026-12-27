@@ -126,6 +126,38 @@ local function particles(now)
 	return list
 end
 
+---------------------------------------------------------------- letters in the air (client/World/Sign)
+local function signs(services, eye)
+	local list = {}
+	local player = services.Players.LocalPlayer
+	local gui = player and player:FindFirstChild("PlayerGui")
+	for _, sign in if gui then gui:GetChildren() else {} do
+		local part = sign.ClassName == "BillboardGui" and sign.Enabled ~= false and sign.Adornee
+		if not part then
+			continue
+		end
+		local at = part.Position + (sign.StudsOffsetWorldSpace or Vector3.zero)
+		if (at - eye).Magnitude > (sign.MaxDistance or math.huge) then
+			continue
+		end
+		local lines = {}
+		for _, label in sign:GetChildren() do
+			if label.ClassName == "TextLabel" and label.Text ~= "" and label.Visible ~= false then
+				local stroke = label:FindFirstChildOfClass("UIStroke")
+				table.insert(lines, {
+					text = label.Text,
+					color = label.TextColor3:ToHex(),
+					y = label.Position.Y.Scale,
+					h = label.Size.Y.Scale,
+					stroke = if stroke then stroke.Thickness else 0,
+				})
+			end
+		end
+		table.insert(list, { at = { at.X, at.Y, at.Z }, w = sign.Size.X.Scale, h = sign.Size.Y.Scale, lines = lines })
+	end
+	return list
+end
+
 ---------------------------------------------------------------- the picture
 -- info: ModelInfo; roots: parts of Workspace that the client made
 function Picture.write(path, services, ModelInfo, now)
@@ -134,10 +166,16 @@ function Picture.write(path, services, ModelInfo, now)
 	local function walk(item)
 		if item:IsA("Model") and ModelInfo[item.Name] and item.PrimaryPart and item.PrimaryPart.Name == "Root" then
 			local paint, glow, clear, plain, shadow = nil, nil, 0, false, false
+			local bands = nil -- SkyAir: every ring of the sky has its own colour
 			for _, part in item:GetChildren() do
 				if part ~= item.PrimaryPart and part.Name ~= "Hitbox" and not ModelInfo[part.Name] then -- flames are drawn below
 					local raw = rawget(part, "_props")
-					if raw.UsePartColor and raw.Material and raw.Material.Name == "Neon" then
+					local ring = part:GetAttribute("Ring")
+					if ring then
+						bands = bands or {}
+						bands[tostring(ring)] = part.Color:ToHex()
+						plain = true
+					elseif raw.UsePartColor and raw.Material and raw.Material.Name == "Neon" then
 						glow = part.Color:ToHex()
 					elseif raw.UsePartColor then
 						paint = part.Color:ToHex()
@@ -157,6 +195,7 @@ function Picture.write(path, services, ModelInfo, now)
 					scale = item:GetScale(),
 					color = paint or (not plain and glow) or nil,
 					glow = glow,
+					bands = bands,
 					light = not shadow,
 					tr = clear,
 				})
@@ -241,6 +280,7 @@ function Picture.write(path, services, ModelInfo, now)
 			camera = { camera.CFrame:GetComponents() },
 			fov = camera.FieldOfView,
 			particles = particles(now),
+			signs = signs(services, camera.CFrame.Position),
 		})
 	)
 end

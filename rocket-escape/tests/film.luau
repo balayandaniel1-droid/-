@@ -1,7 +1,10 @@
 -- lune run tests/film <folder> <rocket> <world> <moment> ... : pictures of a launch, drawn by blender/scene.py
--- moment: "walk" = the view of a walking player, a number = seconds after lift-off, "s900" = studs flown,
+-- moment: "walk" = the view of a walking player, a number = seconds after lift-off, "s900" = studs flown, "l2.5" = levels passed,
+-- "top" = the end of the way, "land1.2" = seconds after the beginning of the landing,
 -- "look:x,y,z,tx,ty,tz" = a free camera, coordinates from the middle of the landing site (players appear at z = 36)
--- RE_LEVEL = level of the base, RE_FIRST=1 = the very first flight of a new player, RE_BEST=1 = every upgrade is bought
+-- RE_LEVEL = level of the base, RE_FIRST=1 = the very first flight of a new player, RE_HEIGHT = height of the flight in metres,
+-- RE_BOOSTS = moments of the boosts ("0.3,0.6"), RE_PETS = pets on the stands ("LavaGolem/Fire,Treant"), RE_EGGS = eggs in the nest
+-- "show2" = the camera shows the pet that has just been put on stand 2, "friend:LavaGolem/Fire" = this pet walks with the player
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Mock = require("./mock")
@@ -44,12 +47,17 @@ data.stats.launches = if process.env.RE_FIRST then 0 else 5
 data.tutorial = if process.env.RE_FIRST then data.tutorial else 99
 data.rockets[rocketId] = true
 data.worlds[worldId] = true
-if process.env.RE_BEST then
-	for _, upgrade in context.require(services.ReplicatedStorage.Shared.Config.Upgrades).List do
-		data.upgrades[upgrade.id] = upgrade.max
+if process.env.RE_HEIGHT then
+	local model = serverContext.require(services.ReplicatedStorage.Shared.FlightModel)
+	local boosts = {}
+	for value in string.gmatch(process.env.RE_BOOSTS or "", "[^,]+") do
+		table.insert(boosts, tonumber(value))
+	end
+	model.draw = function()
+		return tonumber(process.env.RE_HEIGHT), boosts
 	end
 end
-Data.mark(player, "rockets", "worlds", "stats", "tutorial", "base", "upgrades")
+Data.mark(player, "rockets", "worlds", "stats", "tutorial", "base")
 Mock.run(0.5)
 local function ask(...)
 	local args = { ... }
@@ -70,6 +78,27 @@ if process.env.RE_LEVEL then
 		ask("placeDecor", tostring(slot), id)
 	end
 end
+for id in string.gmatch(process.env.RE_EGGS or "", "[^,]+") do
+	data.eggs[id] = 1
+end
+local slot = 0
+for text in string.gmatch(process.env.RE_PETS or "", "[^,]+") do
+	local id, enchant = serverContext.require(Mock.shared.Config.Enchants).split(text)
+	slot += 1
+	data.pets["f" .. slot], data.enchants["f" .. slot] = id, enchant
+	data.found[id] = true
+end
+if slot > 0 or process.env.RE_EGGS then
+	while serverContext.require(Mock.shared.Stats).stands(data) < slot do
+		data.base.level += 1
+	end
+	Data.mark(player, "pets", "enchants", "eggs", "found", "base")
+	serverContext.require(server.Services.PetService).refresh(player)
+	for i = 1, slot do
+		ask("placePet", "f" .. i, tostring(i))
+	end
+	Mock.run(60)
+end
 if worldId ~= "Earth" then
 	ask("travel", worldId)
 	Mock.run(1)
@@ -87,8 +116,12 @@ local function shoot(name)
 	count += 1
 	local path = `{folder}/{string.format("%02d", count)}_{name}.json`
 	Picture.write(path, services, ModelInfo, Mock.now())
-	local sim = Flight.sim
-	print(path, Flight.phase, if sim then `s {math.floor(sim.s)} v {math.floor(sim.v)} fuel {math.floor(sim.fuel * 10) / 10}` else "")
+	local point = Flight.point
+	print(
+		path,
+		Flight.phase,
+		if point then `s {math.floor(point.s)} of {math.floor(Flight.curve.length)} level {string.format("%.2f", point.levels)} v {math.floor(point.speed)}` else ""
+	)
 end
 for _, moment in { table.unpack(process.args, 4) } do
 	if moment == "walk" then
@@ -99,6 +132,25 @@ for _, moment in { table.unpack(process.args, 4) } do
 		camera.FieldOfView = 70
 		Mock.run(0.1)
 		shoot("walk")
+		continue
+	end
+	if string.match(moment, "^show%d+$") then
+		services.Workspace.CurrentCamera.CameraType = roblox.Enum.CameraType.Custom
+		Mock.task.spawn(function()
+			context.require(client.World.Yard).show(string.sub(moment, 5))
+		end)
+		step(1.7)
+		shoot(moment)
+		step(1)
+		continue
+	elseif string.sub(moment, 1, 7) == "friend:" then
+		data.pets.friend, data.enchants.friend = serverContext.require(Mock.shared.Config.Enchants).split(string.sub(moment, 8))
+		ask("companion", "friend")
+		local root, camera = player.Character.HumanoidRootPart, services.Workspace.CurrentCamera
+		step(2)
+		camera.CFrame = roblox.CFrame.lookAt(root.CFrame * roblox.Vector3.new(7, 5, -13), root.CFrame * roblox.Vector3.new(1, 1, 2))
+		camera.FieldOfView = 70
+		shoot("friend")
 		continue
 	end
 	if string.sub(moment, 1, 5) == "look:" then
@@ -121,21 +173,36 @@ for _, moment in { table.unpack(process.args, 4) } do
 	end
 	if Flight.phase == "idle" and not Flight.info then
 		Mock.task.spawn(function()
-			context.require(client.UI.Hud).launch()
+			Flight.launch()
 		end)
 		step(1)
 	end
-	if string.sub(moment, 1, 1) == "s" then
-		local goal = tonumber(string.sub(moment, 2))
-		local limit = 0
-		while (not Flight.sim or Flight.sim.s < goal) and limit < 3000 do
-			step(frame)
-			limit += 1
+	local kind, value = string.match(moment, "^(%a*)([%d%.%-]*)$")
+	local goal = tonumber(value) or 0
+	local reached: () -> boolean
+	if kind == "s" or kind == "l" then
+		reached = function()
+			local point = Flight.point
+			return point ~= nil and (if kind == "s" then point.s else point.levels) >= goal
+		end
+	elseif kind == "top" then
+		reached = function()
+			local point, curve = Flight.point, Flight.curve
+			return point ~= nil and point.s > curve.length - 1.5
+		end
+	elseif kind == "land" then
+		reached = function()
+			return Flight.phase == "landing" and services.Workspace:GetServerTimeNow() >= Flight.stage.liftoff + goal
 		end
 	else
-		while services.Workspace:GetServerTimeNow() < Flight.info.liftoff + (tonumber(moment) or 0) - frame / 2 do
-			step(frame)
+		reached = function()
+			return services.Workspace:GetServerTimeNow() >= Flight.info.liftoff + goal - frame / 2
 		end
+	end
+	local limit = 0
+	while not reached() and limit < 3000 do
+		step(frame)
+		limit += 1
 	end
 	shoot(moment)
 end

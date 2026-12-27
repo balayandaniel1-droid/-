@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Client = script.Parent.Parent
 local Theme = require(script.Parent.Theme)
+local Enchanted = require(Client.Core.Enchanted)
 local Models = require(Client.Core.Models)
 local Signal = require(Client.Core.Signal)
 local Sound = require(Client.Core.Sound)
@@ -302,9 +303,11 @@ local FOV, FLAT_FOV = 22, 8
 local LOOK = CFrame.Angles(0, math.rad(-28), 0) * CFrame.Angles(math.rad(14), 0, 0)
 
 -- A flat sticker (models Sticker...) or a model of the game with a thick outline (the plate Edge... stands behind it).
--- options: spin (slow rotation, without the outline), silhouette (locked item)
-function Kit.icon(name: string, props: Props?, options: { spin: boolean?, silhouette: boolean? }?): ViewportFrame
-	local settings: { spin: boolean?, silhouette: boolean? } = options or {}
+-- options: spin (slow rotation, without the outline), silhouette (locked item), enchant (id: the pet glows in its colour,
+-- together with spin it also wears the aura)
+type Icon = { spin: boolean?, silhouette: boolean?, enchant: string? }
+function Kit.icon(name: string, props: Props?, options: Icon?): ViewportFrame
+	local settings: Icon = options or {}
 	local flat = Models.info("Sticker" .. name)
 	local view = new("ViewportFrame", {
 		Name = "Icon_" .. name,
@@ -323,6 +326,8 @@ function Kit.icon(name: string, props: Props?, options: { spin: boolean?, silhou
 	end
 	view:SetAttribute("Model", if flat then "Sticker" .. name else name)
 	view:SetAttribute("Look", if settings.silhouette then "silhouette" elseif settings.spin then "spin" else "")
+	local enchant = settings.enchant
+	view:SetAttribute("Enchant", enchant)
 	local camera = new("Camera", { FieldOfView = if flat then FLAT_FOV else FOV, Parent = view }) :: Camera
 	view.CurrentCamera = camera
 	local center, size = info.centre, info.size
@@ -334,14 +339,28 @@ function Kit.icon(name: string, props: Props?, options: { spin: boolean?, silhou
 	end
 	if info.icon and not settings.spin then
 		if not settings.silhouette then
-			Models.create(name, CFrame.identity, { parent = view })
+			local model = Models.create(name, CFrame.identity, { parent = view })
+			if enchant then
+				Enchanted.paint(Enchanted.glowing(model), Enchanted.color(enchant, 0))
+			end
 		end
 		Models.create("Edge" .. name, CFrame.identity, { parent = view })
 		camera.CFrame = CFrame.lookAt(info.icon, info.icon + LOOK:VectorToWorldSpace(Vector3.zAxis))
 		return view
 	end
-	Models.create(name, CFrame.identity, { parent = view })
+	local model = Models.create(name, CFrame.identity, { parent = view })
 	local radius = math.max(size.Y, math.sqrt(size.X * size.X + size.Z * size.Z) * 0.92) / 2
+	local glowing: { PartOperation }? = nil
+	if enchant then
+		local parts = Enchanted.glowing(model)
+		Enchanted.paint(parts, Enchanted.color(enchant, 0))
+		if Enchanted.changes(enchant) then
+			glowing = parts
+		end
+		local ground = CFrame.new(center.X, center.Y - size.Y / 2, center.Z)
+		Models.create("Aura" .. enchant, ground, { parent = view, scale = Enchanted.scale(size, math.huge) })
+		radius *= 1.12
+	end
 	local distance = radius / math.tan(math.rad(FOV / 2)) * 1.06 + size.Z / 2
 	local function look(turn: number)
 		-- Models look along -Z, so the camera stands on that side.
@@ -358,6 +377,9 @@ function Kit.icon(name: string, props: Props?, options: { spin: boolean?, silhou
 			elseif view.Visible then
 				angle += dt * 0.7
 				look(angle)
+				if glowing and enchant then
+					Enchanted.paint(glowing, Enchanted.color(enchant, angle / 0.7))
+				end
 			end
 		end)
 	end

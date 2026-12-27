@@ -113,5 +113,31 @@ def stars(a, part):
             a.hull(colour, [(s, 0, 0), (-s, 0, 0), (0, s, 0), (0, -s, 0), (0, 0, .2), (0, 0, -.2)], m)
 
 
+# ------------------------------------------------------------------ THE SKY ABOVE THE CLOUDS
+# Rings of one colour each, from the ground to the zenith. The game paints them from bright blue to black while the
+# rocket climbs (client/World/Atmosphere); the red of a ring is ten times its number.
+BANDS = [-90, -46, -28, -19, -13, -8.5, -5, -2.5, 0, 2, 4, 6.5, 9.5, 13, 17, 22, 28, 35, 43, 52, 63, 75, 90]
+
+
+def air(a):
+    for i, (low, high) in enumerate(zip(BANDS, BANDS[1:])):
+        a.zone = i
+        colour = f"*{(i + 1) * 10:02X}0000"
+        # the odd rings lie behind the edges of the even ones
+        r, more = (RADIUS + 2.4, .35) if i % 2 else (RADIUS, 0)
+        w0, w1 = (math.radians(min(max(w, -90), 90)) for w in (low - more, high + more))
+        a.revolve(colour, [(max(q * math.cos(w), 0), q * math.sin(w)) for w, q in ((w0, r), (w0, r + 1.6), (w1, r + 1.6), (w1, r))], 28, angle=1)
+        # a grain on the other side keeps the middle of every ring at the camera, see above
+        w = -(w0 + w1) / 2
+        a.box(colour, .4, .4, .4, at((RADIUS + 7) * math.cos(w), 0, (RADIUS + 7) * math.sin(w)), 0)
+
+
+def night(a):
+    for part in (0, 1):
+        stars(a, part)
+
+
 SKIES["SkySpace1"] = (dome(0), None)
 SKIES["SkySpace2"] = (dome(1), None)
+SKIES["SkyAir"] = (air, None)
+SKIES["SkyStars"] = (night, None)

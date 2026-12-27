@@ -16,12 +16,48 @@ export type Egg = {
 
 local LEVELS = 5
 local NAMES: { [string]: { { string } } } = {
-	Earth = { { "Meadow Egg", "Луговое яйцо" }, { "Cloud Egg", "Облачное яйцо" }, { "Flower Egg", "Цветочное яйцо" }, { "Rainbow Egg", "Радужное яйцо" }, { "Orbit Egg", "Орбитальное яйцо" } },
-	Moon = { { "Crater Egg", "Кратерное яйцо" }, { "Cheese Egg", "Сырное яйцо" }, { "Night Egg", "Ночное яйцо" }, { "Astronaut Egg", "Яйцо космонавта" }, { "Eclipse Egg", "Яйцо затмения" } },
-	Mars = { { "Dune Egg", "Песчаное яйцо" }, { "Alien Egg", "Яйцо пришельца" }, { "Boulder Egg", "Каменное яйцо" }, { "Lava Egg", "Лавовое яйцо" }, { "Fire Egg", "Огненное яйцо" } },
-	Crystal = { { "Amethyst Egg", "Аметистовое яйцо" }, { "Mushroom Egg", "Грибное яйцо" }, { "Geode Egg", "Яйцо-жеода" }, { "Neon Egg", "Неоновое яйцо" }, { "Diamond Egg", "Алмазное яйцо" } },
-	Ice = { { "Snowman Egg", "Яйцо-снеговик" }, { "Frost Egg", "Морозное яйцо" }, { "Sweater Egg", "Яйцо в свитере" }, { "Icicle Egg", "Ледяное яйцо" }, { "Aurora Egg", "Яйцо сияния" } },
-	Golden = { { "Honey Egg", "Медовое яйцо" }, { "Treasure Egg", "Яйцо сокровищ" }, { "Pharaoh Egg", "Яйцо фараона" }, { "Sun Egg", "Солнечное яйцо" }, { "Royal Egg", "Королевское яйцо" } },
+	Earth = {
+		{ "Meadow Egg", "Луговое яйцо" },
+		{ "Cloud Egg", "Облачное яйцо" },
+		{ "Flower Egg", "Цветочное яйцо" },
+		{ "Rainbow Egg", "Радужное яйцо" },
+		{ "Orbit Egg", "Орбитальное яйцо" },
+	},
+	Moon = {
+		{ "Crater Egg", "Кратерное яйцо" },
+		{ "Cheese Egg", "Сырное яйцо" },
+		{ "Night Egg", "Ночное яйцо" },
+		{ "Astronaut Egg", "Яйцо космонавта" },
+		{ "Eclipse Egg", "Яйцо затмения" },
+	},
+	Mars = {
+		{ "Dune Egg", "Песчаное яйцо" },
+		{ "Alien Egg", "Яйцо пришельца" },
+		{ "Boulder Egg", "Каменное яйцо" },
+		{ "Lava Egg", "Лавовое яйцо" },
+		{ "Fire Egg", "Огненное яйцо" },
+	},
+	Crystal = {
+		{ "Amethyst Egg", "Аметистовое яйцо" },
+		{ "Mushroom Egg", "Грибное яйцо" },
+		{ "Geode Egg", "Яйцо-жеода" },
+		{ "Neon Egg", "Неоновое яйцо" },
+		{ "Diamond Egg", "Алмазное яйцо" },
+	},
+	Ice = {
+		{ "Snowman Egg", "Яйцо-снеговик" },
+		{ "Frost Egg", "Морозное яйцо" },
+		{ "Sweater Egg", "Яйцо в свитере" },
+		{ "Icicle Egg", "Ледяное яйцо" },
+		{ "Aurora Egg", "Яйцо сияния" },
+	},
+	Golden = {
+		{ "Honey Egg", "Медовое яйцо" },
+		{ "Treasure Egg", "Яйцо сокровищ" },
+		{ "Pharaoh Egg", "Яйцо фараона" },
+		{ "Sun Egg", "Солнечное яйцо" },
+		{ "Royal Egg", "Королевское яйцо" },
+	},
 }
 
 -- Chances in % by level: Common, Uncommon, Rare, Epic, Legendary, Mythic. Shown to the player as they are.

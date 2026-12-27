@@ -15,10 +15,14 @@ def linear(c):
     return [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
 
 
-def meshes(name, color=None, clear=0, glow=None):
-    """color: paints the whole model (silhouettes); clear: transparency; glow: paints only the Neon parts"""
+def meshes(name, color=None, clear=0, glow=None, bands=None):
+    """color: paints the whole model (silhouettes); clear: transparency; glow: paints only the Neon parts;
+    bands: colours of the rings of SkyAir, {number of the ring: colour}"""
     out = {}
     for part, own, angle, points, tris, colours in rbxm.model(os.path.join(FOLDER, name + ".rbxm")):
+        if bands:
+            hexa = bands[str(round(colours[0][0] * 25.5))]
+            colours = [[int(hexa[i:i + 2], 16) / 255 for i in (0, 2, 4)]] * len(tris)
         bm = bmesh.new()
         paint = bm.loops.layers.float_color.new("Paint")
         vs = [bm.verts.new((-x, z, y)) for x, y, z in points]

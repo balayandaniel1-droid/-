@@ -1,9 +1,19 @@
 # ROCKET ESCAPE
 
-Симулятор полётов на ракетах для Roblox: 15 ракет, 6 миров, 12 питомцев, личные базы, события, перерождения.
+Симулятор полётов на ракетах для Roblox: 15 ракет, 6 миров, 30 яиц, 36 больших питомцев, 8 зачарований, личные базы.
 Модели, карта, интерфейс и код сделаны для этой игры. Моделей из Toolbox нет.
 
 Игра закрытая: <https://www.roblox.com/games/126770486912450> (universe `10795597637`, place `126770486912450`).
+
+## Как играть
+
+1. Нажми **ЗАПУСК** и смотри: ракета сама летит вверх. Через 3 секунды полёт можно пропустить.
+2. Чем выше долетел, тем лучше яйцо. У каждого мира пять своих уровней и пять своих яиц.
+3. Открой яйцо. Каждый пятый питомец вылупляется уже зачарованным.
+4. Поставь питомца на базу: он приносит монеты, даже когда тебя нет в игре.
+5. На монеты прокачай ракету, долети до нового мира, зачаруй питомцев у алтаря за кристаллы.
+
+Кристаллы и яйца зарабатываются в игре. Платных случайных покупок нет.
 
 ## Как открыть
 
@@ -17,15 +27,17 @@
 
 | Путь | Что это |
 | --- | --- |
-| `ReplicatedStorage.Shared.Config` | все настройки: цены, ракеты, миры, питомцы, квесты, события, звуки |
-| `ReplicatedStorage.Models` | готовые модели, 266 штук |
+| `ReplicatedStorage.Shared.Config` | все настройки: цены, ракеты, миры, яйца, питомцы, зачарования, квесты, события, звуки |
+| `ReplicatedStorage.Models` | готовые модели, 394 штуки |
+| `ReplicatedStorage.Shared.FlightModel` | высота полёта, уровни и яйца, движение ракеты |
+| `ReplicatedStorage.Shared.Income` | сколько монет приносят питомцы |
 | `ReplicatedStorage.Shared.ModelInfo` | размеры моделей и места сопел, пишется программой |
 | `ServerScriptService.Server.Main` | запуск сервера |
 | `ServerScriptService.Server.Services` | сохранения, экономика, полёты, базы, события, питомцы, отчёты |
 | `StarterPlayer.StarterPlayerScripts.Client.Main` | запуск клиента |
 | `StarterPlayer.StarterPlayerScripts.Client.UI` | интерфейс, окна в `UI.Windows` |
 | `StarterPlayer.StarterPlayerScripts.Client.Flight` | запуск и полёт |
-| `StarterPlayer.StarterPlayerScripts.Client.World` | модели на карте, небо, питомцы, таблички |
+| `StarterPlayer.StarterPlayerScripts.Client.World` | модели на карте, небо, питомцы на базе (`Yard`) и рядом с игроком (`PetFollow`), таблички |
 | `Workspace.Map` | карта: `SharedSpaceport`, `PersonalBases`, `Worlds` |
 
 ## Технический отчёт
@@ -41,8 +53,8 @@
 ```
 bash tools/check.sh                 # типы и сборка
 lune run tests/server               # сервер: сохранения, покупки, полёты, защита
-lune run tests/client               # клиент вместе с сервером: окна, обучение, 15 запусков
-lune run tests/economy              # сколько часов занимает прогресс
+lune run tests/client               # клиент вместе с сервером: окна, обучение, полёты, яйца, алтарь
+lune run tests/economy              # сколько минут занимает путь до каждого мира
 python3 tools/roblox.py test        # сервер Roblox: модели, карта, пути, звуки, сохранение
 python3 tools/roblox.py engine      # сервер Roblox: вся игра играет сама в себя на 4 экранах
 ```
@@ -58,6 +70,7 @@ python blender/icons.py icons Coin Gem                       # иконки дл
 node tests/ui/shoot.mjs shots icons ui fonts phone           # экраны как картинки, шрифты Montserrat и Michroma
 RE_DUMP=map.json lune run map/build                          # карта как данные
 lune run tests/film frames Infinity Earth walk -2 0 2 4      # кадры запуска: до старта, старт, полёт
+RE_PETS=LavaGolem/Fire lune run tests/film frames Infinity Earth show1   # питомец на базе
 python blender/scene.py map.json film 960 444 frames/*.json  # кадры как картинки
 ```
 

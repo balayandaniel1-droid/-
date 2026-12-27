@@ -1,48 +1,28 @@
 --!strict
--- The road of the flight, seen only by this client: the rocket, the items of the course, the sights beside it.
--- Course coordinates (s, x, y): see Path.
+-- The way up, seen only by this client: the rocket and everything it passes (Sights).
+-- s: studs above the start; x: to the right of the first camera, z: away from it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
-local FlightCourse = require(Shared.FlightCourse)
+local FlightModel = require(Shared.FlightModel)
 local ModelInfo = require(Shared.ModelInfo)
 local Models = require(script.Parent.Parent.Core.Models)
 local Settings = require(script.Parent.Parent.Core.Settings)
 local Exhaust = require(script.Parent.Exhaust)
-local Path = require(script.Parent.Path)
 local Sights = require(script.Parent.Sights)
 
 local Scene = {}
 Scene.__index = Scene
 
-local AHEAD, BEHIND = 430, 30 -- items
-local NEW_SIGHTS = 3 -- in one frame
-local SHIFT = Vector3.new(0, 20000, 0) -- open space lies high above all the worlds
-local LOOK: { [string]: { any } } = { -- model, scale, spin in rad/s
-	coin = { "Coin", 1.1, 3 },
-	ring = { "SpaceRing", 1, 0 },
-	orb = { "FuelOrb", 1.2, 1.5 },
-	booster = { "Booster", 1.1, 0 },
-	cloud = { "GiftCloud", 1.4, 0.6 },
-	gem = { "Gem", 1.5, 2.4 },
-	artifact = { "Artifact", 1.3, 1.6 },
-	rock = { "LavaRock", 1.4, 0.7 },
-}
-local SPARK: { [string]: Color3 } = {
-	coin = Color3.fromHex("FFD34E"),
-	ring = Color3.fromHex("FFE27A"),
-	orb = Color3.fromHex("6BFF8F"),
-	booster = Color3.fromHex("FF9A3C"),
-	cloud = Color3.fromHex("FF9AD8"),
-	gem = Color3.fromHex("65DFFF"),
-	artifact = Color3.fromHex("C08CFF"),
-	rock = Color3.fromHex("FF8A2B"),
-}
-local STAYS = { ring = true, booster = true, rock = true } -- not swallowed by the rocket
+local BEHIND = 90 -- things below the rocket that are still there
+local NEW_THINGS = 3 -- in one frame
+local SHIFT = Vector3.new(0, 20000, 0) -- the upper sky and space lie high above all the worlds
+local DEPTH = 0.3 -- planets are models near the camera that look three times farther and bigger
+local EGG = 1.9 -- scale of an egg in its ring
+local UP = Vector3.yAxis
 
-export type Item = { data: FlightCourse.Item, model: Model, place: CFrame, taken: number? }
-type Thing = { sight: Sights.Sight, model: Model, place: CFrame, size: number, born: number }
+type Thing = { sight: Sights.Sight, model: Model, egg: Model?, place: CFrame, size: number, born: number, taken: number? }
 
 -- All rockets are about ten studs long in flight.
 function Scene.scale(rocketId: string): number
@@ -74,10 +54,10 @@ local function trail(root: BasePart, tail: number, color: ColorSequence): Trail
 end
 
 -- Built during the countdown, shown by begin().
-function Scene.new(info: any)
+function Scene.new(info: any, curve: FlightModel.Curve)
 	local low = Settings.low()
-	local folder, space = Instance.new("Folder"), Instance.new("Folder")
-	folder.Name, space.Name = "FlightScene", "Space"
+	local folder = Instance.new("Folder")
+	folder.Name = "FlightScene"
 	local scale = Scene.scale(info.rocket)
 	local size = ModelInfo[info.rocket].size
 	local model = Models.create(info.rocket, CFrame.identity, { scale = scale, dynamic = true, parent = folder, shadow = false })
@@ -97,208 +77,212 @@ function Scene.new(info: any)
 	spark.LockedToPart = true
 	spark.Parent = root
 
-	local rng = Random.new(info.seed)
+	local rng = Random.new(info.plan.seed)
 	local lines: { BasePart }, lineAt: { Vector3 } = {}, {}
 	for i = 1, if low then 10 else 26 do
 		local line = Instance.new("Part")
-		line.Size = Vector3.new(0.1, 0.1, rng:NextNumber(8, 18))
+		line.Size = Vector3.new(0.1, rng:NextNumber(8, 18), 0.1)
 		line.Material = Enum.Material.Neon
 		line.Color = Color3.fromHex("F2FBFF")
 		line.Transparency = 1
 		line.Anchored = true
 		line.CanCollide, line.CanTouch, line.CanQuery, line.CastShadow = false, false, false, false
 		line.Parent = folder
-		local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(20, 50)
+		local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(13, 46)
 		lines[i] = line
-		lineAt[i] = Vector3.new(math.cos(angle) * distance, math.sin(angle) * distance, rng:NextNumber(0, 260))
+		lineAt[i] = Vector3.new(math.cos(angle) * distance, rng:NextNumber(0, 240), math.sin(angle) * distance)
 	end
 
 	return setmetatable({
 		folder = folder,
-		space = space, -- the sights of open space wait here
-		inSpace = false,
-		fogged = false,
-		info = info,
-		path = Path.new(Vector3.zero, Vector3.zAxis),
+		plan = Sights.list(curve, info.plan.seed, low),
+		planned = 1,
+		high = false, -- above the clouds
+		origin = Vector3.zero, -- the middle of the rocket at the start
+		right = Vector3.xAxis,
+		back = Vector3.zAxis, -- away from the first camera
+		upright = CFrame.identity, -- the windows look at the first camera
+		turn = CFrame.identity, -- how the rocket stood when the flight began
+		center = Vector3.zero,
 		model = model,
 		root = root,
 		exhaust = exhaust,
 		spark = spark,
 		trail = trail(root, 0.6 * scale, ColorSequence.new(exhaust.inner, exhaust.outer)),
 		half = size.Y * scale / 2,
-		center = Vector3.zero,
-		turn = CFrame.identity, -- how the rocket stood when the flight began
-		items = {} :: { Item },
-		chunk = -1,
-		plan = Sights.list(info.world, info.seed, low),
-		planned = 1,
 		things = {} :: { Thing },
 		lines = lines,
 		lineAt = lineAt,
 	}, Scene)
 end
-export type Scene = typeof(Scene.new({} :: any))
+export type Scene = typeof(Scene.new({} :: any, {} :: any))
 
--- The middle of the rocket is at the start of the road from now on. rocket: its CFrame on the pad stage.
-function Scene.begin(self: Scene, origin: Vector3, side: Vector3, rocket: CFrame)
-	self.path = Path.new(origin, side)
-	self.turn = (self.path:at(0) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, math.pi, 0)).Rotation:Inverse() * rocket.Rotation
+-- The middle of the rocket is at the start of the way from now on. front: the side of the camera;
+-- rocket: how it stands on the pad stage.
+function Scene.begin(self: Scene, origin: Vector3, front: Vector3, rocket: CFrame)
+	self.origin = origin
+	self.back = -front
+	self.right = self.back:Cross(UP)
+	self.upright = CFrame.lookAlong(Vector3.zero, front)
+	self.turn = self.upright:Inverse() * rocket.Rotation
 	self.folder.Parent = Workspace
 end
 
----------------------------------------------------------------- things along the road
-function Scene.place(self: Scene, sight: Sights.Sight, ran: number): CFrame
-	local at = self.path:at(sight.s + ran)
-	local point = at * Vector3.new(sight.x, sight.y, 0)
-	if sight.space then
-		return CFrame.new(point) * at.Rotation * sight.turn
-	end
-	return CFrame.lookAlong(point, self.path.side) * sight.turn -- upright under the sky
+function Scene.point(self: Scene, s: number, x: number, z: number): Vector3
+	return self.origin + self.right * x + self.back * z + UP * s
 end
 
-function Scene.addSight(self: Scene, sight: Sights.Sight)
-	local place = self:place(sight, 0)
+---------------------------------------------------------------- things beside the way
+local function add(self: Scene, sight: Sights.Sight)
+	local place = CFrame.new(self:point(sight.s, sight.x, sight.z)) * self.upright * sight.turn
 	local model = Models.create(sight.model, place, {
 		scale = sight.scale,
 		dynamic = true,
 		shadow = false,
-		color = if sight.model == "SpaceGate" then nil else sight.color,
-		parent = if sight.space then self.space else self.folder,
+		color = if sight.kind == "ring" then nil else sight.color,
+		parent = self.folder,
 	})
-	if sight.model == "SpaceGate" and sight.color then
-		-- only the light of a gate has the colour of the zone
-		for _, part in model:GetChildren() do
-			if part:IsA("PartOperation") and part.Material == Enum.Material.Neon then
-				part.UsePartColor = true
-				part.Color = sight.color:Lerp(Color3.fromHex("65DFFF"), 0.45)
+	local egg: Model? = nil
+	if sight.kind == "ring" and sight.egg then
+		if sight.color then -- only the light of a gate has the colour of the world
+			for _, part in model:GetChildren() do
+				if part:IsA("PartOperation") and part.Material == Enum.Material.Neon then
+					part.UsePartColor = true
+					part.Color = sight.color
+				end
 			end
 		end
+		egg = Models.create(sight.egg.model, place, { scale = EGG, dynamic = true, shadow = false, parent = self.folder })
 	end
 	local size = ModelInfo[sight.model].size
-	table.insert(self.things, { sight = sight, model = model, place = place, size = math.max(size.X, size.Y, size.Z) * sight.scale / 2, born = os.clock() })
+	table.insert(
+		self.things,
+		{
+			sight = sight,
+			model = model,
+			egg = egg,
+			place = place,
+			size = math.max(size.X, size.Y, size.Z) * sight.scale / 2,
+			born = os.clock(),
+		} :: Thing
+	)
+end
+
+local function remove(thing: Thing)
+	thing.model:Destroy()
+	if thing.egg then
+		thing.egg:Destroy()
+	end
 end
 
 -- Creates what comes into view and removes what is left behind.
-function Scene.stream(self: Scene, s: number)
-	while (self.chunk + 1) * FlightCourse.CHUNK < s + AHEAD do
-		self.chunk += 1
-		for _, data in FlightCourse.chunk(self.info.seed, self.chunk, self.info.options) do
-			local look = LOOK[data.kind]
-			local place = self.path:at(data.s) * CFrame.new(data.x, data.y, 0)
-			local model = Models.create(look[1], place, { scale = look[2], dynamic = true, parent = self.folder, shadow = false })
-			table.insert(self.items, { data = data, model = model, place = place })
-		end
-	end
-	for i = #self.items, 1, -1 do
-		local item = self.items[i]
-		if item.data.s < s - BEHIND then
-			item.model:Destroy()
-			table.remove(self.items, i)
-		end
-	end
-	for _ = 1, NEW_SIGHTS do
-		local sight = self.plan[self.planned]
-		if not sight or sight.from > s then
+function Scene.stream(self: Scene, point: FlightModel.Point)
+	for _ = 1, NEW_THINGS do
+		local sight = self.plan.list[self.planned]
+		if not sight or sight.from > point.s then
 			break
 		end
 		self.planned += 1
-		self:addSight(sight)
+		add(self, sight)
 	end
 	for i = #self.things, 1, -1 do
 		local thing = self.things[i]
-		if thing.sight.s + thing.size + 40 < s then
-			thing.model:Destroy()
+		local level = thing.sight.level
+		if if level then level + 2 < point.levels else thing.sight.s + thing.size + BEHIND < point.s then
+			remove(thing)
 			table.remove(self.things, i)
 		end
 	end
 end
 
--- The sky is left behind: the whole road moves to a place without any world around it.
-function Scene.enterSpace(self: Scene)
-	self.inSpace = true
-	self.path.origin += SHIFT
-	for _, item in self.items do
-		item.place += SHIFT
-	end
+-- The Earth is left behind: the whole way moves to a place without any world around it.
+function Scene.rise(self: Scene)
+	self.high = true
+	self.origin += SHIFT
 	for _, thing in self.things do
 		thing.place += SHIFT
 		Models.move(thing.model, thing.place)
 	end
-	self.space.Parent = self.folder
 	self.trail:Clear()
 end
 
--- The item flies into the rocket instead of just vanishing.
-function Scene.take(self: Scene, item: Item)
-	item.taken = os.clock()
-	self.spark.Color = ColorSequence.new(SPARK[item.data.kind])
-	self.spark:Emit(if item.data.kind == "coin" then 6 else 26)
+-- Rings that the rocket has just passed: their eggs fly into it.
+function Scene.pass(self: Scene, s: number): { Sights.Sight }
+	local passed = {}
+	for _, thing in self.things do
+		local sight = thing.sight
+		if sight.kind == "ring" and sight.reached and not thing.taken and s + self.half * 0.6 >= sight.s then
+			thing.taken = os.clock()
+			self.spark.Color = ColorSequence.new(sight.color or Color3.fromHex("FFE27A"))
+			self.spark:Emit(if sight.color then 40 else 24)
+			table.insert(passed, sight)
+		end
+	end
+	return passed
 end
 
 ---------------------------------------------------------------- every frame
--- glide: the rocket is still turning from its position on the pad (1 -> 0); eye: where the camera is
-function Scene.update(self: Scene, s: number, x: number, y: number, tilt: Vector2, glide: number, eye: Vector3)
-	local now = os.clock()
-	local frame = self.path:at(s) * CFrame.new(x, y, 0)
-	local center = frame.Position
+-- t: seconds of the flight; eye: where the camera is
+function Scene.update(self: Scene, point: FlightModel.Point, t: number, eye: Vector3)
+	local now, s = os.clock(), point.s
+	-- The rocket sways a little and shows itself from all sides.
+	local calm = math.min(t / 2, 1)
+	local center = self:point(s, math.sin(t * 0.9) * 0.9 * calm, math.sin(t * 0.7) * 0.6 * calm)
 	self.center = center
-	-- Nose forward, the windows to the camera: the model stands upright, so it is laid down first.
-	local turn = CFrame.Angles(tilt.Y * 0.35, -tilt.X * 0.35, -tilt.X * 0.7) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.Angles(0, math.pi, 0)
-	if glide > 0 then
-		turn *= CFrame.identity:Lerp(self.turn, glide)
+	local turn = CFrame.Angles(math.sin(t * 1.3) * 0.04 * calm, 0, math.cos(t * 1.1) * 0.05 * calm) * CFrame.Angles(0, 0.4 * t * calm, 0)
+	if t < 1 then
+		local k = 1 - t
+		turn *= CFrame.identity:Lerp(self.turn, k * k * (3 - 2 * k))
 	end
-	Models.move(self.model, frame * turn * CFrame.new(0, -self.half, 0))
+	Models.move(self.model, CFrame.new(center) * self.upright * turn * CFrame.new(0, -self.half, 0))
 
 	local parts, frames = {}, {}
-	for i = #self.items, 1, -1 do
-		local item = self.items[i]
-		local root = item.model.PrimaryPart
-		if root then
-			local data, place = item.data, item.place
-			if item.taken and not STAYS[data.kind] then
-				local k = (now - item.taken) / 0.16
-				if k >= 1 then
-					item.model:Destroy()
-					table.remove(self.items, i)
-					continue
-				end
-				place = place.Rotation + place.Position:Lerp(center, k)
-			end
-			local spin = LOOK[data.kind][3] * now + data.s * 0.02
-			table.insert(parts, root)
-			table.insert(frames, place * CFrame.Angles(if data.kind == "rock" then now * 0.5 + data.id else 0, if spin == data.s * 0.02 then 0 else spin, 0))
-		end
-	end
 	for _, thing in self.things do
 		local sight, root = thing.sight, thing.model.PrimaryPart
-		if root and (sight.spin ~= 0 or sight.run ~= 0 or sight.depth) and sight.space == self.inSpace then
-			local place = thing.place
-			if sight.run ~= 0 then
-				place = self:place(sight, sight.run * (now - thing.born))
-			end
-			if sight.depth then
-				place = place.Rotation + eye:Lerp(place.Position, sight.depth)
-			end
+		if not root then
+			continue
+		end
+		if sight.level then
+			-- as far aside and above as it seems, but near the camera and small
+			local seems = center + self.right * sight.x + self.back * sight.z + UP * ((sight.level - point.levels) * Sights.STEP)
 			table.insert(parts, root)
-			table.insert(frames, place * CFrame.Angles(0, sight.spin * now, 0))
+			table.insert(frames, CFrame.new(eye:Lerp(seems, DEPTH)) * self.upright * sight.turn * CFrame.Angles(0, sight.spin * now, 0))
+		elseif sight.kind == "ring" then
+			table.insert(parts, root)
+			table.insert(frames, thing.place * CFrame.Angles(0, 0, sight.spin * now))
+			local egg = thing.egg
+			local core = egg and egg.PrimaryPart
+			if egg and core then
+				local at = thing.place.Position - UP * (1.5 * EGG)
+				local k = if thing.taken then (now - thing.taken) / 0.14 else 0
+				if k >= 1 then
+					egg:Destroy()
+					thing.egg = nil
+				else
+					table.insert(parts, core)
+					table.insert(frames, CFrame.new(at:Lerp(center, k)) * self.upright * CFrame.Angles(0, now * 1.6, 0))
+				end
+			end
+		elseif sight.spin ~= 0 or sight.run ~= 0 then
+			table.insert(parts, root)
+			table.insert(frames, (thing.place + self.right * (sight.run * (now - thing.born))) * CFrame.Angles(0, sight.spin * now, 0))
 		end
 	end
-	-- no lines before the camera looks along the road
-	local clear = 1 - 0.5 * math.clamp((s - 130) / 80, 0, 1)
+	-- Lines run down past the rocket and begin again far above; a boost makes them bright.
+	local clear = 1 - math.clamp((t - 0.6) / 1.2, 0, 1) * math.clamp(point.speed / 190, 0, 1) * (0.32 + 0.4 * point.boost)
+	clear = math.floor(clear * 20) / 20
 	for i, line in self.lines do
 		if line.Transparency ~= clear then
 			line.Transparency = clear
 		end
-		-- Lines run towards the camera and start again far ahead.
 		local at = self.lineAt[i]
 		table.insert(parts, line)
-		table.insert(frames, self.path:at(s + 230 - (at.Z + s * 2.2) % 260) * CFrame.new(at.X, at.Y, 0))
+		table.insert(frames, CFrame.new(self:point(s + 150 - (at.Y + s * 1.8) % 240, at.X, at.Z)))
 	end
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 function Scene.destroy(self: Scene)
-	self.space:Destroy()
 	self.folder:Destroy()
 end
 

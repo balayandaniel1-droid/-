@@ -1,8 +1,11 @@
 --!strict
--- Pieces used by several windows: money, rewards, prices, rarity labels.
+-- Pieces used by several windows: money, rewards, prices, colours of rarities and worlds, confetti.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Eggs = require(Shared.Config.Eggs)
+local Enchants = require(Shared.Config.Enchants)
 local Format = require(Shared.Format)
+local Income = require(Shared.Income)
 local Rarity = require(Shared.Config.Rarity)
 local Client = script.Parent.Parent
 local State = require(Client.Core.State)
@@ -27,18 +30,31 @@ function Parts.canPay(currency: string, price: number): boolean
 	return State.data ~= nil and State.data[currency] >= price
 end
 
--- Money of the player: icon and number, without a panel. Returns the row and a function that updates it.
+-- Money of the player: icon and number, without a panel; earning: also what the pets bring every second.
+-- Returns the row and a function that updates it.
 local shown: { [string]: number } = {}
-function Parts.money(height: number, props: { [any]: any }): (Frame, () -> ())
+function Parts.money(height: number, props: { [any]: any }, earning: boolean?): (Frame, () -> ())
 	props.Name = "Money"
 	props.Size = props.Size or UDim2.fromOffset(0, height)
 	props.AutomaticSize = if props.Size.X.Offset == 0 then Enum.AutomaticSize.X else Enum.AutomaticSize.None
 	local row = Kit.frame(props, { Kit.list(true, height * 0.45, "Center") })
 	local items = {}
+	local income: TextLabel? = nil
 	for order, currency in Parts.Order do
 		local info = Parts.Currency[currency]
-		local frame, label = Kit.amount(info.icon, "0", { name = currency, height = height, color = info.color, order = order, parent = row })
+		local frame, label = Kit.amount(info.icon, "0", { name = currency, height = height, color = info.color, order = order * 2, parent = row })
 		items[currency] = { frame = frame, label = label }
+		if earning and currency == "coins" then
+			income = Kit.text("", math.floor(height * 0.55), {
+				Name = "Income",
+				Size = UDim2.fromOffset(0, height),
+				AutomaticSize = Enum.AutomaticSize.X,
+				FontFace = Theme.FontNumber,
+				TextColor3 = Theme.Good,
+				LayoutOrder = 3,
+				Parent = row,
+			})
+		end
 	end
 	return row,
 		function()
@@ -51,6 +67,11 @@ function Parts.money(height: number, props: { [any]: any }): (Frame, () -> ())
 			end
 			for currency in items do
 				shown[currency] = State.data[currency]
+			end
+			if income then
+				local perSecond = Income.perSecond(State.data)
+				income.Text = if perSecond > 0 then Locale.t("perSecond", Format.number(perSecond)) else ""
+				income.Visible = perSecond > 0
 			end
 		end
 end
@@ -103,15 +124,105 @@ function Parts.rarity(rarity: string, size: number, props: { [any]: any }): Text
 	return Kit.text(Locale.t("rarity" .. rarity), size, props)
 end
 
-local BONUS = { "coins", "fuel", "speed", "research", "magnet" }
-function Parts.petBonus(bonus: { [string]: number }): string
-	local parts = {}
-	for _, kind in BONUS do
-		if bonus[kind] then
-			table.insert(parts, `+{math.floor(bonus[kind] * 100 + 0.5)}% {Locale.t("bonus_" .. kind)}`)
+-- "Fire x1.5"
+function Parts.enchant(enchant: Enchants.Enchant): string
+	return `{Locale.pick(enchant.name)} ×{enchant.factor}`
+end
+
+-- The name of an enchantment on a dark panel or on a card.
+function Parts.enchantColor(enchant: Enchants.Enchant): Color3
+	return Kit.tint(enchant.color, 0.3)
+end
+
+-- Colour of the cards that belong to a world.
+local WORLD: { [string]: Color3 } = { Earth = Theme.Lime, Moon = Theme.Grey, Mars = Theme.Orange, Crystal = Theme.Violet, Ice = Theme.Blue, Golden = Theme.Gold }
+function Parts.worldColor(id: string): Color3
+	return WORLD[id] or Theme.Blue
+end
+
+-- "28%", "1.8%", "0.02%"
+function Parts.percent(value: number): string
+	local digits = if value >= 10 then 0 elseif value >= 1 then 1 else 2
+	local text = string.format("%." .. digits .. "f", value)
+	if digits > 0 then
+		text = string.gsub(string.gsub(text, "0+$", ""), "%.$", "")
+	end
+	return text .. "%"
+end
+
+-- The highest egg in the nest.
+function Parts.bestEgg(data: any): string?
+	for i = #Eggs.List, 1, -1 do
+		if (data.eggs[Eggs.List[i].id] or 0) > 0 then
+			return Eggs.List[i].id
 		end
 	end
-	return table.concat(parts, "\n")
+	return nil
+end
+
+function Parts.eggCount(data: any): number
+	local count = 0
+	for _, amount in data.eggs do
+		count += amount
+	end
+	return count
+end
+
+-- A dark panel with a large picture. Returns the panel, the function that shows an item in it, the texts of the name
+-- and of the corner, and the card behind the picture.
+type Show = (model: string, color: Color3, silhouette: boolean, enchant: string?) -> ()
+function Parts.detail(parent: Frame, props: { [any]: any }, lower: number): (Frame, Show, TextLabel, TextLabel, Frame)
+	local compact = Kit.compact
+	props.Name, props.Parent = "Detail", parent
+	local panel = Kit.well(props)
+	local backdrop = Kit.card({ color = Theme.Blue, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -lower), Parent = panel })
+	local preview = Kit.frame({ Name = "Picture", Size = UDim2.fromScale(1, 1), Parent = backdrop.frame })
+	local corner = Kit.text("", if compact then 14 else 19, { Position = UDim2.fromOffset(9, 4), FontFace = Theme.FontNumber, ZIndex = 3, Parent = backdrop.frame })
+	local name = Kit.text("", if compact then 19 else 26, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 26),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		FontFace = Theme.FontHeavy,
+		ZIndex = 3,
+		Parent = backdrop.frame,
+	})
+	local shown = ""
+	return panel,
+		function(model, color, silhouette, enchant)
+			local key = `{model} {silhouette} {enchant}`
+			if key ~= shown then
+				shown = key
+				preview:ClearAllChildren()
+				backdrop.paint(color)
+				Kit.icon(model, { Size = UDim2.fromScale(1, 1), Parent = preview }, { spin = not silhouette, silhouette = silhouette, enchant = enchant })
+			end
+		end,
+		name,
+		corner,
+		backdrop.frame
+end
+
+local CONFETTI = { Theme.Lime, Theme.Blue, Theme.Gold, Theme.Pink, Theme.Violet, Theme.Red }
+function Parts.confetti(parent: Instance)
+	for i = 1, 36 do
+		local x = math.random()
+		local piece = Kit.frame({
+			Name = "Confetti",
+			Position = UDim2.new(x, 0, 0, -20),
+			Size = UDim2.fromOffset(math.random(8, 14), math.random(12, 20)),
+			Rotation = math.random(0, 360),
+			BackgroundColor3 = CONFETTI[i % #CONFETTI + 1],
+			stroke = { Theme.Black, 1.5 },
+			ZIndex = 4,
+			Parent = parent,
+		})
+		local seconds = 1.4 + math.random() * 1.6
+		Kit.tween(piece, seconds, { Position = UDim2.new(x + (math.random() - 0.5) * 0.2, 0, 1, 30), Rotation = math.random(-720, 720) }, Enum.EasingStyle.Linear)
+		task.delay(seconds, function()
+			piece:Destroy()
+		end)
+	end
 end
 
 return Parts

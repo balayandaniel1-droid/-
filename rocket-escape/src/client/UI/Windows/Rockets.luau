@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage.Shared
 local Rockets = require(Shared.Config.Rockets)
 local Rarity = require(Shared.Config.Rarity)
 local Format = require(Shared.Format)
+local Stats = require(Shared.Stats)
 local Client = script.Parent.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -15,38 +16,59 @@ local Parts = require(Client.UI.Parts)
 local Toast = require(Client.UI.Toast)
 
 local CENTER = Enum.TextXAlignment.Center
-local STATS: { { key: string, text: string, color: Color3, share: (number) -> number } } = {
+type Stat = { text: string, color: Color3, value: (Rockets.Rocket) -> number, share: (number) -> number, show: (number) -> string, change: boolean }
+local STATS: { Stat } = {
 	{
-		key = "speed",
+		text = "statHeight",
+		color = Theme.Gold,
+		value = function(rocket)
+			return Stats.flight(State.data, rocket.id).height
+		end,
+		share = function(v)
+			return (math.log10(v) - 2) / 6 -- 350 m .. 60 000 km
+		end,
+		show = Format.distance,
+		change = true,
+	},
+	{
 		text = "statSpeed",
 		color = Theme.Blue,
-		share = function(v: number)
+		value = function(rocket)
+			return rocket.speed
+		end,
+		share = function(v)
 			return (math.log10(v) - 1.4) / 3.5 -- 45 .. 76 000 m/s
 		end,
+		show = Format.speed,
+		change = true,
 	},
 	{
-		key = "power",
-		text = "statPower",
-		color = Theme.Orange,
-		share = function(v: number)
-			return v / 1.3
-		end,
-	},
-	{
-		key = "fuel",
 		text = "statFuel",
 		color = Theme.Lime,
-		share = function(v: number)
+		value = function(rocket)
+			return rocket.fuel
+		end,
+		share = function(v)
 			return v / 30
 		end,
+		show = function(v)
+			return `{v} {Locale.t("sec")}`
+		end,
+		change = true,
 	},
 	{
-		key = "control",
-		text = "statControl",
+		text = "statLuck",
 		color = Theme.Violet,
-		share = function(v: number)
-			return v / 78
+		value = function(rocket)
+			return rocket.luck
 		end,
+		share = function(v)
+			return v / 0.8
+		end,
+		show = function(v)
+			return "+" .. Parts.percent(v * 100)
+		end,
+		change = false,
 	},
 }
 
@@ -170,12 +192,9 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 		end
 		name.Text = rocket.name
 		for i, stat in STATS do
-			local mine, own = (rocket :: any)[stat.key], (current :: any)[stat.key]
-			local text = if stat.key == "speed"
-				then Format.speed(mine)
-				elseif stat.key == "fuel" then `{mine} {Locale.t("sec")}`
-				else tostring(math.floor(mine * (if stat.key == "power" then 100 else 1)))
-			if rocket.id ~= current.id and mine ~= own then
+			local mine, own = stat.value(rocket), stat.value(current)
+			local text = stat.show(mine)
+			if stat.change and rocket.id ~= current.id and mine ~= own then
 				local better = mine > own
 				local change = `{if better then "+" else "−"}{Format.number(math.abs(mine / own - 1) * 100)}%`
 				text = `<font color="#{(if better then Theme.Good else Theme.Bad):ToHex()}">{change}</font>  {text}`

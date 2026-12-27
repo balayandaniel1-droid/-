@@ -1,10 +1,11 @@
 --!strict
--- First minutes: greeting, own rocket, launch, first upgrade, second flight. Never blocks the controls.
+-- First minutes: greeting, launch, the egg, a pet that earns coins, first upgrade, second flight. Never blocks the controls.
 -- The step follows from the profile, so a rejoining player continues where he stopped.
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Upgrades = require(ReplicatedStorage.Shared.Config.Upgrades)
 local Client = script.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -13,73 +14,35 @@ local Flight = require(Client.Flight.Flight)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
 local FlightHud = require(script.Parent.FlightHud)
+local Overlay = require(script.Parent.Overlay)
+local Parts = require(script.Parent.Parts)
 
 local player = Players.LocalPlayer
 local Tutorial = {}
 -- text: words in the bubble; target: the element the hand points at (Kit.targets); button: text of the button in the bubble
-type Step = { text: string?, icon: string?, target: string?, path: boolean?, button: string? }
+type Step = { text: string?, icon: string?, target: string?, button: string? }
 local STEPS: { [string]: Step } = {
-	hello = { text = "tutHello", icon = "MiniAstronaut", button = "next" },
-	rocket = { text = "tutRocket", icon = "StarterRocket", button = "claim" },
-	pad = { text = "tutPad", icon = "Flame", target = "Launch", path = true },
+	hello = { text = "tutHello", icon = "LunarKnight", button = "next" },
+	launch = { text = "tutLaunch", icon = "StarterRocket", target = "Launch" },
+	result = { target = "OpenEgg" },
+	egg = { text = "tutEgg", icon = "EggEarth1", target = "Egg" },
+	place = { target = "PlacePet" },
+	stand = { text = "tutStand", icon = "StoneGolem", target = "Pets" },
+	collect = { text = "tutCollect", icon = "StoneGolem", target = "Collect" },
 	upgrade = { text = "tutUpgrade", icon = "Coin", target = "Upgrades" },
 	buy = { target = "BuyUpgrade" },
-	again = { text = "tutAgain", icon = "PlanetMoon", target = "Launch" },
+	again = { text = "tutAgain", icon = "EggEarth3", target = "Launch" },
 }
+local cheapest = math.huge -- price of the first upgrade
+for _, upgrade in Upgrades.List do
+	cheapest = math.min(cheapest, Upgrades.price(upgrade.id, 0))
+end
 
 local root: Frame? = nil
 local bubble: Frame? = nil
 local current: string? = nil
 local seen: { [string]: boolean } = {}
-local finished = false
-local results = false
-local beam: Beam? = nil
-local ends: { Attachment } = {}
-
-local function clearPath()
-	if beam then
-		beam:Destroy()
-		beam = nil
-	end
-	for _, item in ends do
-		item:Destroy()
-	end
-	table.clear(ends)
-end
-
--- A strip of light from the player to the nearest pad.
-local function drawPath()
-	clearPath()
-	local character = player.Character
-	local body = character and character:FindFirstChild("HumanoidRootPart")
-	if not body or not body:IsA("BasePart") then
-		return
-	end
-	local goal: BasePart? = nil
-	local distance = math.huge
-	for _, pad in CollectionService:GetTagged("LaunchPad") do
-		if pad:IsA("BasePart") and (pad.Position - body.Position).Magnitude < distance then
-			goal, distance = pad, (pad.Position - body.Position).Magnitude
-		end
-	end
-	if goal then
-		local from, to = Instance.new("Attachment"), Instance.new("Attachment")
-		from.Position = Vector3.new(0, -2.5, 0)
-		from.Parent = body
-		to.Parent = goal
-		ends = { from, to }
-		local strip = Instance.new("Beam")
-		strip.Attachment0, strip.Attachment1 = from, to
-		strip.Width0, strip.Width1 = 1.6, 1.6
-		strip.FaceCamera = true
-		strip.Color = ColorSequence.new(Theme.Gold)
-		strip.LightEmission = 0.6
-		strip.LightInfluence = 0
-		strip.Transparency = NumberSequence.new(0.25)
-		strip.Parent = body
-		beam = strip
-	end
-end
+local finished, results, hatching = false, false, false
 
 local update: () -> ()
 
@@ -92,7 +55,6 @@ local function show(id: string?)
 		bubble:Destroy()
 		bubble = nil
 	end
-	clearPath()
 	local parent = root
 	local info = id and STEPS[id]
 	if not parent or not info or not id or not info.text or not info.icon then
@@ -150,33 +112,39 @@ local function show(id: string?)
 			onClick = skip,
 		})
 	end
-	if info.path then
-		drawPath()
-	end
 	Kit.pop(frame, 0.7)
 	Sound.play("open")
 end
 
+local function step(data: any): string?
+	local stats, window = data.stats, Kit.openWindow()
+	if stats.launches >= 2 and stats.upgradesBought > 0 and stats.collects > 0 then
+		finished = true
+		return nil
+	elseif hatching then
+		return if stats.petsHatched <= 1 then "place" else nil
+	elseif Flight.phase ~= "idle" then
+		return nil
+	elseif results then
+		return if stats.petsHatched == 0 then "result" else nil
+	elseif window then
+		return if window == "Upgrades" and stats.upgradesBought == 0 then "buy" else nil
+	elseif stats.petsHatched == 0 then
+		if Parts.eggCount(data) > 0 then
+			return "egg"
+		end
+		return if stats.launches == 0 and not seen.hello then "hello" else "launch"
+	elseif next(data.stands) == nil then
+		return if next(data.pets) then "stand" else "again"
+	elseif stats.collects == 0 or (stats.upgradesBought == 0 and data.coins < cheapest) then
+		return "collect"
+	end
+	return if stats.upgradesBought == 0 then "upgrade" else "again"
+end
+
 update = function()
 	local data = State.data
-	if not data or finished then
-		show(nil)
-		return
-	end
-	local launches, bought = data.stats.launches, data.stats.upgradesBought
-	local window = Kit.openWindow()
-	local id: string? = nil
-	if launches >= 2 and bought > 0 then
-		finished = true
-	elseif Flight.phase ~= "idle" or results then
-		id = nil
-	elseif window then
-		id = if launches > 0 and bought == 0 and window == "Upgrades" then "buy" else nil
-	elseif launches == 0 then
-		id = if not seen.hello then "hello" elseif not seen.rocket then "rocket" else "pad"
-	else
-		id = if bought == 0 then "upgrade" else "again"
-	end
+	local id = if data and not finished then step(data) else nil
 	show(if id and seen[id] then nil else id)
 end
 
@@ -198,15 +166,13 @@ function Tutorial.start()
 		results = true
 		update()
 	end)
+	Overlay.busy:connect(function(on)
+		hatching = on
+		update()
+	end)
 	FlightHud.closed:connect(function()
 		results = false
 		update()
-	end)
-	player.CharacterAdded:Connect(function()
-		task.wait(1)
-		if current == "pad" then
-			drawPath()
-		end
 	end)
 	-- A white frame breathes around the button that is needed now, a hand taps on it.
 	RunService.PreRender:Connect(function()
@@ -224,10 +190,6 @@ function Tutorial.start()
 			-- Next to the lower edge of the screen the hand stays higher.
 			local y = math.min(ring.Size.Y.Offset * 0.55, Kit.height - ring.Position.Y.Offset - size - 7)
 			hand.Position = UDim2.new(0.82, wave * 3, 0, y + wave * 5)
-		end
-		local body = player.Character and player.Character.PrimaryPart
-		if beam and body and #ends == 2 then
-			beam.Enabled = (ends[1].WorldPosition - ends[2].WorldPosition).Magnitude > 22
 		end
 	end)
 	update()

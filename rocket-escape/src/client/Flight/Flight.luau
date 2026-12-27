@@ -1,6 +1,7 @@
 --!strict
--- The whole flight on the client: request, countdown, lift-off, steering, landing.
--- Distances and rewards shown here are a preview, the real ones come from the server ("result").
+-- The whole launch on the client: request, countdown, lift-off, the way up, landing.
+-- Nobody steers: the server has drawn the plan of the flight, this module shows it. What the flight brings
+-- comes from the server as well ("result").
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -8,8 +9,8 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local FlightModel = require(Shared.FlightModel)
-local FlightCourse = require(Shared.FlightCourse)
 local GameConfig = require(Shared.Config.GameConfig)
+local Eggs = require(Shared.Config.Eggs)
 local ModelInfo = require(Shared.ModelInfo)
 local Client = script.Parent.Parent
 local Signal = require(Client.Core.Signal)
@@ -21,43 +22,39 @@ local Scenery = require(Client.World.Scenery)
 local LaunchFx = require(script.Parent.LaunchFx)
 local Scene = require(script.Parent.Scene)
 local Sights = require(script.Parent.Sights)
-local Controls = require(script.Parent.Controls)
 
 local player = Players.LocalPlayer
 local RENDER_NAME = "RocketEscapeFlight"
-local ROCK_REACH = 8.5 -- size of a rock plus the rocket itself; magnets do not pull rocks
 local UP = Vector3.yAxis
-local TURN = 200 -- studs in which the camera swings from the island to the road ahead
+local WHITE = Color3.new(1, 1, 1)
+local CLOUD = Color3.fromHex("F4FAFF")
+local WATCH = 900 -- launches of others are shown from this distance
 
 type Phase = "idle" | "countdown" | "liftoff" | "flight" | "landing"
 
 local Flight = {
 	phase = "idle" :: Phase,
 	info = nil :: any,
-	sim = nil :: FlightModel.State?,
+	curve = nil :: FlightModel.Curve?,
+	point = nil :: FlightModel.Point?, -- where the rocket is in this frame
 	stage = nil :: LaunchFx.Stage?,
-	quality = nil :: number?, -- answer of the server to the timing press
-	pressed = false,
 	veil = 0, -- 0..1, how much a cloud covers the whole screen
-	veilColor = Color3.new(1, 1, 1),
+	veilColor = WHITE,
 	changed = Signal.new(), -- phase
-	picked = Signal.new(), -- item kind, true when a shield absorbed the hit
-	finished = Signal.new(), -- result of the server
+	reached = Signal.new(), -- the egg (Config/Eggs) whose ring the rocket has passed
+	finished = Signal.new(), -- result of the server, after the landing
 }
 
 local scene: Scene.Scene? = nil
 local flying = false -- the scene is on the screen, not the pad
 local eyeNow, aimNow = Vector3.zero, Vector3.zero -- the camera of the last frame, without shaking
-local eyeFrom, aimFrom = Vector3.zero, Vector3.zero -- the same at the beginning of the flight, from the rocket
-local ending = 0 -- part of the veil that hides the return home
-local glide = 0 -- studs flown on without fuel after the end
-local zoneLight: Color3? = nil
-local position, velocity = Vector2.zero, Vector2.zero
-local cameraAt, shake = Vector2.zero, 0
+local ending = 0 -- part of the veil that hides the way home
+local flash, flashColor = 0, WHITE -- light of a gate
+local fogged, inSpace, zone, boosting = false, false, "", false
+local shake = 0
 local engine: Sound? = nil
-local requesting = false
+local requesting, skipping, hurry = false, false, false
 local run = 0
-local streak, streakAt = 0, 0
 
 local function setPhase(phase: Phase)
 	Flight.phase = phase
@@ -98,17 +95,6 @@ local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
 end
 
--- From a to b around their common centre: a straight way would lead through the rocket.
-local function swing(a: Vector3, b: Vector3, k: number): Vector3
-	local from, to = a.Unit, b.Unit
-	local angle = math.acos(math.clamp(from:Dot(to), -1, 1))
-	if angle < 0.01 then
-		return a:Lerp(b, k)
-	end
-	local direction = (from * math.sin((1 - k) * angle) + to * math.sin(k * angle)) / math.sin(angle)
-	return direction * (a.Magnitude + (b.Magnitude - a.Magnitude) * k)
-end
-
 ---------------------------------------------------------------- camera on the pad
 -- Countdown: a low slow arc between the terminals. After lift-off the camera rises with the rocket
 -- and looks down at the island that gets smaller.
@@ -146,132 +132,131 @@ local function padCamera(camera: Camera, t: number)
 	camera.FieldOfView = fov
 end
 
----------------------------------------------------------------- flight
-local function collect(sim: FlightModel.State, fromS: number)
-	local stats = Flight.info.stats
-	local road = scene
-	if not road then
+-- Landing: from where the player waits for the rocket; at the end a closer look at the egg.
+local function landCamera(camera: Camera)
+	local stage = Flight.stage
+	local root = stage and stage.model.PrimaryPart
+	if not stage or not root then
 		return
 	end
-	for _, item in road.items do
-		local data = item.data :: FlightCourse.Item
-		if not item.taken and data.s > fromS and data.s <= sim.s then
-			local reach = if data.kind == "rock" then ROCK_REACH else stats.radius + data.r
-			if (Vector2.new(data.x, data.y) - position).Magnitude <= reach then
-				State.flight("hit", data.id, sim.step)
-				local full = FlightModel.apply(sim, data.kind)
-				road:take(item)
-				if data.kind == "coin" then
-					-- Coins in a row sound higher and higher.
-					streak = if os.clock() - streakAt < 0.6 then math.min(streak + 1, 12) else 0
-					streakAt = os.clock()
-					Sound.play("coin", 1 + streak * 0.05)
-				elseif data.kind == "rock" then
-					shake = if full then 2.2 else 1
-					Sound.play("hit")
-				elseif data.kind == "booster" then
-					shake = 0.8
-					Sound.play("boost")
-				elseif data.kind == "ring" then
-					Sound.play("ring")
-				elseif data.kind == "artifact" or data.kind == "gem" then
-					Sound.play("rare")
-				else
-					Sound.play("reward")
-				end
-				Flight.picked:fire(data.kind, not full)
-			end
-		end
-	end
+	local t = Workspace:GetServerTimeNow() - stage.liftoff
+	local tall = ModelInfo[stage.rocket.id].size.Y
+	local eye = stage.pad * Vector3.new(10, 1.5, -(32 + tall * 0.5))
+	local rocket, rest = root.CFrame * Vector3.new(0, tall * 0.45, 0), stage.pad * Vector3.new(2, tall * 0.26, -6)
+	local close = smooth((t - 1.75) / 0.65)
+	local aim = rocket:Lerp(rest, smooth((t - 1.1) / 0.7)):Lerp(stage.pad * (LaunchFx.NEST + UP * 3), close)
+	camera.CFrame = CFrame.lookAt(eye, aim) * shakeOffset(stage.shake)
+	camera.FieldOfView = 66 - 30 * close
 end
 
--- Clouds, then open space.
-local function surroundings(road: Scene.Scene, s: number, speed: number)
-	local world = Flight.info.world
-	if not road.fogged and s > Sights.FOG and Sights.hasAir(world) then
-		road.fogged = true
-		AtmosphereController.fog(Sights.fog(world), (Sights.SPACE - Sights.FOG) / speed)
+---------------------------------------------------------------- camera of the flight
+-- The camera on a ball around the rocket; angles in degrees.
+-- tilt: over (+) or under (-) the rocket; lift: how much it looks above the rocket; side: around it; turn: past it
+type View = { tilt: number, lift: number, side: number, turn: number, far: number, fov: number }
+local start: View = { tilt = 45, lift = 0, side = 0, turn = 0, far = 23, fov = 66 }
+
+local function mix(a: View, b: View, k: number): View
+	local result = {}
+	for key, value in a :: any do
+		result[key] = value + ((b :: any)[key] - value) * k
 	end
-	if not road.inSpace and s >= Sights.SPACE then
-		road:enterSpace()
-		Scenery.show(nil)
-		AtmosphereController.space(1.5, road.path.side)
-		Sound.play("world")
+	return result :: any
+end
+
+local function viewAt(t: number, time: number): View
+	-- The camera flies outside the rings and through the opening of the gates, see the scales in Sights.
+	local x = math.min(t, time)
+	local main: View = { tilt = -40 + 5 * math.sin(x * 0.5), lift = 12, side = 20 * math.sin(x * 0.36), turn = 0, far = 21, fov = 68 }
+	local last: View = { tilt = -15, lift = 11, side = main.side, turn = 0, far = 20, fov = 66 }
+	return mix(mix(start, main, smooth(t / 1.6)), last, smooth((t - time + 2.4) / 2.4))
+end
+
+local function placeCamera(camera: Camera, road: Scene.Scene, view: View, center: Vector3)
+	local side, tilt, pitch = math.rad(view.side), math.rad(view.tilt), math.rad(view.lift - view.tilt)
+	local out = road.right * math.sin(side) - road.back * math.cos(side)
+	local yaw = side + math.rad(view.turn)
+	local along = road.back * math.cos(yaw) - road.right * math.sin(yaw)
+	eyeNow = center + (out * math.cos(tilt) + UP * math.sin(tilt)) * view.far
+	camera.CFrame = CFrame.lookAt(eyeNow, eyeNow + along * math.cos(pitch) + UP * math.sin(pitch)) * shakeOffset(shake)
+	camera.FieldOfView = view.fov
+end
+
+---------------------------------------------------------------- the way up
+-- The sky of the Earth, a thick cloud, the dark sky above it, then the worlds.
+local function surroundings(road: Scene.Scene, point: FlightModel.Point, curve: FlightModel.Curve, dt: number)
+	local plan, s, speed = road.plan, point.s, math.max(point.speed, 40)
+	local deck, space, cover = plan.deck, plan.space, 0
+	if deck then
+		if not fogged and s > deck - speed * 0.55 then
+			fogged = true
+			AtmosphereController.fog(CLOUD, 0.5)
+		end
+		if not road.high and s >= deck then
+			road:rise()
+			Scenery.show(nil)
+			AtmosphereController.high(0.5)
+		end
+		cover = math.clamp(1.3 - math.abs(s - deck) / (speed * 0.2), 0, 1)
+		if road.high and not inSpace then
+			AtmosphereController.climb(math.clamp((s - deck) / ((space or curve.length / curve.levels * Eggs.LEVELS) - deck), 0, 1))
+		end
 	end
-	local light = Sights.light(world, s)
-	if light and light ~= zoneLight then
-		zoneLight = light
-		AtmosphereController.tint(light, 3)
+	if space and not inSpace and s >= space then
+		inSpace = true
+		AtmosphereController.space(0.6)
 	end
-	-- The moment between the sky and space is hidden by the thickest cloud.
-	Flight.veilColor = if ending > 0 then Color3.new(1, 1, 1) else Sights.fog(world)
-	Flight.veil = math.max(ending, math.clamp(1.15 - math.abs(s - Sights.SPACE) / (speed * 0.34), 0, 1))
+	local world = plan.world(point.levels)
+	if inSpace and world ~= zone then
+		zone = world
+		AtmosphereController.zone(world, 1.2)
+		flash = 1
+		flashColor = Sights.gate(world):Lerp(WHITE, 0.4)
+	end
+	flash = math.max(0, flash - dt * 2.6)
+	Flight.veil = math.max(ending, cover, flash * 0.75)
+	Flight.veilColor = if ending > 0 then WHITE elseif cover > flash * 0.75 then CLOUD else flashColor
 end
 
 local function fly(camera: Camera, dt: number)
-	local sim, road = Flight.sim, scene
-	if not sim or not road then
+	local road, curve, info = scene, Flight.curve, Flight.info
+	if not road or not curve then
 		return
 	end
-	local info = Flight.info
-	local input = if sim.done then Vector2.zero else Controls.read()
-	velocity = velocity:Lerp(input, 1 - math.exp(-9 * dt))
-	position += velocity * info.stats.control * dt
-	if position.Magnitude > FlightCourse.RADIUS then
-		position = position.Unit * FlightCourse.RADIUS
+	local t = math.max(0, Workspace:GetServerTimeNow() - info.liftoff - FlightModel.LIFTOFF)
+	local point = FlightModel.at(curve, t)
+	Flight.point = point
+	surroundings(road, point, curve, dt)
+	road:stream(point)
+	for _, sight in road:pass(point.s) do
+		local egg = sight.egg
+		if egg then
+			Sound.play(if sight.color then "world" else "ring", if sight.color then 1 else 0.85 + egg.index * 0.025)
+			Flight.reached:fire(egg)
+		end
 	end
+	if point.boost > 0.05 and not boosting then
+		Sound.play("boost")
+		shake = 0.8
+	end
+	boosting = point.boost > 0.05
 
-	local exact = (Workspace:GetServerTimeNow() - info.begin) / FlightModel.DT
-	local target = math.floor(exact)
-	while sim.step < target and not sim.done do
-		local before = sim.s
-		FlightModel.advance(sim)
-		collect(sim, before)
-	end
-	local speed = FlightModel.courseSpeed(sim)
-	if sim.done then
-		glide += speed * dt
-	end
-	local s = sim.s + (if sim.done then glide else speed * math.clamp(exact - sim.step, 0, 1) * FlightModel.DT)
-	surroundings(road, s, speed)
-	road:stream(s)
+	shake = math.max(0.05, shake - dt * 1.5, point.boost * 0.4)
+	local view = viewAt(t, curve.time)
+	view.far += point.boost * 3
+	view.fov += point.boost * 12
+	road:update(point, t, eyeNow)
+	placeCamera(camera, road, view, road.center)
 
-	-- The camera lags behind the rocket and widens with speed.
-	cameraAt = cameraAt:Lerp(position, 1 - math.exp(-5 * dt))
-	shake = math.max(0, shake - dt * 3)
-	local rate = math.min(sim.v / info.stats.speed, 1.7)
-	local rocketAt = road.path:at(s) * Vector3.new(position.X, position.Y, 0)
-	local eye = road.path:at(s - 18 - rate * 3) * Vector3.new(cameraAt.X * 0.82, cameraAt.Y * 0.82 + 5.5, 0)
-	local aim = road.path:at(s + 45) * Vector3.new(cameraAt.X * 0.9, cameraAt.Y * 0.9 + 1, 0)
-	local k = smooth(s / TURN)
-	if k < 1 then
-		local view = swing(aimFrom - eyeFrom, aim - eye, k)
-		eye = rocketAt + swing(eyeFrom, eye - rocketAt, k)
-		aim = eye + view
-	end
-	eyeNow, aimNow = eye, aim
-	camera.CFrame = CFrame.lookAt(eye, aim) * CFrame.Angles(0, 0, -velocity.X * 0.06) * shakeOffset(shake + (if sim.boost > 0 then 0.35 else 0.06))
-	camera.FieldOfView += (64 + rate * 10 - camera.FieldOfView) * math.min(dt * 4, 1)
-	road:update(s, position.X, position.Y, velocity, 1 - smooth(s / 60), eye)
-
-	local burning = sim.fuel > 0 and not sim.done
-	road.exhaust:set(if not burning then 0 elseif sim.boost > 0 then 2 else 1)
+	local power = if point.burning then 1 + point.boost else 0
+	road.exhaust:set(power)
 	local sound = engine
 	if sound then
-		sound.Volume += ((if not burning then 0 elseif sim.boost > 0 then 0.8 else 0.5) - sound.Volume) * math.min(dt * 5, 1)
-	end
-	if sim.done and Flight.phase == "flight" then
-		setPhase("landing")
-		State.flight("end")
+		sound.Volume += (power * 0.45 - sound.Volume) * math.min(dt * 5, 1)
 	end
 end
 
 ---------------------------------------------------------------- life cycle
-local function cleanup()
-	pcall(function()
-		RunService:UnbindFromRenderStep(RENDER_NAME)
-	end)
-	Controls.disable()
+local function leaveSky()
 	if engine then
 		engine:Destroy()
 		engine = nil
@@ -284,64 +269,106 @@ local function cleanup()
 		scene:destroy()
 		scene = nil
 	end
-	flying, glide, zoneLight = false, 0, nil
-	Flight.sim = nil
+	flying, fogged, inSpace, zone, boosting, flash = false, false, false, "", false, 0
+	Flight.curve, Flight.point = nil, nil
 	hideCharacter(false)
 	Scenery.clearView(nil)
+	local world = tostring(player:GetAttribute("World") or "Earth")
+	Scenery.show(world)
+	AtmosphereController.world(world, 0)
+end
+
+local function cleanup()
+	pcall(function()
+		RunService:UnbindFromRenderStep(RENDER_NAME)
+	end)
+	leaveSky()
+	player:SetAttribute("RocketAway", nil)
 	local camera = Workspace.CurrentCamera
 	if camera then
 		camera.FieldOfView = 70
 		camera.CameraType = Enum.CameraType.Custom
 	end
 	lookAhead()
-	local world = tostring(player:GetAttribute("World") or "Earth")
-	Scenery.show(world)
-	AtmosphereController.world(world, 0)
 	Sound.music("music")
 end
 
--- Changes the veil at the end of the flight; yields.
+-- Changes the veil on the way home; yields.
 local function fade(target: number, seconds: number)
 	local from, began = ending, os.clock()
 	local k = 0
 	while k < 1 do
 		k = math.min((os.clock() - began) / seconds, 1)
 		ending = from + (target - from) * k
-		Flight.veil, Flight.veilColor = ending, Color3.new(1, 1, 1)
+		Flight.veil, Flight.veilColor = math.max(ending, if flying then Flight.veil else 0), WHITE
 		RunService.PreRender:Wait()
 	end
 end
 
--- Home behind a white cloud.
-local function leave()
-	local id = run
-	fade(1, 0.3)
-	if id == run and Flight.phase ~= "idle" then
+-- Home behind a white cloud: the rocket comes down on its pad and the egg jumps out.
+local function land(result: any)
+	local id, info = run, Flight.info
+	fade(1, 0.25)
+	if id ~= run or Flight.phase == "idle" then
+		return
+	end
+	leaveSky()
+	local egg, eggs = Eggs.ById[result.egg], {}
+	for i = 1, result.eggs do
+		eggs[i] = egg.model
+	end
+	local done = false
+	hurry = false
+	Flight.stage = LaunchFx.land(info.pad, info.rocket, eggs, function()
+		done = true
+	end)
+	setPhase("landing")
+	Sound.play("ignition", 1.2)
+	task.spawn(fade, 0, 0.35)
+	task.delay(1.45, function()
+		if id == run and Flight.phase == "landing" then
+			Sound.play("hit")
+			task.wait(0.65)
+			Sound.play("reward")
+		end
+	end)
+	repeat
+		RunService.PreRender:Wait()
+	until done or hurry or id ~= run
+	if id == run then
 		cleanup()
 		setPhase("idle")
+		Flight.finished:fire(result)
 	end
-	task.spawn(fade, 0, 0.45)
 end
 
--- The rocket leaves the pad stage and enters the road. The road has its own scale, so the new rocket is put
+-- The rocket leaves the pad stage and enters the scene. The scene has its own scale, so the new rocket is put
 -- on the line between the camera and the old one, smaller and nearer: nobody sees the change.
 local function startScene(id: number)
-	local stage, road, info = Flight.stage, scene, Flight.info
+	local stage, road = Flight.stage, scene
 	local root = stage and stage.model.PrimaryPart
-	if id ~= run or not info or not stage or not root or not road then
+	if id ~= run or not stage or not root or not road or Flight.phase == "landing" then
 		return
 	end
 	local scale = Scene.scale(stage.rocket.id)
 	local center = root.CFrame * Vector3.new(0, ModelInfo[stage.rocket.id].size.Y / 2, 0)
-	local origin = eyeNow + (center - eyeNow) * scale
-	eyeFrom, aimFrom = eyeNow - origin, (aimNow - eyeNow) * scale + eyeNow - origin
-	road:begin(origin, -stage.pad.LookVector, root.CFrame)
+	local origin, front = eyeNow + (center - eyeNow) * scale, stage.pad.LookVector
+	road:begin(origin, front, root.CFrame)
+	-- the first view is the one the player sees now
+	local offset, look = eyeNow - origin, (aimNow - eyeNow).Unit
+	local tilt, side = math.deg(math.asin(offset.Unit.Y)), math.deg(math.atan2(offset:Dot(road.right), offset:Dot(front)))
+	start = {
+		tilt = tilt,
+		lift = math.deg(math.asin(look.Y)) + tilt,
+		side = side,
+		turn = math.deg(math.atan2(-look:Dot(road.right), -look:Dot(front))) - side,
+		far = offset.Magnitude,
+		fov = 66,
+	}
 	LaunchFx.stop(stage, 2) -- its smoke stays in the air for a while
 	Flight.stage = nil
 	flying = true
-	position, velocity, cameraAt, shake = Vector2.zero, Vector2.zero, Vector2.zero, stage.shake
-	Flight.sim = FlightModel.new(info.stats, Flight.quality or 0)
-	Controls.enable()
+	shake = stage.shake
 	setPhase("flight")
 end
 
@@ -352,11 +379,13 @@ function Flight.run(info: any)
 	end
 	run += 1
 	local id = run
-	Flight.info, Flight.quality, Flight.pressed = info, nil, false
-	ending, Flight.veil = 0, 0
+	local curve = FlightModel.curve(info.plan)
+	Flight.info, Flight.curve, Flight.point = info, curve, nil
+	ending, Flight.veil, skipping, hurry = 0, 0, false, false
+	player:SetAttribute("RocketAway", true)
 	hideCharacter(true)
 	Scenery.clearView(info.pad)
-	scene = Scene.new(info)
+	scene = Scene.new(info, curve)
 	Flight.stage = LaunchFx.play(info.pad, info.rocket, info.liftoff, function()
 		startScene(id)
 	end)
@@ -370,6 +399,9 @@ function Flight.run(info: any)
 		camera.CameraType = Enum.CameraType.Scriptable
 		if flying then
 			fly(camera, dt)
+			return
+		elseif Flight.phase == "landing" then
+			landCamera(camera)
 			return
 		end
 		local t = Workspace:GetServerTimeNow() - info.liftoff
@@ -395,21 +427,13 @@ function Flight.launch()
 	end
 end
 
--- The player tries to hit lift-off exactly.
-function Flight.press()
-	if not Flight.pressed and (Flight.phase == "countdown" or Flight.phase == "liftoff") then
-		Flight.pressed = true
-		State.flight("timing")
-		Sound.play("click")
-	end
-end
-
-function Flight.land()
-	local sim = Flight.sim
-	if sim and Flight.phase == "flight" then
-		sim.done = true
-		setPhase("landing")
-		State.flight("land", sim.step)
+-- "Skip": home at once; once more: no waiting for the landing.
+function Flight.skip()
+	if Flight.phase == "landing" then
+		hurry = true
+	elseif Flight.phase == "flight" and not skipping then
+		skipping = true
+		skipping = State.request("skip") -- the result brings the rocket home
 	end
 end
 
@@ -423,21 +447,40 @@ function Flight.start()
 		end
 	end)
 	State.on("groupStart", Flight.run)
-	State.on("timing", function(quality)
-		Flight.quality = quality
-	end)
 	State.on("result", function(result)
-		if Flight.phase ~= "idle" then
-			leave()
+		if Flight.phase == "idle" then
+			Flight.finished:fire(result)
+		else
+			land(result)
 		end
-		Flight.finished:fire(result)
 	end)
-	-- Launches of other players are visible on their pads.
+	-- Launches and landings of other players are visible on their pads.
+	local others: { [number]: any } = {}
+	local function sees(info: any): boolean
+		local camera = Workspace.CurrentCamera
+		return camera ~= nil and Flight.phase == "idle" and (info.pad.Position - camera.CFrame.Position).Magnitude < WATCH
+	end
 	State.on("launch", function(info)
-		if info.user ~= player.UserId then
-			local camera = Workspace.CurrentCamera
-			if camera and Flight.phase == "idle" and (info.pad.Position - camera.CFrame.Position).Magnitude < 900 then
+		local owner = Players:GetPlayerByUserId(info.user)
+		if owner and owner ~= player then
+			others[info.user] = info
+			owner:SetAttribute("RocketAway", true)
+			if sees(info) then
 				LaunchFx.play(info.pad, info.rocket, info.liftoff)
+			end
+		end
+	end)
+	State.on("landed", function(message)
+		local info = others[message.user]
+		others[message.user] = nil
+		if info then
+			if sees(info) then
+				LaunchFx.land(info.pad, info.rocket, {})
+				task.wait(FlightModel.LANDING)
+			end
+			local owner = Players:GetPlayerByUserId(message.user)
+			if owner and not others[message.user] then
+				owner:SetAttribute("RocketAway", nil)
 			end
 		end
 	end)
@@ -446,15 +489,16 @@ function Flight.start()
 		if not player:GetAttribute("Flying") then
 			local id = run
 			task.delay(3, function()
-				if id == run and Flight.phase ~= "idle" and not player:GetAttribute("Flying") then
-					leave()
+				if id == run and Flight.phase ~= "idle" and Flight.phase ~= "landing" and not player:GetAttribute("Flying") then
+					cleanup()
+					setPhase("idle")
 				end
 			end)
 		end
 	end)
 	player.CharacterAdded:Connect(function(character)
 		character:WaitForChild("HumanoidRootPart", 10)
-		if Flight.phase ~= "idle" then
+		if Flight.phase ~= "idle" and Flight.phase ~= "landing" then
 			hideCharacter(true)
 		end
 	end)

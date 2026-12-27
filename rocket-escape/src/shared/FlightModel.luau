@@ -91,7 +91,7 @@ function FlightModel.curve(plan: Plan): Curve
 			end
 		end
 		local rise = math.min(1, 0.3 + t / 1.6)
-		local left = (time - t) / 1.5 -- the engine stops 1.5 seconds before the top
+		local left = math.max(0, time - t) / 1.5 -- the engine stops 1.5 seconds before the top
 		local speed = cruise * rise * (1 + 0.8 * boost) * (if left < 1 then 0.08 + 0.92 * left ^ 1.3 else 1)
 		if i > 0 then
 			s += (points[i].speed + speed) / 2 * time / n

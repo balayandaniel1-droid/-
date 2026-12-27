@@ -1,6 +1,7 @@
 """python scene.py map.json out.png|out_dir w h scene.json ...
 Draws scenes written by tests/film.luau as the camera of the game sees them.
-map.json: RE_DUMP=map.json lune run map/build. Particles are painted over the picture as soft spots."""
+map.json: RE_DUMP=map.json lune run map/build. Particles are painted over the picture as soft spots.
+RE_FONTS: folder with montserrat-cyrillic-wght-normal.woff2 and montserrat-latin-wght-normal.woff2 for the letters in the air."""
 import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: must come before mathutils
@@ -54,6 +55,54 @@ def paint(path, particles, camera, fov, hidden):
     np.clip(px, 0, 1, out=px)
     img.pixels.foreach_set(px.ravel())
     img.save()
+
+
+FONTS = {}
+
+
+def font(size):
+    """Heavy letters: one file has the Cyrillic ones, the other one digits and Latin."""
+    from PIL import ImageFont
+    if size not in FONTS:
+        pair = []
+        for name in ("cyrillic", "latin"):
+            face = ImageFont.truetype(os.path.join(os.environ["RE_FONTS"], f"montserrat-{name}-wght-normal.woff2"), size)
+            face.set_variation_by_axes([850])
+            pair.append(face)
+        FONTS[size] = pair
+    return FONTS[size]
+
+
+def letters(path, signs, camera, fov):
+    """Signs of the game (BillboardGui sized in studs), far ones first; nothing hides them here."""
+    if not signs or "RE_FONTS" not in os.environ:
+        return
+    from PIL import Image, ImageDraw
+    img = Image.open(path).convert("RGB")
+    draw, (w, h) = ImageDraw.Draw(img), img.size
+    back, scale = camera.inverted(), h / 2 / math.tan(math.radians(fov) / 2)
+    seen = [(back @ Vector(s["at"]), s) for s in signs]
+    for at, sign in sorted(((a, s) for a, s in seen if a.z < -1), key=lambda e: e[0].z):
+        stud = scale / -at.z
+        cx, top = w / 2 + at.x * stud, h / 2 - at.y * stud - sign["h"] * stud / 2
+        for line in sign["lines"]:
+            high, wide = line["h"] * sign["h"] * stud, sign["w"] * stud
+            size = max(1, int(high / 1.22))
+            split = lambda f: [(c, f[0] if "\u0400" <= c <= "\u04ff" else f[1]) for c in line["text"]]
+            length = sum(f.getlength(c) for c, f in split(font(size)))
+            if length > wide:
+                size = max(1, int(size * wide / length))
+                length = sum(f.getlength(c) for c, f in split(font(size)))
+            if size < 4:
+                continue
+            x, y = cx - length / 2, top + line["y"] * sign["h"] * stud + high / 2
+            for border in (True, False):
+                at_x = x
+                for c, f in split(font(size)):
+                    edge = max(1, round(line["stroke"] * h / 430)) if border else 0
+                    draw.text((at_x, y), c, font=f, fill="#1B1B24" if border else "#" + line["color"], anchor="lm", stroke_width=edge, stroke_fill="#1B1B24")
+                    at_x += f.getlength(c)
+    img.save(path)
 
 
 def air(data, world):
@@ -115,6 +164,7 @@ class Stage:
             return not bpy.context.scene.ray_cast(depsgraph, eye, to.normalized(), distance=to.length)[0]
 
         paint(out, data.get("particles", []), camera, data["fov"], visible)
+        letters(out, data.get("signs", []), camera, data["fov"])
 
 
 def main():

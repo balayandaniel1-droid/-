@@ -9,6 +9,7 @@ local Worlds = req(shared.Config.Worlds)
 local Rebirth = req(shared.Config.Rebirth)
 local Eggs = req(shared.Config.Eggs)
 local Pets = req(shared.Config.Pets)
+local Enchants = req(shared.Config.Enchants)
 local Base = req(shared.Config.Base)
 local Tech = req(shared.Config.Tech)
 local Stats = req(shared.Stats)
@@ -22,11 +23,12 @@ local function play(quiet)
 	local p = req(shared.ProfileTemplate)()
 	local seconds, flights, eggsOpened = 0, 0, 0
 	local marks = {}
-	local stands = {} -- pet ids, best first
+	local stands = {} -- uids of the pets, best first
+	local tries = 0
 	local function income()
 		local sum = 0
-		for _, id in stands do
-			sum += Stats.petIncome(p, id)
+		for _, uid in stands do
+			sum += Stats.petIncome(p, uid)
 		end
 		return sum
 	end
@@ -85,13 +87,36 @@ local function play(quiet)
 			got = got or Pets.ByWorld[egg.world][1]
 			eggsOpened += 1
 			p.found[got.id] = true
-			table.insert(stands, got.id)
+			local uid = tostring(eggsOpened)
+			p.pets[uid] = got.id
+			if rng:NextNumber() < Enchants.HATCH_CHANCE then
+				p.enchants[uid] = Enchants.pick(rng:NextNumber()).id
+			end
+			table.insert(stands, uid)
 			table.sort(stands, function(a, b)
-				return Pets.ById[a].income > Pets.ById[b].income
+				return Stats.petIncome(p, a) > Stats.petIncome(p, b)
 			end)
 			if #stands > Stats.stands(p) then
-				p.coins += Stats.sellPrice(p, table.remove(stands) :: any)
+				local worst = table.remove(stands) :: any
+				p.coins += Stats.sellPrice(p, worst)
+				p.pets[worst], p.enchants[worst] = nil, nil
 			end
+		end
+		-- the altar: all gems go to the best pet without a good enchantment
+		while p.gems >= Enchants.COST do
+			local chosen = nil
+			for _, uid in stands do
+				if Enchants.factor(p.enchants[uid]) < 1.5 then
+					chosen = uid
+					break
+				end
+			end
+			if not chosen then
+				break
+			end
+			p.gems -= Enchants.COST
+			p.enchants[chosen] = Enchants.pick(rng:NextNumber(), p.enchants[chosen]).id
+			tries += 1
 		end
 		if flights == 1 then
 			log("first egg")
@@ -129,7 +154,13 @@ local function play(quiet)
 			log("base level " .. p.base.level)
 		end
 		-- upgrades: whatever is cheap compared with the next goal
-		local limit = if goal and goal.price > price * 5 and p.rebirths < 3 then price * 0.1 elseif goal and goal.currency == "coins" then goal.price * 0.2 elseif not goal and p.rebirths < 3 then price * 0.1 else math.huge
+		local limit = if goal
+				and goal.price > price * 5
+				and p.rebirths < 3
+			then price * 0.1
+			elseif goal and goal.currency == "coins" then goal.price * 0.2
+			elseif not goal and p.rebirths < 3 then price * 0.1
+			else math.huge
 		for _ = 1, 60 do
 			local best, bestCost
 			for _, u in Upgrades.List do
@@ -159,7 +190,11 @@ local function play(quiet)
 			found += 1
 		end
 		print("upgrades at the end: " .. table.concat(up, " "))
-		print(string.format("%d flights, %d eggs, %d of 36 kinds, stands: %s", flights, eggsOpened, found, table.concat(stands, " ")))
+		local names = {}
+		for _, uid in stands do
+			table.insert(names, Enchants.join(p.pets[uid], p.enchants[uid]))
+		end
+		print(string.format("%d flights, %d eggs, %d of 36 kinds, %d visits to the altar, stands: %s", flights, eggsOpened, found, tries, table.concat(names, " ")))
 	end
 	return marks
 end

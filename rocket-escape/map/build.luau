@@ -120,13 +120,25 @@ do
 			part(scenery, V(2048, 2, 2048), CFrame.new(x * 2048, -5.4, z * 2048), "35A9F0", { collide = false, shadow = false })
 		end
 	end
-	for i, h in
-		{ { 14, 800, 1.9 }, { 58, 640, 1.3 }, { 101, 760, 1.7 }, { 148, 690, 1.4 }, { 190, 820, 2 }, { 236, 660, 1.3 }, { 279, 780, 1.8 }, { 326, 700, 1.4 } }
-	do
+	for i, h in { { 14, 800, 1.9 }, { 58, 640, 1.3 }, { 101, 760, 1.7 }, { 148, 690, 1.4 }, { 190, 820, 2 }, { 236, 660, 1.3 }, { 279, 780, 1.8 }, { 326, 700, 1.4 } } do
 		prop(scenery, if i % 2 == 1 then "EarthPeaks" else "EarthHills", polar(O, h[1], h[2], -4) * turn(i * 37 % 40 - 20), h[3])
 	end
 	for i, c in
-		{ { 20, 420, 150, 4 }, { 52, 560, 210, 5.5 }, { 83, 380, 130, 3.4 }, { 118, 520, 190, 5 }, { 160, 430, 160, 4.2 }, { 201, 600, 230, 6 }, { 228, 400, 140, 3.6 }, { 263, 540, 200, 5.2 }, { 300, 410, 150, 4 }, { 338, 590, 220, 5.6 }, { 23, 300, 200, 3 }, { 157, 290, 210, 3 }, { 248, 310, 195, 2.8 } }
+		{
+			{ 20, 420, 150, 4 },
+			{ 52, 560, 210, 5.5 },
+			{ 83, 380, 130, 3.4 },
+			{ 118, 520, 190, 5 },
+			{ 160, 430, 160, 4.2 },
+			{ 201, 600, 230, 6 },
+			{ 228, 400, 140, 3.6 },
+			{ 263, 540, 200, 5.2 },
+			{ 300, 410, 150, 4 },
+			{ 338, 590, 220, 5.6 },
+			{ 23, 300, 200, 3 },
+			{ 157, 290, 210, 3 },
+			{ 248, 310, 195, 2.8 },
+		}
 	do
 		prop(deco, "CloudPuff", polar(O, c[1], c[2], c[3]) * turn(i * 25), c[4], { float = 5 })
 	end
@@ -185,7 +197,7 @@ do
 	show(55.5, "IconGear", 2.2)
 	show(79.5, "IconBolt", 2.2)
 	shop(112.5, "ShopPets", "Pets", "Pets", "Питомцы")
-	show(100.5, "SpaceCat", 2.2)
+	show(100.5, "LunarKnight", 0.85)
 	show(124.5, "EggEarth4", 2.8)
 	for i, board in { "Distance", "Income", "Coins" } do
 		local cf = on(157.5 + (i - 2) * 11.4, 126, 0, 0.1)
@@ -239,7 +251,7 @@ do
 
 	---------------------------------------------------------------- personal bases
 	-- The rocket in the middle, the hangar on the left, the yard of the pets on the right.
-	local EXAMPLES = { "Unicorn", "SpaceCat", "Chick", "Panda", "MoonOwl", "CometPup", "Piglet", "LunarWolf" }
+	local EXAMPLES = { "EmeraldDragon", "Treant", "StoneGolem", "Stormhorn", "EclipseReaper", "SkyGriffin", "Thornback", "MoonFang" }
 	local bases = Kit.folder(map, "PersonalBases")
 	local avoid = {}
 	for i = 1, 8 do
@@ -300,7 +312,16 @@ do
 		end
 		-- The eggs of the flights lie here.
 		prop(models, "EggNest", at(25, 13, facing(25, 13, 0, 40)), 1)
-		prompt(point(base, "EggNest", at(25, 13, facing(25, 13, 0, 40)) * CFrame.new(0, 0.9, 0), V(4, 1, 4), nil, "EggNest"), "Eggs", "Open an egg", "Открыть яйцо", "", 14)
+		prompt(
+			point(base, "EggNest", at(25, 13, facing(25, 13, 0, 40)) * CFrame.new(0, 0.9, 0), V(4, 1, 4), nil, "EggNest"),
+			"Eggs",
+			"Open an egg",
+			"Открыть яйцо",
+			"",
+			14
+		)
+		-- The altar of enchantments stands between the nest and the yard.
+		terminal(base, models, "Altar", "EnchantAltar", at(31, 27, facing(31, 27, 0, 38)), "Pets/Enchant", "Enchant a pet", "Зачаровать питомца")
 		table.insert(avoid, { cf.Position, 58 })
 		table.insert(avoid, { polar(O, angle, 192).Position, 50 })
 		table.insert(avoid, { polar(O, angle, 268).Position, 50 })
@@ -320,14 +341,30 @@ do
 		local big = ({ "MushroomGiant", "MushroomPink", "MushroomFlat" })[i % 3 + 1]
 		local other = ({ "MushroomFlat", "MushroomGiant", "MushroomPink" })[i % 3 + 1]
 		for _, item in
-			{ { big, 1.4, 254, 1.2, 60 * i }, { other, -3.6, 280, 0.8, 40 * i }, { "Tree", 1.6, 235, 1.1, 0 }, { "Tree", 6, 276, 1.3, 90 }, { "MushroomSmall", -1.4, 268, 1.3, 120 }, { "RockBig", 0.8, 219, 1, 30 * i } }
+			{
+				{ big, 1.4, 254, 1.2, 60 * i },
+				{ other, -3.6, 280, 0.8, 40 * i },
+				{ "Tree", 1.6, 235, 1.1, 0 },
+				{ "Tree", 6, 276, 1.3, 90 },
+				{ "MushroomSmall", -1.4, 268, 1.3, 120 },
+				{ "RockBig", 0.8, 219, 1, 30 * i },
+			}
 		do
 			prop(scenery, item[1], on(angle + item[2], item[3], item[5], 0.6), item[4])
 			table.insert(avoid, { on(angle + item[2], item[3]).Position, 5 })
 		end
 	end
 	Kit.scatter(scenery, O, 11, { { "Tree", 10, 0.9, 1.4, 8, 0.2 }, { "MushroomSmall", 14, 0.7, 1.3, 6, 0.2 }, { "RockBig", 8, 0.7, 1.1, 7, 0.3 } }, 184, 292, avoid, height)
-	Kit.scatter(deco, O, 12, { { "Bush", 34, 0.8, 1.4, 4, 0.1 }, { "Flowers", 60, 1, 1.6, 3, 0 }, { "GrassTuft", 110, 1.1, 1.9, 2, 0 }, { "RockSmall", 24, 0.8, 1.6, 2, 0 } }, 116, 300, avoid, height)
+	Kit.scatter(
+		deco,
+		O,
+		12,
+		{ { "Bush", 34, 0.8, 1.4, 4, 0.1 }, { "Flowers", 60, 1, 1.6, 3, 0 }, { "GrassTuft", 110, 1.1, 1.9, 2, 0 }, { "RockSmall", 24, 0.8, 1.6, 2, 0 } },
+		116,
+		300,
+		avoid,
+		height
+	)
 	relics(port, "Earth", {
 		on(292.5, 186).Position,
 		on(158, 312).Position,
@@ -387,11 +424,24 @@ local function planet(id, far)
 	-- The rarest pet of the world near the landing site: what its eggs can bring.
 	local function pet(model, x, z)
 		local spot = on(x, z, facing(x, z, 0, 40))
-		podium(scenery, model, spot, 2.4)
+		podium(scenery, model, spot, 1.25)
 		prompt(point(folder, "PetShow", spot * CFrame.new(0, 6, 0), V(6, 8, 6)), "Open", "Pets", "Питомцы", "Pets", 16)
 		table.insert(avoid, { spot.Position, 14 })
 	end
-	return { O = O, folder = folder, ground = ground, scenery = scenery, deco = deco, avoid = avoid, height = height, on = on, put = put, track = track, secrets = secrets, pet = pet }
+	return {
+		O = O,
+		folder = folder,
+		ground = ground,
+		scenery = scenery,
+		deco = deco,
+		avoid = avoid,
+		height = height,
+		on = on,
+		put = put,
+		track = track,
+		secrets = secrets,
+		pet = pet,
+	}
 end
 
 ------------------------------------------------------------------ MOON
@@ -417,7 +467,7 @@ do
 	end
 	prop(w.scenery, "PlanetEarth", CFrame.new(O + V(-260, 300, -520)) * CFrame.Angles(0.9, 0.5, 0.2), 14, { spin = 1, solid = false, shadow = false })
 	prop(w.scenery, "Satellite", CFrame.new(O + V(110, 95, -160)) * turn(30), 2, { spin = 4, float = 3, solid = false })
-	w.pet("MoonWhale", -56, 74)
+	w.pet("StarLeviathan", -56, 74)
 	w.secrets({ { 128, 104 }, { -150, 92 }, { -104, -176 }, { 176, -104 }, { -262, 60 } })
 	Kit.scatter(w.scenery, O, 5, { { "MoonRock", 24, 0.6, 1.5, 12, 0.6 }, { "RockBig", 14, 0.7, 1.2, 10, 0.6 } }, 74, 300, w.avoid, w.height)
 	Kit.scatter(w.deco, O, 6, { { "RockSmall", 40, 0.8, 1.8, 4, 0.2 } }, 70, 300, w.avoid, w.height)
@@ -447,7 +497,20 @@ do
 	put("Rover", -72, 58, 1.6, 140, 0, 12)
 	prop(w.scenery, "PlanetMoon", CFrame.new(O + V(-380, 420, -1000)), 9, { spin = 1, solid = false, shadow = false })
 	prop(w.scenery, "Asteroid", CFrame.new(O + V(300, 520, -1000)), 12, { spin = 2, solid = false, shadow = false })
-	w.track({ { -52, 72 }, { -112, 92 }, { -168, 60 }, { -192, -10 }, { -150, -74 }, { -96, -118 }, { -40, -140 }, { 0, -150 }, { 60, -150 }, { 124, -108 }, { 150, -46 }, { 150, 20 } })
+	w.track({
+		{ -52, 72 },
+		{ -112, 92 },
+		{ -168, 60 },
+		{ -192, -10 },
+		{ -150, -74 },
+		{ -96, -118 },
+		{ -40, -140 },
+		{ 0, -150 },
+		{ 60, -150 },
+		{ 124, -108 },
+		{ 150, -46 },
+		{ 150, 20 },
+	})
 	w.pet("SolarPhoenix", 58, 76)
 	w.secrets({ { 112, 120 }, { -232, -60 }, { 20, -226 }, { 152, -190 }, { -150, 160 } })
 	Kit.scatter(w.scenery, O, 7, { { "MarsCrystal", 18, 0.9, 2, 11, 0.5 }, { "Mesa", 6, 0.28, 0.45, 18, 2 }, { "MarsSpire", 5, 0.25, 0.4, 14, 2 } }, 74, 290, w.avoid, w.height)
@@ -466,7 +529,7 @@ do
 	put("CrystalGiant", 164, 134, 1.3, 290, 2, 36)
 	put("CrystalArch", -98, 40, 1.4, 60, 1, 26)
 	put("CrystalArch", 106, 22, 1.5, 100, 1, 26)
-	w.pet("CrystalStag", -64, 62)
+	w.pet("CrystalHydra", -64, 62)
 	for i, s in { { -76, -46, 1.6 }, { 78, -52, 1.7 }, { 72, 66, 1.5 }, { -88, 0, 1.4 } } do
 		put("VioletShroom", s[1], s[2], s[3], i * 80, 0.4, 16)
 	end
@@ -509,10 +572,33 @@ do
 	put("SnowMound", 128, -30, 1.5, 0, 0.5, 18)
 	put("SolarPanel", 72, 66, 1.4, nil, 0, 10)
 	prop(w.scenery, "PlanetGolden", CFrame.new(O + V(430, 460, -1050)) * CFrame.Angles(0.35, 0, -0.3), 13, { spin = 1, solid = false, shadow = false })
-	w.track({ { -54, 86 }, { -120, 78 }, { -156, 20 }, { -168, -46 }, { -130, -104 }, { -72, -112 }, { 0, -96 }, { 0, -136 }, { 60, -140 }, { 122, -112 }, { 160, -50 }, { 156, 24 }, { 112, 84 } })
-	w.pet("CosmicDragon", 50, 78)
+	w.track({
+		{ -54, 86 },
+		{ -120, 78 },
+		{ -156, 20 },
+		{ -168, -46 },
+		{ -130, -104 },
+		{ -72, -112 },
+		{ 0, -96 },
+		{ 0, -136 },
+		{ 60, -140 },
+		{ 122, -112 },
+		{ 160, -50 },
+		{ 156, 24 },
+		{ 112, 84 },
+	})
+	w.pet("FrostKing", 50, 78)
 	w.secrets({ { -140, -150 }, { 0, -168 }, { 178, -96 }, { -104, 170 }, { 20, 240 } })
-	Kit.scatter(w.scenery, O, 13, { { "SnowPine", 46, 0.9, 1.9, 9, 0.3 }, { "IceSpikes", 22, 0.8, 1.8, 10, 0.5 }, { "SnowMound", 12, 0.7, 1.4, 12, 0.4 } }, 74, 296, w.avoid, w.height)
+	Kit.scatter(
+		w.scenery,
+		O,
+		13,
+		{ { "SnowPine", 46, 0.9, 1.9, 9, 0.3 }, { "IceSpikes", 22, 0.8, 1.8, 10, 0.5 }, { "SnowMound", 12, 0.7, 1.4, 12, 0.4 } },
+		74,
+		296,
+		w.avoid,
+		w.height
+	)
 	Kit.scatter(w.deco, O, 14, { { "RockSmall", 18, 0.8, 1.6, 4, 0.2 } }, 70, 300, w.avoid, w.height)
 end
 
@@ -543,7 +629,7 @@ do
 	put("Astrolabe", -88, 36, 1.8, nil, 0, 26, { spin = 6 })
 	put("Astrolabe", 214, 24, 2.4, nil, 0, 36, { spin = -5 })
 	put("GoldGate", 0, 104, 1.5, 0, 0.3, 30)
-	w.pet("NebulaMonster", 66, 62)
+	w.pet("PharaohTitan", 66, 62)
 	for i = 1, 26 do -- the island lies in a sea of clouds
 		local a = i * 47
 		prop(w.deco, "CloudPuff", polar(O, a, 380 + (i * 97) % 620, -70 - (i * 31) % 60) * turn(i * 33), 5 + i % 4 * 1.6, { float = 4 })
@@ -553,9 +639,32 @@ do
 		prop(w.deco, "FloatingIsland", polar(O, c[1] + 40, c[2], c[3] - 90), 1.6, { float = 4 })
 	end
 	prop(w.scenery, "PlanetCrystal", CFrame.new(O + V(-460, 470, -1050)) * CFrame.Angles(0.3, 0, 0.2), 14, { spin = 1, solid = false, shadow = false })
-	w.track({ { 56, 92 }, { 112, 96 }, { 176, 74 }, { 196, -34 }, { 150, -70 }, { 96, -96 }, { 44, -120 }, { -44, -120 }, { -96, -96 }, { -150, -70 }, { -190, 0 }, { -160, 74 }, { -100, 96 } })
+	w.track({
+		{ 56, 92 },
+		{ 112, 96 },
+		{ 176, 74 },
+		{ 196, -34 },
+		{ 150, -70 },
+		{ 96, -96 },
+		{ 44, -120 },
+		{ -44, -120 },
+		{ -96, -96 },
+		{ -150, -70 },
+		{ -190, 0 },
+		{ -160, 74 },
+		{ -100, 96 },
+	})
 	w.secrets({ { 0, -224, 41 }, { -196, -150 }, { 196, -150 }, { -150, 172 }, { 270, 20 } })
-	Kit.scatter(w.scenery, O, 17, { { "GoldTree", 44, 0.9, 1.8, 11, 0.2 }, { "GoldPillar", 12, 0.6, 1.1, 8, 0.3 }, { "Obelisk", 8, 0.4, 0.7, 12, 0.3 } }, 74, 300, w.avoid, w.height)
+	Kit.scatter(
+		w.scenery,
+		O,
+		17,
+		{ { "GoldTree", 44, 0.9, 1.8, 11, 0.2 }, { "GoldPillar", 12, 0.6, 1.1, 8, 0.3 }, { "Obelisk", 8, 0.4, 0.7, 12, 0.3 } },
+		74,
+		300,
+		w.avoid,
+		w.height
+	)
 	Kit.scatter(w.deco, O, 18, { { "RockSmall", 14, 0.8, 1.6, 4, 0.2 }, { "Flowers", 26, 1.2, 1.8, 3, 0 } }, 70, 300, w.avoid, w.height)
 end
 

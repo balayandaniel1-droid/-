@@ -44,10 +44,6 @@ function State.request(action: string, ...: any): (boolean, any)
 	return ok == true, result
 end
 
-function State.flight(action: string, a: any?, b: any?)
-	Net.Flight:FireServer(action, a, b)
-end
-
 function State.start()
 	Net.Push.OnClientEvent:Connect(function(name: string, data: any)
 		if name == "profile" then

@@ -43,9 +43,9 @@ def build(items, shift, cache=None):
     for it in items:
         m = shift @ cf(it["cf"])
         if it["k"] == "prop":
-            key = (it["model"], it.get("color"), round(it.get("tr", 0), 1), it.get("glow"))
+            key = (it["model"], it.get("color"), round(it.get("tr", 0), 1), it.get("glow"), str(it.get("bands")))
             if key not in cache:
-                cache[key] = list(solid.meshes(it["model"], it.get("color"), key[2], it.get("glow")).values())
+                cache[key] = list(solid.meshes(it["model"], it.get("color"), key[2], it.get("glow"), it.get("bands")).values())
             size = Matrix.Diagonal((*it["stretch"], 1)) @ Matrix.Translation(-Vector(it["centre"])) if "stretch" in it else Matrix.Scale(it["scale"], 4)
             meshes, m = cache[key], MI @ m @ size @ M
         else:
@@ -58,7 +58,7 @@ def build(items, shift, cache=None):
             ob = bpy.data.objects.new("o", me)
             ob.matrix_world = m
             ob.visible_shadow = not it.get("light")
-            if it.get("model", "").startswith("SkySpace"):  # only a picture around the camera
+            if it.get("model", "").startswith("Sky"):  # only a picture around the camera
                 ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = False
             scene.objects.link(ob)
             made.append(ob)

@@ -15,6 +15,7 @@ return function(): { [string]: any }
 		tech = {},
 		eggs = {}, -- ["Moon3"] = how many wait in the nest
 		pets = {}, -- [uid] = pet id
+		enchants = {}, -- [uid] = enchantment of this pet, see Config/Enchants
 		nextPet = 1,
 		stands = {}, -- ["3"] = { pet = uid, saved = coins, since = time }, see Income
 		found = {}, -- [pet id] = true: the collection
@@ -36,6 +37,8 @@ return function(): { [string]: any }
 			legendaryPets = 0,
 			petsSold = 0,
 			collects = 0,
+			enchants = 0,
+			strongEnchants = 0, -- Radiance and better
 			raceWins = 0,
 			meteors = 0,
 		},
