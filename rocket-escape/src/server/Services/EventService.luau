@@ -10,7 +10,6 @@ local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local WorldService = require(script.Parent.WorldService)
-local PetService = require(script.Parent.PetService)
 
 local EventService = {}
 local current: string? = nil
@@ -100,10 +99,9 @@ function run.MeteorShower(duration: number)
 	task.wait(math.max(0, finish - os.clock()))
 end
 
--- Pets earn twice as much, see Income.event. What they earned before and after is counted apart.
+-- Pets earn twice as much, see Income.event.
 function run.DoubleCoins(duration: number)
 	task.wait(duration)
-	PetService.settleAll(2)
 end
 
 function run.SpaceRace(duration: number)
@@ -189,9 +187,6 @@ function EventService.start()
 			end
 			local event = table.remove(bag, rng:NextInteger(1, #bag)) :: any
 			current = event.id
-			if event.id == "DoubleCoins" then
-				PetService.settleAll(1)
-			end
 			Workspace:SetAttribute("EventEnds", Workspace:GetServerTimeNow() + event.time)
 			Workspace:SetAttribute("EventId", event.id)
 			local ok, err = pcall(run[event.id], event.time)

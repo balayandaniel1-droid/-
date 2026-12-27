@@ -543,6 +543,13 @@ function FlightHud.results(result: any)
 		parent = column,
 	})
 
+	-- The guardian of the newest world.
+	local function welcome()
+		local uid = result.guardians[#result.guardians]
+		if uid then
+			Overlay.guardian(uid)
+		end
+	end
 	local closed = false
 	local function close()
 		if not closed then
@@ -564,6 +571,7 @@ function FlightHud.results(result: any)
 		parent = body,
 		onClick = function()
 			close()
+			welcome()
 			Overlay.hatch(egg.id)
 		end,
 	})
@@ -577,7 +585,10 @@ function FlightHud.results(result: any)
 		position = UDim2.fromScale(0, 1),
 		size = UDim2.fromOffset(side, bottom),
 		parent = body,
-		onClick = close,
+		onClick = function()
+			close()
+			welcome()
+		end,
 	})
 	Kit.pop(box, 0.75)
 	Sound.play(if result.record then "rare" else "reward")

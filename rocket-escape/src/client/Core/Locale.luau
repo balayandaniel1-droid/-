@@ -23,8 +23,8 @@ function Locale.language(): string
 end
 
 local UNITS = {
-	en = { m = "m", km = "km", ms = "m/s", kms = "km/s" },
-	ru = { m = "м", km = "км", ms = "м/с", kms = "км/с" },
+	en = { m = "m", km = "km", ly = "ly", ms = "m/s", kms = "km/s" },
+	ru = { m = "м", km = "км", ly = "св. г.", ms = "м/с", kms = "км/с" },
 }
 Format.units = UNITS[Locale.language()]
 State.changed:connect(function(fields)

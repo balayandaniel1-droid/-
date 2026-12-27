@@ -14,7 +14,10 @@ local Instance, CFrame, Vector3 = roblox.Instance, roblox.CFrame, roblox.Vector3
 local Kit = require("./kit")
 local Loader = require("../tests/loader")
 local ctx = Loader.context()
-local Worlds = ctx.require(Loader.tree("src/shared", "Shared").Config.Worlds)
+local Shared = Loader.tree("src/shared", "Shared")
+local Worlds = ctx.require(Shared.Config.Worlds)
+local Pets = ctx.require(Shared.Config.Pets)
+local ModelInfo = ctx.require(Shared.ModelInfo)
 local part, disc, floor, prop, point, prompt, polar = Kit.part, Kit.disc, Kit.floor, Kit.prop, Kit.point, Kit.prompt, Kit.polar
 
 local V = Vector3.new
@@ -52,6 +55,15 @@ local function launchPad(holder, scenery, name, cframe)
 	prop(scenery, "LaunchPad", cframe, 1)
 	local spot = point(holder, name, cframe * CFrame.new(0, PAD_TOP, 0), V(4, 1, 4), nil, "LaunchPad")
 	prompt(spot, "Launch", "Launch", "Запуск", "", 34)
+end
+
+-- Folders of a world: what one stands on, what stands around, small things that weak phones leave out.
+local function layers(parent, place)
+	local list = {}
+	for i, name in { "Ground", "Scenery", "Deco" } do
+		list[i] = Kit.layer(Kit.folder(parent, name), place)
+	end
+	return list[1], list[2], list[3]
 end
 
 -- A landing site: players appear at (0, 36) and see the rocket at (0, -6) right in front of them.
@@ -100,7 +112,7 @@ marks.Earth = #Kit.dump + 1
 do
 	local O = V(0, 0, 0)
 	local port = Kit.folder(map, "SharedSpaceport")
-	local ground, scenery, deco = Kit.folder(port, "Ground"), Kit.folder(port, "Scenery"), Kit.folder(port, "Deco")
+	local ground, scenery, deco = layers(port, "Earth")
 	local height = Kit.land(ground, O, { "EarthGround" })
 	Kit.slices(ground, O, { "EarthPlaza" }, 45)
 	prop(ground, "EarthCentre", CFrame.new(O))
@@ -251,15 +263,21 @@ do
 
 	---------------------------------------------------------------- personal bases
 	-- The rocket in the middle, the hangar on the left, the yard of the pets on the right.
-	local EXAMPLES = { "EmeraldDragon", "Treant", "StoneGolem", "Stormhorn", "EclipseReaper", "SkyGriffin", "Thornback", "MoonFang" }
 	local bases = Kit.folder(map, "PersonalBases")
 	local avoid = {}
 	for i = 1, 8 do
 		local angle = (i - 1) * 45
 		local cf = polar(O, angle, 230)
 		local base = Kit.folder(bases, "Base" .. i, "Model")
-		local models = Kit.folder(base, "Models")
-		local at = site(base, base, Kit.folder(base, "Floor"), models, cf, "Pad")
+		local models, bottom = Kit.folder(base, "Models"), Kit.folder(base, "Floor")
+		for _, layer in { models, bottom } do -- all bases look the same, only the first one is written down
+			if i == 1 then
+				Kit.layer(layer, "Base", cf * CFrame.new(0, SITE_TOP, 0))
+			else
+				Kit.copy(layer)
+			end
+		end
+		local at = site(base, base, bottom, models, cf, "Pad")
 		point(base, "Center", at(0, 0), V(4, 1, 4))
 		local spawnSpot = part(base, V(10, 1, 10), at(0, 36) * CFrame.new(0, -0.5, 0), "397BFF", { class = "SpawnLocation", name = "Spawn", transparency = 1 })
 		spawnSpot.Neutral = false
@@ -292,24 +310,11 @@ do
 		for k, s in { { -30, 40 }, { 30, 41 }, { -44, 23 }, { -43, 37 }, { -28, -27 }, { 20, -40 }, { -13, -40 }, { 44, 41 } } do
 			point(slots, tostring(k), at(s[1], s[2]), V(4, 1, 4), nil, "DecorSlot")
 		end
-		-- The yard: three rows of four stands, the pets look at the rocket. BaseService builds the open ones.
+		-- The yard: the pets walk around in it, see client/World/Yard.
 		local yard = at(55, -4) * CFrame.new(0, 0.4, 0)
 		prop(models, "PetYard", at(55, -4, 180), 1)
 		floor(base, V(44, 1.4, 44), yard * CFrame.new(0, -0.7, 0))
 		point(base, "Yard", yard, V(44, 1, 44))
-		local stands = Kit.folder(base, "Stands")
-		for row, x in { -12.6, 0.7, 14 } do
-			for k, z in { 5.5, -5.5, 16.5, -16.5 } do
-				local spot = point(stands, tostring((row - 1) * 4 + k), yard * CFrame.new(x, 0, z) * turn(90), V(6, 1, 6), nil, "PetStand")
-				prompt(spot, "Stand", "Choose a pet", "Выбрать питомца", spot.Name, 9)
-				local open = tonumber(spot.Name) <= 8
-				example(if open then "PetStand" else "StandLocked", spot.CFrame)
-				if open then
-					example("CoinPad", spot.CFrame * CFrame.new(0, 0, -5.4))
-					example(EXAMPLES[tonumber(spot.Name)], spot.CFrame * CFrame.new(0, 0.94, 0))
-				end
-			end
-		end
 		-- The eggs of the flights lie here.
 		prop(models, "EggNest", at(25, 13, facing(25, 13, 0, 40)), 1)
 		prompt(
@@ -377,14 +382,14 @@ end
 local worldsFolder = Kit.folder(map, "Worlds")
 
 -- A planet: the ground, the landing site in the middle and what every planet has.
--- far: colour of the plain behind the mountains (nil: a floating island).
-local function planet(id, far)
+-- far: colour of the plain behind the mountains (nil: a floating island); land: a first world with the same shape of the ground.
+local function planet(id, far, land)
 	marks[id] = #Kit.dump + 1
 	local center = Worlds.ById[id].center
 	local O = V(center.X, center.Y, center.Z)
 	local folder = Kit.folder(worldsFolder, id)
-	local ground, scenery, deco = Kit.folder(folder, "Ground"), Kit.folder(folder, "Scenery"), Kit.folder(folder, "Deco")
-	local height = Kit.land(ground, O, { id .. "Ground", id .. "Ground2" })
+	local ground, scenery, deco = layers(folder, id)
+	local height = Kit.land(ground, O, { id .. "Ground", id .. "Ground2" }, land and { land .. "Ground", land .. "Ground2" })
 	Kit.border(ground, O, 326)
 	if far then
 		for x = -1, 1 do
@@ -668,12 +673,175 @@ do
 	Kit.scatter(w.deco, O, 18, { { "RockSmall", 14, 0.8, 1.6, 4, 0.2 }, { "Flowers", 26, 1.2, 1.8, 3, 0 } }, 70, 300, w.avoid, w.height)
 end
 
+------------------------------------------------------------------ THE FAR WORLDS
+-- land: shape of the ground; far: colour of the plain behind the mountains, none for islands in the sky;
+-- big: things around the landing site, { model, height in studs }; small: scattered ones, { model, how many, smallest and biggest height };
+-- air: things that float; the models are <World><model> of blender/themes.py, the wonder is <World>Wonder of blender/landmarks.py
+local FAR_WORLDS = {
+	{
+		id = "Toxic",
+		land = "Mars",
+		far = "3A5A2C",
+		big = { { "MushroomGiant", 46 }, { "RockArch", 30 }, { "MarsSpire", 40 } },
+		small = { { "MarsSpire", 8, 9, 18 }, { "GlowBulb", 34, 4, 9 }, { "SpiralPlant", 26, 6, 12 } },
+	},
+	{
+		id = "Candy",
+		land = "Moon",
+		far = "D98AB0",
+		big = { { "MushroomPink", 34 }, { "SnowPine", 32 }, { "CrystalCluster", 20 } },
+		small = { { "SnowPine", 30, 10, 20 }, { "MushroomPink", 14, 7, 14 }, { "Tree", 14, 9, 16 }, { "MoonRock", 12, 4, 8 } },
+	},
+	{
+		id = "Coral",
+		land = "Crystal",
+		far = "2F7F92",
+		big = { { "RockArch", 32 }, { "SpiralPlant", 28 }, { "VioletShroom", 30 } },
+		small = { { "SpiralPlant", 34, 7, 18 }, { "GlowBulb", 30, 4, 10 }, { "MoonRock", 16, 4, 9 }, { "VioletShroom", 12, 8, 15 } },
+	},
+	{
+		id = "Volcano",
+		land = "Mars",
+		far = "3A2C2C",
+		big = { { "MarsSpire", 48 }, { "RockArch", 32 }, { "Mesa", 30 } },
+		small = { { "MarsCrystal", 28, 5, 12 }, { "MarsSpire", 9, 9, 18 }, { "RockBig", 22, 4, 9 } },
+	},
+	{
+		id = "Jungle",
+		land = "Ice",
+		far = "2F6636",
+		big = { { "Tree", 38 }, { "Obelisk", 30 }, { "RockArch", 26 } },
+		small = { { "Tree", 48, 12, 26 }, { "MushroomFlat", 12, 5, 10 }, { "SpiralPlant", 30, 5, 11 }, { "Obelisk", 7, 9, 14 } },
+	},
+	{
+		id = "Mecha",
+		land = "Moon",
+		far = "434F5D",
+		big = { { "MoonDome", 28 }, { "MarsDrill", 30 }, { "GoldPillar", 34 } },
+		small = { { "GoldPillar", 24, 9, 20 }, { "SolarPanel", 16, 5, 8 }, { "MarsDrill", 9, 9, 14 }, { "Obelisk", 10, 8, 15 } },
+	},
+	{
+		id = "Storm",
+		land = "Golden",
+		big = { { "CrystalGiant", 36 }, { "GoldPillar", 32 }, { "Obelisk", 30 } },
+		small = { { "GoldPillar", 20, 8, 18 }, { "CrystalCluster", 24, 5, 11 }, { "Obelisk", 10, 8, 14 } },
+		air = "FloatingIsland",
+	},
+	{
+		id = "Shadow",
+		land = "Crystal",
+		far = "2C2440",
+		big = { { "Obelisk", 38 }, { "GoldGate", 28 }, { "MarsSpire", 44 } },
+		small = { { "Tree", 34, 9, 20 }, { "Obelisk", 20, 6, 13 }, { "VioletShroom", 18, 5, 12 }, { "MarsSpire", 7, 9, 17 } },
+	},
+	{
+		id = "Cloud",
+		land = "Golden",
+		big = { { "GoldGate", 30 }, { "GoldPillar", 34 }, { "Astrolabe", 24 } },
+		small = { { "GoldTree", 36, 10, 20 }, { "GoldPillar", 18, 9, 18 } },
+		air = "FloatingIsland",
+	},
+	{
+		id = "Ruby",
+		land = "Crystal",
+		far = "64222F",
+		big = { { "CrystalGiant", 42 }, { "CrystalArch", 28 }, { "MarsSpire", 38 } },
+		small = { { "CrystalCluster", 40, 5, 14 }, { "MoonRock", 18, 4, 9 }, { "MarsSpire", 7, 9, 16 } },
+	},
+	{
+		id = "Neon",
+		land = "Moon",
+		far = "1C2148",
+		big = { { "CrystalGiant", 40 }, { "CrystalArch", 28 }, { "Obelisk", 38 } },
+		small = { { "GoldPillar", 28, 10, 26 }, { "Obelisk", 18, 9, 20 }, { "GlowBulb", 24, 4, 9 } },
+	},
+	{
+		id = "Dragon",
+		land = "Mars",
+		far = "7A4229",
+		big = { { "MarsSpire", 52 }, { "Mesa", 32 }, { "RockArch", 34 } },
+		small = { { "MarsSpire", 12, 10, 22 }, { "MarsCrystal", 24, 5, 11 }, { "GoldPillar", 12, 8, 15 } },
+	},
+	{
+		id = "Time",
+		land = "Golden",
+		big = { { "Astrolabe", 28 }, { "GoldGate", 30 }, { "Obelisk", 34 } },
+		small = { { "GoldPillar", 22, 9, 18 }, { "GoldTree", 26, 9, 17 }, { "Obelisk", 10, 8, 14 } },
+		air = "Astrolabe",
+	},
+	{
+		id = "Void",
+		land = "Ice",
+		far = "1C1834",
+		big = { { "CrystalGiant", 46 }, { "CrystalArch", 30 }, { "MarsSpire", 44 } },
+		small = { { "CrystalCluster", 34, 6, 14 }, { "Obelisk", 18, 9, 20 }, { "MarsSpire", 8, 10, 18 } },
+		air = "CrystalCluster",
+	},
+}
+local AROUND = { { 128, 150 }, { 232, 162 }, { 74, 196 }, { 286, 200 }, { 24, 214 }, { 338, 206 }, { 154, 226 }, { 206, 232 }, { 98, 112 }, { 262, 116 } } -- degrees from the front and studs
+for number, spec in FAR_WORLDS do
+	local id = spec.id
+	local w = planet(id, spec.far, spec.land)
+	local put, O = w.put, w.O
+	local side = if number % 2 == 0 then -1 else 1 -- every second world is a mirror image
+	local function scale(model, tall)
+		return tall / ModelInfo[id .. model].size.Y
+	end
+	local function spot(deg, r)
+		local t = math.rad(deg)
+		return side * math.sin(t) * r, math.cos(t) * r
+	end
+	put(id .. "Wonder", -78, -132, 1.7, nil, 1.5, 62)
+	for i, place in AROUND do
+		local big = spec.big[(i + number) % #spec.big + 1]
+		local x, z = spot(place[1] + number * 5, place[2])
+		local size = big[2] * (0.75 + (i * 7 % 5) * 0.1)
+		put(id .. big[1], x, z, scale(big[1], size), i * 67, 1.5, size * 0.62 + 8)
+	end
+	local x, z = spot(38, 78)
+	w.pet(Pets.ByWorld[id][6].model, x, z)
+	local path = {}
+	for i = 0, 11 do -- once around the landing site
+		path[i + 1] = { spot(40 + i * 29, 104 + 26 * math.sin(i * 1.9 + number)) }
+	end
+	w.track(path)
+	local hidden = {}
+	for i, r in { 262, 196, 244, 178, 256 } do
+		hidden[i] = { spot(i * 72 + number * 11, r) }
+	end
+	w.secrets(hidden)
+	local list = {}
+	for i, s in spec.small do
+		list[i] = { id .. s[1], s[2], scale(s[1], s[3]), scale(s[1], s[4]), 5 + s[4] * 0.35, 0.4 }
+	end
+	Kit.scatter(w.scenery, O, 30 + number, list, 74, 296, w.avoid, w.height)
+	if spec.air then
+		for i = 1, 7 do
+			prop(w.deco, id .. spec.air, polar(O, i * 53, 150 + i * 71 % 170, 60 + i * 37 % 70) * turn(i * 40), scale(spec.air, 16 + i % 3 * 6), { float = 4 })
+		end
+	end
+	if not spec.far then -- the island lies in a sea of clouds
+		for i = 1, 22 do
+			prop(w.deco, "CloudPuff", polar(O, i * 47, 380 + (i * 97) % 560, -70 - (i * 31) % 60) * turn(i * 33), 5 + i % 4 * 1.6, { float = 4 })
+		end
+	end
+	-- the next world in the sky
+	local next = Worlds.List[table.find(Worlds.List, Worlds.ById[id]) + 1]
+	prop(
+		w.scenery,
+		if next then next.planet else "PlanetEarth",
+		CFrame.new(O + V(side * 440, 460, -1050)) * CFrame.Angles(0.3, 0, side * 0.3),
+		14,
+		{ spin = 1, solid = false, shadow = false }
+	)
+end
+
 ------------------------------------------------------------------ GALAXY (event location)
 do
 	marks.Galaxy = #Kit.dump + 1
 	local O = V(0, 0, 6000)
 	local folder = Kit.folder(worldsFolder, "Galaxy")
-	local ground, scenery = Kit.folder(folder, "Ground"), Kit.folder(folder, "Scenery")
+	local ground, scenery = layers(folder, "Galaxy")
 	local orbs = Kit.folder(folder, "Orbs")
 	local n = 0
 	local function orb(cframe)
@@ -729,6 +897,7 @@ local function count(instance)
 end
 
 fs.writeFile(Loader.root .. "assets/Map.rbxm", roblox.serializeModel({ map }))
+Kit.writePlaces(Loader.root .. "assets/places")
 local dumpPath = process.env.RE_DUMP
 if dumpPath then
 	fs.writeFile(dumpPath, serde.encode("json", { items = Kit.dump, marks = marks }))

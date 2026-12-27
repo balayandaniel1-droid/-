@@ -16,7 +16,6 @@ local Flight = require(Client.Flight.Flight)
 local player = Players.LocalPlayer
 local Interact = {
 	open = Signal.new(), -- window name, tab or nil
-	stand = Signal.new(), -- number of a stand of the own base
 	eggs = Signal.new(), -- the nest of the own base
 	reward = Signal.new(), -- reward table, title key
 	trial = Signal.new(), -- { world, index, total, endsAt } or nil when it is over
@@ -49,9 +48,6 @@ function actions.Portal()
 end
 function actions.LeavePortal()
 	State.request("leavePortal")
-end
-function actions.Stand(value)
-	Interact.stand:fire(value)
 end
 function actions.Eggs()
 	Interact.eggs:fire()

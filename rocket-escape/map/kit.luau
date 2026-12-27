@@ -66,46 +66,69 @@ function Kit.floor(parent, size, cframe)
 	return Kit.part(parent, size, cframe, nil, { transparency = 1, name = "Floor" })
 end
 
-local sources = {}
--- Puts a model of assets/models into the map, with simple invisible boxes around it to bump into.
--- options: name, solid = false, shadow = false, spin (degrees a second), float (studs): moved by client/World/Scenery
+-- Models are not in the map file: assets/places/<name>.txt lists them, the clients build them (client/World/Scenery).
+local places = {} -- [name] = { models = { names }, rows = { { model, layer, x, y, z, turn, scale, flags, spin, float } } }
+local layers = {} -- [folder] = { place, origin }
+
+-- Models put into this folder belong to the place `name`; origin: they are written down relative to it.
+function Kit.layer(folder, name, origin)
+	places[name] = places[name] or { models = {}, rows = {} }
+	layers[folder] = { place = places[name], origin = origin or CFrame.new() }
+	return folder
+end
+
+-- Draws nothing new: this folder looks like another one that is already written down.
+function Kit.copy(folder)
+	layers[folder] = {}
+	return folder
+end
+
+local function round(value)
+	return math.round(value * 100) / 100
+end
+
+-- options: solid = false, shadow = false, spin (degrees a second), float (studs)
+local NOT_SOLID, NO_SHADOW = 1, 2
 function Kit.prop(parent, model, cframe, scale, options)
 	options = options or {}
 	scale = scale or 1
-	local info = ModelInfo[model]
-	assert(info, "no model " .. model)
-	local source = sources[model]
-	if not source then
-		source = roblox.deserializeModel(fs.readFile(`{Loader.root}assets/models/{model}.rbxm`))[1]
-		sources[model] = source
-	end
-	local moves = options.spin or options.float
+	assert(ModelInfo[model], "no model " .. model)
+	local layer = layers[parent]
+	assert(layer, "no layer for " .. model)
 	local shadow = options.shadow ~= false and parent.Name ~= "Deco"
-	local copy = source:Clone()
-	copy.Name = options.name or model
-	for _, part in copy:GetChildren() do
-		if part.Name == "Root" and not moves then
-			part:Destroy()
-		else
-			local own = part.CFrame
-			part.Size *= scale
-			part.CastShadow = part.CastShadow and shadow
-			part.CFrame = cframe * (own - own.Position + own.Position * scale)
+	if layer.place then
+		local place = layer.place
+		local index = table.find(place.models, model)
+		if not index then
+			table.insert(place.models, model)
+			index = #place.models
 		end
-	end
-	if moves then
-		copy:SetAttribute("Spin", options.spin or 0)
-		copy:SetAttribute("Float", options.float or 0)
-		copy:AddTag("Moving")
-	end
-	copy.Parent = parent
-	if options.solid ~= false then
-		for _, s in info.solid or {} do
-			Kit.part(copy, Vector3.new(s[4], s[5], s[6]) * scale, cframe * CFrame.new(s[1] * scale, s[2] * scale, s[3] * scale), nil, { transparency = 1, name = "Hitbox" })
+		local own = layer.origin:ToObjectSpace(cframe)
+		local rx, ry, rz = own:ToEulerAnglesYXZ()
+		rx, ry, rz = math.deg(rx), math.deg(ry), math.deg(rz)
+		local turn = if math.abs(rx) + math.abs(rz) < 0.05 then round(ry) else { round(rx), round(ry), round(rz) }
+		local flags = (if options.solid == false then NOT_SOLID else 0) + (if shadow then 0 else NO_SHADOW)
+		local row = { index, string.sub(parent.Name, 1, 1), round(own.X), round(own.Y), round(own.Z), turn, round(scale) }
+		if flags > 0 or options.spin or options.float then
+			table.insert(row, flags)
 		end
+		if options.spin or options.float then
+			table.insert(row, options.spin or 0)
+			table.insert(row, options.float or 0)
+		end
+		table.insert(place.rows, row)
 	end
 	table.insert(Kit.dump, { k = "prop", model = model, scale = scale, cf = { cframe:GetComponents() }, light = not shadow })
-	return copy
+end
+
+function Kit.writePlaces(path)
+	if fs.isDir(path) then
+		fs.removeDir(path)
+	end
+	fs.writeDir(path)
+	for name, place in places do
+		fs.writeFile(`{path}/Place{name}.txt`, serde.encode("json", place))
+	end
 end
 
 -- A thing only the client draws (relics: everybody finds them alone).
@@ -160,14 +183,16 @@ function Kit.slices(parent, center, kinds, deg)
 end
 
 -- The ground of a world. Returns its height at (x, z).
-function Kit.land(parent, center, kinds)
-	local first = heights[kinds[1]]
+-- like: grounds of the same shape when these ones are only painted anew
+function Kit.land(parent, center, kinds, like)
+	like = like or kinds
+	local first = heights[like[1]]
 	Kit.slices(parent, center, kinds, first.deg)
 	return function(x: number, z: number): number
 		local dx, dz = x - center.X, z - center.Z
 		local angle = (math.deg(math.atan2(dx, dz)) + first.deg / 2) % 360
 		local slice = angle // first.deg
-		local grid = heights[kinds[slice % #kinds + 1]]
+		local grid = heights[like[slice % #like + 1]]
 		local row = math.min(math.sqrt(dx * dx + dz * dz) / grid.step, #grid.rows - 1.001)
 		local column = (angle - slice * first.deg) / first.deg * grid.turns
 		local r0, c0 = row // 1, math.min(column // 1, grid.turns - 1)

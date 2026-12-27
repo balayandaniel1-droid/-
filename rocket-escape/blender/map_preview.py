@@ -13,6 +13,19 @@ SKY = {"Earth": ("3F8CFF", "CBE6FF", 2600, 1.0, "FFF3DC", 3.1), "Moon": ("7880B2
        "Crystal": ("2A1366", "7A48D8", 1300, 1.25, "E0C8FF", 1.9), "Ice": ("6FB6F2", "E2F4FF", 1500, .9, "F6FCFF", 2.5), "Golden": ("6FB4F0", "FFE9B8", 2200, .85, "FFE6B0", 3.0),
        "Galaxy": ("12062E", "5A2A9C", 0, 1.6, "E0C8FF", 1.8)}
 CENTER = {"Earth": 0, "Moon": 4000, "Mars": 8000, "Crystal": 12000, "Ice": 16000, "Golden": 20000}
+FAR = "Toxic Candy Coral Volcano Jungle Mecha Storm Shadow Cloud Ruby Neon Dragon Time Void".split()
+
+def world_sky(world):
+    """Sky and place of a far world from src/shared/Config/Worlds.luau."""
+    import re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    text = open(os.path.join(root, "src/shared/Config/Worlds.luau"), encoding="utf-8").read()
+    text = text[text.index(f'id = "{world}"'):]
+    get = lambda key: re.search(rf"\b{key} = (?:c\(\"(\w+)\"\)|([\d.]+))", text)
+    colour, number = lambda key: get(key).group(1), lambda key: float(get(key).group(2))
+    x, z = re.search(r"Vector3.new\((-?\d+), 0, (-?\d+)\)", text).groups()
+    return (colour("decay"), colour("color"), 1700, .9, colour("sun"), number("brightness") * 1.1), (float(x), float(z))
+
 M = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 MI = M.inverted()
 
@@ -77,11 +90,12 @@ def main():
     order = sorted(data["marks"].items(), key=lambda kv: kv[1])
     i = [k for k, _ in order].index(world)
     hi = order[i + 1][1] - 1 if i + 1 < len(order) else len(data["items"])
-    top, horizon, haze, ambient, sun, power = SKY[world]
+    sky, middle = world_sky(world) if world in FAR else (SKY[world], (CENTER.get(world, 0), 6000 if world == "Galaxy" else 0))
+    top, horizon, haze, ambient, sun, power = sky
     R.reset()
     R.setup(1280, 720, 12, sun_dir=(46, 0, 150), sun=power, sun_color=sun)
     R.sky(top, horizon, haze, strength=ambient)
-    build(data["items"][order[i][1] - 1:hi], Matrix.Translation((-CENTER.get(world, 0), 0, -6000 if world == "Galaxy" else 0)))
+    build(data["items"][order[i][1] - 1:hi], Matrix.Translation((-middle[0], 0, -middle[1])))
     for out, n in views:
         if len(n) > 8:
             bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = int(n[7]), int(n[8])

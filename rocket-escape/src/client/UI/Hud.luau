@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage.Shared
 local Eggs = require(Shared.Config.Eggs)
 local Format = require(Shared.Format)
 local Income = require(Shared.Income)
+local Gifts = require(Shared.Config.Gifts)
 local QuestProgress = require(Shared.QuestProgress)
 local Upgrades = require(Shared.Config.Upgrades)
 local Client = script.Parent.Parent
@@ -151,7 +152,7 @@ local function sides(parent: Frame)
 end
 
 ---------------------------------------------------------------- lower edge
--- LAUNCH always in the middle, the savings of the pets on its left, eggs or the way home on its right.
+-- LAUNCH always in the middle, the gifts on its left, eggs or the way home on its right.
 local function bottom(parent: Frame)
 	local compact = Kit.compact
 	local height = if compact then 54 else 76
@@ -182,18 +183,22 @@ local function bottom(parent: Frame)
 	Kit.targets.Launch = launch.frame
 
 	local small = if compact then 17 else 24
-	local collect = button("Collect", 0, side, height - 10, Theme.Lime, small, "Coin", function()
-		local ok, coins = State.request("collect", "")
-		if ok then
-			Sound.play("coin")
-			Toast.reward({ coins = coins })
-		end
+	-- A gift that is ready, or the time until the next one.
+	local gifts = button("Gifts", 0, side, height - 10, Theme.Lime, small, "Gift", function()
+		Kit.open("Daily", "Gifts")
 	end)
-	Kit.targets.Collect = collect.frame
+	Kit.targets.Gifts = gifts.frame
+	local giftBadge = Kit.badge(gifts.frame)
 	table.insert(updates, function()
-		local waiting = Income.waiting(State.data)
-		collect.frame.Visible = next(State.data.stands) ~= nil
-		collect:set({ text = Locale.t("collectAll", Format.number(waiting)), enabled = waiting >= 1 })
+		local data = State.data
+		local ready, next = Gifts.state(data, Income.now())
+		gifts.frame.Visible = data.stats.launches > 0 and (ready > 0 or next ~= nil)
+		giftBadge(ready)
+		if ready > 0 then
+			gifts:set({ text = Locale.t("giftTake"), color = Theme.Lime })
+		elseif next then
+			gifts:set({ text = Format.clock(Gifts.List[next].time - Gifts.time(data, Income.now())), color = Theme.Pink })
+		end
 	end)
 
 	-- An egg that waits is more important than the way home.

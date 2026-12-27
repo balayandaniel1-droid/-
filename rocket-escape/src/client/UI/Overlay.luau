@@ -1,5 +1,6 @@
 --!strict
 -- Full-screen moments: confirmation, opening an egg, enchanting, rebirth, white flash.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
@@ -10,17 +11,20 @@ local Rarity = require(Shared.Config.Rarity)
 local Format = require(Shared.Format)
 local Income = require(Shared.Income)
 local Stats = require(Shared.Stats)
+local Worlds = require(Shared.Config.Worlds)
 local Client = script.Parent.Parent
 local Locale = require(Client.Core.Locale)
 local Signal = require(Client.Core.Signal)
 local Settings = require(Client.Core.Settings)
 local Sound = require(Client.Core.Sound)
 local State = require(Client.Core.State)
+local Scenery = require(Client.World.Scenery)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
 local Parts = require(script.Parent.Parts)
 
 local CENTER = Enum.TextXAlignment.Center
+local player = Players.LocalPlayer
 local Overlay = {
 	busy = Signal.new(), -- true while an egg is being opened or a pet is being enchanted
 	hatched = Signal.new(), -- the player has decided about the pet; slot of its stand or nil
@@ -230,7 +234,7 @@ function Overlay.hatch(eggId: string)
 	Overlay.flash(0.95, Kit.tint(color, 0.4), 0.6)
 	Sound.play(if pet.rank >= 3 then "rare" else "reward")
 	halo(shade, Kit.tint(if enchant then enchant.color else color, 0.3), 0.36)
-	portrait(shade, pet.id, result.enchant, size)
+	portrait(shade, pet.model, result.enchant, size)
 	local chance = 0
 	for _, entry in Eggs.chances(egg, luck) do
 		if entry.pet == pet then
@@ -296,13 +300,13 @@ function Overlay.hatch(eggId: string)
 		Parent = shade,
 	}, { Kit.list(true, if compact then 9 else 14, "Center") })
 	local closed = false
-	local function close(slot: string?)
+	local function close(placed: string?)
 		if not closed then
 			closed = true
 			shade:Destroy()
 			hatching = false
 			Overlay.busy:fire(false)
-			Overlay.hatched:fire(slot)
+			Overlay.hatched:fire(placed)
 		end
 	end
 	local function button(order: number, id: string, text: string, icon: string, tone: Color3, onClick: () -> ()): GuiObject
@@ -318,16 +322,15 @@ function Overlay.hatch(eggId: string)
 			onClick = onClick,
 		}).frame
 	end
-	-- A free stand, or the stand of a pet that earns less.
+	-- A free place in the yard, or the place of a pet that earns less.
 	local uid = result.uid
-	local free = Income.freeSlot(State.data)
+	local free = Income.room(State.data) > 0
 	local _, least = Income.weakest(State.data)
 	if free or Stats.petIncome(State.data, uid) > least then
 		Kit.targets.PlacePet = button(1, "Place", Locale.t(if free then "putOnBase" else "putInstead"), "Home", Theme.Lime, function()
-			local placed, slot = State.request("placePet", uid, "")
-			if placed then
+			if State.request("placePet", uid, true) then
 				Sound.play("equip")
-				close(slot)
+				close(uid)
 			end
 		end)
 	end
@@ -497,6 +500,68 @@ function Overlay.enchant(uid: string)
 end
 
 -- "While you were away": what the pets have earned; yields until the player takes it.
+-- The gift for a new world. Yields until it is closed.
+function Overlay.guardian(uid: string)
+	local pet = Pets.ById[State.data.pets[uid] or ""]
+	local shade = if pet then layer("Guardian", 0.25) else nil
+	if not pet or not shade then
+		return
+	end
+	local compact = Kit.compact
+	local size = if compact then 190 else 320
+	local color = Rarity.Color[pet.rarity]
+	Overlay.flash(0.9, Kit.tint(color, 0.4), 0.6)
+	Sound.play("rare")
+	halo(shade, Kit.tint(color, 0.3), 0.36)
+	portrait(shade, pet.model, nil, size)
+	if Settings.effects() then
+		Parts.confetti(shade)
+	end
+	local bottom = if compact then 54 else 76
+	local info = Kit.frame({
+		Name = "Info",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -bottom - (if compact then 24 else 60)),
+		Size = UDim2.fromOffset(760, if compact then 140 else 200),
+		ZIndex = 3,
+		Parent = shade,
+	}, { Kit.list(false, if compact then 0 else 3, "Center", "Bottom") })
+	local function line(order: number, text: string, letters: number, tint: Color3?)
+		Kit.text(text, letters, {
+			Size = UDim2.new(1, 0, 0, letters * 1.2),
+			TextXAlignment = CENTER,
+			FontFace = Theme.FontHeavy,
+			TextColor3 = tint,
+			LayoutOrder = order,
+			Parent = info,
+		})
+	end
+	line(1, Locale.t("guardianGift"), if compact then 20 else 29, Theme.Yellow)
+	line(2, Locale.pick(pet.name), if compact then 36 else 54)
+	line(3, Locale.t("guardianText"), if compact then 17 else 25, Parts.rarityColor(pet.rarity))
+	local row = Kit.frame({ Size = UDim2.new(1, 0, 0, if compact then 32 else 46), LayoutOrder = 4, Parent = info }, { Kit.list(true, 0, "Center") })
+	Kit.amount("Coin", Locale.t("perSecond", Format.number(Stats.petIncome(State.data, uid))), { height = if compact then 32 else 46, color = Theme.Coin, parent = row })
+	local thread = coroutine.running()
+	Kit.button({
+		name = "Take",
+		text = Locale.t("claim"),
+		color = Theme.Lime,
+		textSize = if compact then 25 else 34,
+		anchor = Vector2.new(0.5, 1),
+		position = UDim2.new(0.5, 0, 1, if compact then -14 else -36),
+		size = UDim2.fromOffset(if compact then 230 else 320, bottom),
+		parent = shade,
+		onClick = function()
+			if shade.Parent then
+				shade:Destroy()
+				task.spawn(thread)
+			end
+		end,
+	}).frame.ZIndex =
+		3
+	coroutine.yield()
+end
+
 function Overlay.away(seconds: number, coins: number)
 	local shade = layer("Away", 0.45)
 	if not shade then
@@ -604,8 +669,57 @@ function Overlay.rebirth(result: { gems: number, count: number })
 	shade:Destroy()
 end
 
+-- The ground of a new world is on its way: its planet and a bar.
+local function travelling(share: number)
+	local shade = root and root:FindFirstChild("Travel")
+	if share >= 1 then
+		if shade then
+			shade:Destroy()
+		end
+		return
+	end
+	if not shade then
+		local world, new = Worlds.ById[tostring(player:GetAttribute("World"))], layer("Travel", 0.25)
+		if not new or not world then
+			return
+		end
+		shade = new
+		halo(shade, Parts.worldColor(world.id))
+		Kit.icon(
+			"Planet" .. world.id,
+			{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(220, 220), ZIndex = 2, Parent = shade }
+		)
+		Kit.text(Locale.pick(world.name), 44, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0.42, 112),
+			Size = UDim2.fromOffset(700, 52),
+			TextXAlignment = CENTER,
+			FontFace = Theme.FontHeavy,
+			ZIndex = 3,
+			Parent = shade,
+		})
+		local bar = Kit.frame({
+			Name = "Bar",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0.42, 172),
+			Size = UDim2.fromOffset(300, 20),
+			BackgroundColor3 = Color3.fromHex("1B1B2E"),
+			corner = 7,
+			stroke = { Theme.Black, 3 },
+			ZIndex = 3,
+			Parent = shade,
+		})
+		Kit.frame({ Name = "Fill", gradient = { Color3.fromHex("A8FF5E"), Color3.fromHex("4FD12B") }, corner = 7, ZIndex = 3, Parent = bar })
+	end
+	local fill = shade and shade:FindFirstChild("Fill", true)
+	if fill and fill:IsA("Frame") then
+		fill.Size = UDim2.fromScale(math.clamp(share, 0.05, 1), 1)
+	end
+end
+
 function Overlay.start()
 	root = Kit.screen("Overlay", 40)
+	Scenery.loading:connect(travelling)
 	flash = Kit.cover({ Name = "Flash", BackgroundColor3 = Theme.White, BackgroundTransparency = 1, ZIndex = 10, Parent = root })
 end
 

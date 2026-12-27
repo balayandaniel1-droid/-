@@ -7,11 +7,11 @@ from space import SPACE
 from eggs import EGGS
 from auras import AURAS
 from stickers import STICKERS
+import titans, landmarks, themes, fleet  # noqa: add their models to the packs above
 from outlines import plates
 PACKS = {"Rockets": ROCKETS, "Pets": PETS, "Eggs": EGGS, "Auras": AURAS, "Props": PROPS, "Lands": LANDS, "Sky": SKIES, "Space": SPACE, "Stickers": STICKERS}
 # models that the interface shows as 3D icons
-ICONS = [*ROCKETS, *PETS, *EGGS,
-         "PlanetEarth", "PlanetMoon", "PlanetMars", "PlanetIce", "PlanetCrystal", "PlanetGolden",
+ICONS = [*ROCKETS, *PETS, *EGGS, *[name for name in LANDS if name.startswith("Planet")],
          "Planter", "Lamp", "MushroomSmall", "Dish", "Rover", "CrystalCluster", "HoloGlobe", "Astrolabe", "GoldTree", "Obelisk",
          "PortalGate", "Meteor", "SpaceRing", "FuelOrb", "Booster", "Artifact"]
 PACKS["Outlines"] = plates(PACKS.values(), ICONS)

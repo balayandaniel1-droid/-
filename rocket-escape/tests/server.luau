@@ -21,6 +21,8 @@ local Enchants = ctx.require(shared.Config.Enchants)
 local Eggs = ctx.require(shared.Config.Eggs)
 local Pets = ctx.require(shared.Config.Pets)
 local Income = ctx.require(shared.Income)
+local Base = ctx.require(shared.Config.Base)
+local Gifts = ctx.require(shared.Config.Gifts)
 local Worlds = ctx.require(shared.Config.Worlds)
 local Rockets = ctx.require(shared.Config.Rockets)
 local Stats = ctx.require(shared.Stats)
@@ -65,6 +67,35 @@ local function fly(player, skip)
 end
 local function rootOf(player)
 	return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+end
+
+section("everything in the configs is drawn")
+do
+	local ModelInfo = ctx.require(shared.ModelInfo)
+	local function drawn(name, what)
+		if not ModelInfo[name] or not Mock.services.ServerStorage.Models:FindFirstChild(name) then
+			check(`model {name} of {what}`, false)
+		end
+	end
+	for _, world in Worlds.List do
+		if world.id ~= "Earth" then
+			drawn("Planet" .. world.id, world.id)
+		end
+		for _, thing in world.things or {} do
+			drawn(thing, world.id)
+		end
+	end
+	for _, list in { Eggs.List, Pets.List } do
+		for _, item in list do
+			drawn(item.model, item.id)
+		end
+	end
+	for _, pet in Pets.Guardian do
+		drawn(pet.model, pet.id)
+	end
+	for _, rocket in Rockets.List do
+		drawn(rocket.id, "the shop")
+	end
 end
 
 section("join, profile and base")
@@ -202,14 +233,14 @@ check("a flight opens the Moon", data.worlds.Moon and not data.worlds.Mars and #
 check("gems for every new level", data.gems - gemsBefore == (Eggs.ById[result.egg].index - 1) * GameConfig.LEVEL_GEMS and result.newLevel, data.gems - gemsBefore)
 check("the egg of the highest level", Eggs.at(flight.plan.height).id == result.egg and Eggs.ById[result.egg].world == "Moon", result.egg)
 check("research points grow with the worlds", result.reward.rp == 2, result.reward.rp)
-data.rockets.UniverseOne, data.rocket = true, "UniverseOne"
+data.rockets.VoidEye, data.rocket = true, "VoidEye"
 flight, result = fly(ann)
-check("one flight can open many worlds", count(data.worlds) == 6 and #result.worlds == 4, count(data.worlds))
+check("one flight can open many worlds", count(data.worlds) == 20 and #result.worlds == 18, count(data.worlds))
 check(
 	"no gems for old levels",
 	(function()
 		gemsBefore = data.gems
-		data.stats.bestDistance = 1e12
+		data.stats.bestDistance = 1e20
 		local _, again = fly(ann, true)
 		return again and again.reward.gems == 0 and data.gems == gemsBefore and not again.newLevel and not again.record
 	end)()
@@ -245,11 +276,15 @@ for _, world in Worlds.List do
 		end
 	end
 end
-check("30 relics collected", relicCount == 30, relicCount)
+check("all relics collected", relicCount == #Worlds.List * 5, relicCount)
 Mock.run(0.4)
 ok, err = Mock.request(ann, "relic", "Moon_1")
 check("relic only once", not ok and err == "owned")
-for _, id in { "Mars", "Crystal", "Ice", "Golden" } do
+for _, world in Worlds.List do
+	local id = world.id
+	if not world.trial then
+		continue
+	end
 	local trial = Mock.services.Workspace.Map.Worlds[id].Trial
 	rootOf(ann).CFrame = trial["0"].CFrame
 	Mock.run(1.2)
@@ -324,62 +359,58 @@ end
 Mock.run(0.6)
 check("the bag has a limit", select(2, Mock.request(ann, "hatch", "Earth1")) == "petsFull" and data.eggs.Earth1 == 5)
 
-section("pets on the base")
-data.eggs, data.coins, data.found, data.stands = {}, 0, { StoneGolem = true, MoonBeetle = true, Stormhorn = true }, {}
-data.enchants = {}
+section("pets in the yard")
+data.eggs, data.coins, data.found, data.yard = {}, 0, { StoneGolem = true, MoonBeetle = true, Stormhorn = true }, {}
+data.enchants, data.guardians, data.boost = {}, {}, 0
+for id in data.worlds do
+	data.guardians[id] = true
+end
 data.pets = { a = "StoneGolem", b = "MoonBeetle", c = "Stormhorn", d = "StoneGolem", e = "StoneGolem", f = "StoneGolem", g = "MoonBeetle" }
 local function near(a, b)
 	return math.abs(a - b) <= 1 + b * 0.01
 end
-check("four stands are open", Stats.stands(data) == 4 and base:GetAttribute("Open") == 4)
-local built = {}
-for _, child in base.Built:GetChildren() do
-	built[child.Name] = (built[child.Name] or 0) + 1
+local function inYard(uid)
+	return Income.inYard(data, uid)
 end
-check("four stands are built, eight are locked", built.PetStand == 4 and built.CoinPad == 4 and built.StandLocked == 8, built.PetStand)
-ok, err = Mock.request(ann, "placePet", "a", "")
-check("a pet goes to the first free stand", ok and err == "1" and data.stands["1"].pet == "a", err)
-check("everybody sees the pet", base:GetAttribute("Pets") == '{"1":"StoneGolem"}', base:GetAttribute("Pets"))
+local HttpDecode = Mock.services.HttpService
+-- What the balance grows by in this time; the event with double income is taken out.
+local function earned(seconds)
+	local before = data.coins
+	local usual = 0
+	for _ = 1, seconds do
+		usual += Income.perSecond(data)
+		Mock.run(1)
+	end
+	return data.coins - before, usual
+end
+check("four places at first", Stats.places(data) == 4)
+ok, err = Mock.request(ann, "placePet", "a", false)
+check("a pet moves into the yard", ok and data.yard[1] == "a" and #data.yard == 1, err)
+check("everybody sees the pet", base:GetAttribute("Pets") == '{"a":"StoneGolem"}', base:GetAttribute("Pets"))
 Mock.run(0.2)
-check("no pet of others", not (Mock.request(ann, "placePet", "zzz", "2")))
+check("no pet of others", not (Mock.request(ann, "placePet", "zzz", false)))
 Mock.run(0.2)
-check("a locked stand", select(2, Mock.request(ann, "placePet", "b", "5")) == "standLocked")
-Mock.run(0.2)
-check("a stand that does not exist", select(2, Mock.request(ann, "placePet", "b", "1.5")) == "standLocked" and select(2, Mock.request(ann, "placePet", "b", "-1")) ~= nil)
-Mock.run(60)
-local rate = Stats.petIncome(data, "a")
-check("the pet earns", near(Income.waiting(data), rate * 60.6), Income.waiting(data) .. " instead of " .. rate * 60.6)
-ok, err = Mock.request(ann, "collect", "1")
-check("coins are collected", ok and data.coins == err and near(err, rate * 60.6) and data.stats.collects == 1, err)
-check("only once", select(2, Mock.request(ann, "collect", "1")) == "noIncome")
-check("nothing on an empty stand", select(2, Mock.request(ann, "collect", "3")) == "noIncome" and select(2, Mock.request(ann, "collect", "x")) == "noIncome")
+check("not twice", not (Mock.request(ann, "placePet", "a", true)) and #data.yard == 1)
+data.coins = 0
+local got, usual = earned(20)
+check("coins come to the balance every second", got > 0 and near(got, usual), `{got} instead of {usual}`)
+Mock.run(1)
+check("nobody has to collect", data.coins > got and not (Mock.request(ann, "collect", "")))
 for uid in { b = 1, c = 1, d = 1 } do
 	Mock.run(0.2)
-	Mock.request(ann, "placePet", uid, "")
+	Mock.request(ann, "placePet", uid, false)
 end
-check("all stands are taken", count(data.stands) == 4)
+check("the yard is full", #data.yard == 4 and Income.room(data) == 0)
 Mock.run(0.2)
-check("a weaker pet does not push out others", select(2, Mock.request(ann, "placePet", "e", "")) == "standsFull")
+check("no room without asking", select(2, Mock.request(ann, "placePet", "g", false)) == "yardFull" and not inYard("g"))
 Mock.run(0.2)
-local slotOfB = Income.slotOf(data, "b")
-ok, err = Mock.request(ann, "placePet", "g", "")
-check(
-	"a better pet takes the weakest stand",
-	ok
-		and Income.slotOf(data, "g") ~= nil
-		and Income.slotOf(data, "b") == slotOfB
-		and count(data.stands) == 4
-		and (Income.slotOf(data, "a") == nil or Income.slotOf(data, "d") == nil),
-	err
-)
-Mock.run(10)
-local waiting, had = Income.waiting(data), data.coins
-local first, second = Income.slotOf(data, "b"), Income.slotOf(data, "c")
-ok = Mock.request(ann, "placePet", "b", second)
-check("two pets change places", ok and data.stands[second].pet == "b" and data.stands[first].pet == "c")
-check("their coins are paid out", near(data.coins - had + Income.waiting(data), waiting), data.coins - had)
+check("a weaker pet does not push out others", select(2, Mock.request(ann, "placePet", "e", true)) == "yardFull")
+Mock.run(0.2)
+ok, err = Mock.request(ann, "placePet", "g", true)
+check("a better pet takes the place of the weakest one", ok and inYard("g") and inYard("b") and #data.yard == 4 and not (inYard("a") and inYard("d")), err)
 Mock.run(0.3)
-check("a pet on a stand is not sold", select(2, Mock.request(ann, "sellPet", "b")) == "petPlaced")
+check("a pet in the yard is not sold", select(2, Mock.request(ann, "sellPet", "b")) == "petPlaced")
+data.yard = {}
 Mock.run(0.2)
 had = data.coins
 local worth = Stats.sellPrice(data, "e")
@@ -390,46 +421,113 @@ ok, err = Mock.request(ann, "sellPet", "e")
 check("a pet is sold with its enchantment", ok and data.coins == had + worth and data.pets.e == nil and data.enchants.e == nil and err == worth, err)
 Mock.run(0.2)
 check("and not twice", not (Mock.request(ann, "sellPet", "e")))
+data.yard = { "b", "c", "d", "g" }
 Mock.run(0.2)
 check("a pet follows", (Mock.request(ann, "companion", "f")) and ann:GetAttribute("Companion") == "StoneGolem")
 Mock.run(0.6)
 ok, err = Mock.request(ann, "sellSpare")
 check("spare pets are sold, not the one that follows", ok and err.count == 1 and data.pets.f ~= nil and count(data.pets) == 5, ok and err.count or err)
 Mock.run(0.2)
-check("back to the bag", (Mock.request(ann, "putAway", "b")) and Income.slotOf(data, "b") == nil and count(data.stands) == 3)
+check("back to the bag", (Mock.request(ann, "putAway", "b")) and not inYard("b") and #data.yard == 3)
 Mock.run(0.6)
-check("with a free stand nothing is spare", select(2, Mock.request(ann, "sellSpare")) == "standsFree")
+check("with a free place nothing is spare", select(2, Mock.request(ann, "sellSpare")) == "yardFree")
 Mock.run(0.6)
 data.pets.h, data.pets.i = "EmeraldDragon", "EmeraldDragon"
-check(
-	"the best ones go to the stands",
-	(Mock.request(ann, "placeBest")) and Income.slotOf(data, "h") and Income.slotOf(data, "i") and Income.slotOf(data, "c") and count(data.stands) == 4
-)
-Mock.run(30)
-Mock.request(ann, "collect", "")
-check("all stands at once", Income.waiting(data) == 0)
+check("the best ones go to the yard", (Mock.request(ann, "placeBest")) and inYard("h") and inYard("i") and inYard("c") and #data.yard == 4)
+-- one more place for coins
+data.coins = Base.extraPrice(0) - 1
+data.yard = {}
+Mock.run(0.3)
+check("a place costs coins", select(2, Mock.request(ann, "buyPlace")) == "noCoins" and Stats.places(data) == 4)
+data.coins = Base.extraPrice(0) + 7
+Mock.run(0.3)
+check("one more place", (Mock.request(ann, "buyPlace")) and Stats.places(data) == 5 and data.coins == 7, data.coins)
+data.coins = 1e13
+for _ = 1, Base.EXTRA do
+	Mock.run(0.3)
+	Mock.request(ann, "buyPlace")
+end
+check("up to ten of them", data.base.extra == Base.EXTRA and select(2, Mock.request(ann, "buyPlace")) ~= nil and Stats.places(data) == 14)
+data.base.extra = 0
+data.yard = { "h", "i", "c", "b" }
+
+section("guardians")
+do
+	local before = count(data.pets)
+	data.guardians.Moon = nil
+	local flown, landed
+	local worlds = data.worlds
+	data.stats.bestDistance, data.worlds, data.rocket = 100, { Earth = true }, "SpaceRunner"
+	flown, landed = fly(ann)
+	local uid = landed and landed.guardians and landed.guardians[1]
+	check("a new world gives its guardian", flown and uid and data.pets[uid] == "MoonGuardian" and count(data.pets) == before + 1, uid)
+	check("it goes to work at once", uid and inYard(uid) and #data.yard == 4)
+	local best = 0
+	for other, id in data.pets do
+		if not Pets.ById[id].guardian then
+			best = math.max(best, Stats.petIncome(data, other))
+		end
+	end
+	check("150 % more than the best other pet", uid and near(Stats.petIncome(data, uid), best * 2.5), Stats.petIncome(data, uid) / best)
+	data.pets.z, data.enchants.z = "GalaxyDragon", "Cosmos"
+	check("also when a better one comes", near(Stats.petIncome(data, uid), Stats.petIncome(data, "z") * 2.5))
+	data.pets.z, data.enchants.z = nil, nil
+	Mock.run(0.6)
+	Mock.request(ann, "putAway", uid)
+	Mock.run(0.6)
+	check("it is never sold or enchanted", not (Mock.request(ann, "sellPet", uid)) and not (Mock.request(ann, "enchant", uid)) and data.pets[uid] ~= nil)
+	check("it is not in the collection", data.found.MoonGuardian == nil)
+	local _, again = fly(ann)
+	check("only once", again and (again.guardians == nil or #again.guardians == 0) and count(data.pets) == before + 1)
+	data.pets[uid], data.rocket, data.worlds = nil, "StarterRocket", worlds
+	data.yard = { "h", "i", "c", "b" }
+	data.eggs = {}
+end
+
+section("gifts")
+do
+	local now = Income.now()
+	data.gifts.time, data.gifts.since, data.gifts.taken = 0, now, {}
+	Mock.run(0.4)
+	check("a gift needs time", select(2, Mock.request(ann, "claimGift", 1)) == "tooEarly")
+	Mock.run(61)
+	data.coins = 0
+	local fair_ = Income.usual(data) * 4 * 60
+	ok, err = Mock.request(ann, "claimGift", 1)
+	check("the first one after a minute", ok and near(err.coins, fair_) and data.gifts.taken["1"] and data.stats.gifts == 1, ok and err.coins or err)
+	Mock.run(0.4)
+	check("only once", not (Mock.request(ann, "claimGift", 1)) and not (Mock.request(ann, "claimGift", 99)) and not (Mock.request(ann, "claimGift", 0 / 0)))
+	data.gifts.time = 5400
+	for i = 2, #Gifts.List do
+		Mock.run(0.4)
+		check("gift " .. i, (Mock.request(ann, "claimGift", i)))
+	end
+	check("gems, eggs and a boost", next(data.eggs) ~= nil and Income.boost(data) > 600 and near(Income.perSecond(data), Income.usual(data) * 2 * Income.event()))
+	check("nothing is left", select(1, Gifts.state(data, Income.now())) == 0 and select(2, Gifts.state(data, Income.now())) == nil)
+	data.gifts.day -= 1
+	Mock.run(21)
+	check("new ones tomorrow", next(data.gifts.taken) == nil and data.gifts.time == 0)
+	data.boost, data.eggs = 0, {}
+end
 
 section("enchantments")
 do
-	local slot = Income.slotOf(data, "h")
-	local plain = Income.rate(data, data.stands[slot])
+	local plain = Stats.petIncome(data, "h")
 	data.gems = Enchants.COST - 1
 	Mock.run(0.6)
 	check("costs gems", select(2, Mock.request(ann, "enchant", "h")) == "noGems" and data.enchants.h == nil and data.gems == Enchants.COST - 1)
 	data.gems = 25
 	Mock.run(0.6)
 	check("only own pets", not (Mock.request(ann, "enchant", "zzz")) and not (Mock.request(ann, "enchant", 5)) and data.gems == 25)
-	Mock.run(20)
-	local earned, coins = Income.waiting(data), data.coins
+	Mock.run(0.6)
 	ok, err = Mock.request(ann, "enchant", "h")
 	local gift = Enchants.ById[err]
 	check("a pet is enchanted", ok and gift ~= nil and data.enchants.h == err and data.gems == 15 and data.stats.enchants == 1, err)
-	check("what was earned before stays the same", near(Income.waiting(data), earned) and data.coins == coins, `{Income.waiting(data)} {earned}`)
-	check("it earns more now", near(Income.rate(data, data.stands[slot]), plain * gift.factor))
+	check("it earns more now", near(Stats.petIncome(data, "h"), plain * gift.factor))
 	Mock.run(0.2)
 	local public = Mock.services.HttpService:JSONDecode(base:GetAttribute("Pets"))
-	check("everybody sees the enchantment", public[slot] == "EmeraldDragon/" .. err, public[slot])
-	local pet, id = Enchants.split(public[slot])
+	check("everybody sees the enchantment", public.h == "EmeraldDragon/" .. err, public.h)
+	local pet, id = Enchants.split(public.h)
 	check(
 		"and can read it",
 		pet == "EmeraldDragon" and id == err and select("#", Enchants.split("StoneGolem/Nonsense")) == 2 and select(2, Enchants.split("StoneGolem/Nonsense")) == nil
@@ -445,7 +543,7 @@ do
 		times[got] = (times[got] or 0) + 1
 		same += if got == "Wind" then 1 else 0
 	end
-	check("always another one", same == 0 and data.gems == 0, `{same} {data.gems}`)
+	check("always another one", same == 0 and data.gems < Enchants.COST, `{same} {data.gems}`)
 	local total = 0
 	for _, entry in Enchants.chances("Wind") do
 		total += entry.chance
@@ -459,30 +557,21 @@ do
 		data.stats.strongEnchants >= (times.Light or 0) + (times.Rainbow or 0) + (times.Cosmos or 0) and data.stats.enchants == tries + 1
 	)
 	Mock.run(0.3)
-	data.enchants.f = "Cosmos"
+	data.pets.f, data.enchants.f = "Stormhorn", "Cosmos"
 	Mock.request(ann, "companion", "")
 	Mock.run(0.3)
-	check("the companion shows it", (Mock.request(ann, "companion", "f")) and ann:GetAttribute("Companion") == "StoneGolem/Cosmos", ann:GetAttribute("Companion"))
+	check("the companion shows it", (Mock.request(ann, "companion", "f")) and ann:GetAttribute("Companion") == "Stormhorn/Cosmos", ann:GetAttribute("Companion"))
 	-- The best ones are chosen by what they really earn.
 	Mock.run(0.6)
-	check("an enchanted pet can be the better one", (Mock.request(ann, "placeBest")) and Income.rate(data, { pet = "f" }) == Stats.petIncome(data, "f"))
+	check("an enchanted pet can be the better one", (Mock.request(ann, "placeBest")) and inYard("f"))
 	data.enchants.h, data.enchants.f = nil, nil
 end
-Mock.run(20)
-waiting, data.coins = Income.waiting(data), 1e13
+data.coins = 1e13
 local perSecond = Income.perSecond(data)
+Mock.run(0.6)
 Mock.request(ann, "buyUpgrade", "income")
-check(
-	"an upgrade does not change what is earned already",
-	near(Income.waiting(data), waiting) and Income.perSecond(data) > perSecond,
-	Income.waiting(data) .. " instead of " .. waiting
-)
+check("an upgrade raises the income", Income.perSecond(data) > perSecond)
 check("the sign shows the income", base:GetAttribute("Income") == math.floor(Income.perSecond(data)))
-Mock.run(3600 * 3, 5)
--- The event with double income may be on just now or may have passed a few times: then it is a little more.
-local hours = Income.waiting(data) / (Income.perSecond(data) / Income.event()) / 3600
-check("a pet saves coins for two hours", hours > 1.99 and hours < 2.7, hours)
-Mock.request(ann, "collect", "")
 data.stats.bestDistance = 1e7
 
 section("quests and daily reward")
@@ -520,16 +609,15 @@ for _ = 1, 4 do
 	Mock.request(ann, "upgradeBase")
 end
 check("base level 5", data.base.level == 5 and base:GetAttribute("Level") == 5)
-check("eleven stands, one more with the research", Stats.stands(data) == 11 and base:GetAttribute("Open") == 11 and (function()
+check("eleven places, one more with the research", Stats.places(data) == 11 and (function()
 	data.tech.luck2, data.rp = true, 1000
 	Mock.run(0.3)
-	return (Mock.request(ann, "buyTech", "slot")) and base:GetAttribute("Open") == 12 and base.Built:FindFirstChild("StandLocked") == nil
+	return (Mock.request(ann, "buyTech", "slot")) and Stats.places(data) == 12
 end)())
-check("buildings of the last level", base.Built:FindFirstChild("GoldGate") ~= nil)
 Mock.run(0.6)
 check("decor bought", (Mock.request(ann, "buyDecor", "planter")))
 Mock.run(0.6)
-check("decor placed", (Mock.request(ann, "placeDecor", "8", "planter")) and base.Built:FindFirstChild("Planter") ~= nil)
+check("decor placed", (Mock.request(ann, "placeDecor", "8", "planter")) and base:GetAttribute("Decor") == '{"8":"planter"}', base:GetAttribute("Decor"))
 Mock.run(0.6)
 check("bad slot", not (Mock.request(ann, "placeDecor", "9", "planter")) and not (Mock.request(ann, "placeDecor", "0", "planter")))
 
@@ -564,10 +652,9 @@ check("higher together", math.abs(Mock.received(bob, "groupStart").plan.height /
 section("leaving in flight, saving, rejoining")
 Mock.run(4)
 Data.get(bob).pets.p = "Stormhorn"
-Mock.request(bob, "placePet", "p", "")
+Mock.request(bob, "placePet", "p", false)
 Mock.removePlayer(bob)
 Mock.run(3)
-local HttpDecode = Mock.services.HttpService
 local saved = HttpDecode:JSONDecode(Mock.stores.Profiles_v1.u_202)
 check("the egg of the flight is saved", saved and saved.data.stats.launches == 1 and saved.data.eggs.Earth2 == 1, saved and Mock.stores.Profiles_v1.u_202)
 check("lock released", saved.lock == nil)
@@ -576,11 +663,7 @@ bob = Mock.addPlayer(202, "Bob")
 Mock.run(2)
 local his = Data.get(bob)
 check("progress is back", his and his.stats.launches == 1 and his.eggs.Earth2 == 1)
-check(
-	"pets worked while he was away",
-	near(Income.waiting(his), Stats.petIncome(his, "p") * 605) and near(bob:GetAttribute("AwayCoins"), Stats.petIncome(his, "p") * 603) and bob:GetAttribute("AwayTime") > 590,
-	bob:GetAttribute("AwayCoins")
-)
+check("pets worked while he was away", near(bob:GetAttribute("AwayCoins"), Stats.petIncome(his, "p") * 603) and bob:GetAttribute("AwayTime") > 590, bob:GetAttribute("AwayCoins"))
 
 section("a save of the first version")
 Mock.stores.Profiles_v1.u_606 = HttpDecode:JSONEncode({
@@ -632,13 +715,50 @@ check(
 		and kept.upgrades.income == 2
 		and count(kept.upgrades) == 6
 )
-check("new parts are filled in", kept.version == 2 and type(kept.eggs) == "table" and type(kept.stands) == "table" and kept.stats.boosts == 0 and kept.companion == "")
+check(
+	"new parts are filled in",
+	kept.version == 3 and type(kept.eggs) == "table" and type(kept.yard) == "table" and kept.stands == nil and kept.stats.boosts == 0 and kept.companion == ""
+)
 check("quests start with the egg", kept.quests.story == 2 and #kept.quests.daily == Quests.DAILY_COUNT and kept.quests.daily[1].id ~= "d9")
 flight, result = fly(old)
 check("and it flies", result and kept.eggs[result.egg] == flight.plan.eggs and Eggs.ById[result.egg].world == "Earth", result and result.egg)
 print(string.format("    height of an old player: %d m", Stats.flight(kept).height))
 Mock.removePlayer(old)
 Mock.run(2)
+
+section("a save of the second version")
+do
+	local HttpService = Mock.services.HttpService
+	local second = HttpService:JSONDecode(HttpService:JSONEncode(Data.get(ann)))
+	second.version, second.yard, second.guardians, second.boost, second.gifts, second.seen = 2, nil, nil, nil, nil, nil
+	second.base.extra, second.stats.gifts, second.settings.bright = nil, nil, nil
+	second.coins, second.rocket, second.worlds, second.companion = 2477, "BlueComet", { Earth = true, Moon = true }, ""
+	second.pets, second.enchants = { ["1"] = "StoneGolem", ["2"] = "Thornback", ["3"] = "MoonBeetle", ["4"] = "Treant", ["5"] = "Stormhorn" }, { ["2"] = "Wind", ["5"] = "Frost" }
+	second.nextPet = 6
+	second.rockets.BlueComet, second.stats.bestDistance = true, 4852
+	local at = Income.now()
+	second.stands = {
+		["1"] = { pet = "5", since = at - 3600, saved = 100 },
+		["2"] = { pet = "3", since = at - 3600, saved = 20.5 },
+		["4"] = { pet = "2", since = at - 3600, saved = 0 },
+	}
+	Mock.stores.Profiles_v1.u_707 = HttpService:JSONEncode({ data = second })
+	local cat = Mock.addPlayer(707, "Cat")
+	Mock.run(2)
+	local now = Data.get(cat)
+	check("version 3", now and now.version == 3 and now.stands == nil and now.settings.bright == 0.5 and now.base.extra == 0 and now.stats.gifts == 0)
+	check("rocket, worlds and enchantments stay", now.rocket == "BlueComet" and now.worlds.Moon and now.enchants["5"] == "Frost" and now.enchants["2"] == "Wind")
+	check("the pets of the stands walk in the yard", Income.inYard(now, "5") and Income.inYard(now, "3") and Income.inYard(now, "2"), #now.yard)
+	local usual = (Stats.petIncome(now, "5") + Stats.petIncome(now, "3") + Stats.petIncome(now, "2")) * 3600
+	check("what the stands had saved is paid", now.coins >= 2477 + 120 + usual * 0.99 and now.coins < 2477 + 120 + usual * 1.1, `{now.coins} {usual}`)
+	check(
+		"the guardian of the Moon comes",
+		now.guardians.Moon and now.pets["6"] == "MoonGuardian" and #now.yard == 4 and cat:GetAttribute("Guardian") == "6",
+		cat:GetAttribute("Guardian")
+	)
+	Mock.removePlayer(cat)
+	Mock.run(2)
+end
 
 section("rebirth")
 data.coins = 10
@@ -654,7 +774,7 @@ check("rebirth", ok and data.rebirths == 1 and data.coins == 0, err)
 check("coin rockets reset, gem rockets stay", not data.rockets.MiniExplorer and data.rockets.CosmicBeast and data.rocket == "StarterRocket")
 check("worlds and pets stay", data.worlds.Golden and next(data.pets) ~= nil)
 check("upgrades reset", next(data.upgrades) == nil)
-check("eggs and stands stay", count(data.eggs) == eggs and count(data.stands) > 0)
+check("eggs and the yard stay", count(data.eggs) == eggs and #data.yard > 0)
 check("permanent multiplier", Stats.incomeFactor(data) > income * 0.99, Stats.incomeFactor(data) / income)
 
 section("events")
@@ -671,13 +791,12 @@ for _ = 1, 900 do
 	if id and not seenEvents[id] then
 		seenEvents[id] = true
 		if id == "DoubleCoins" then
-			local saved0, base1 = Income.waiting(data), Stats.petIncome(data, "h")
-			check("double income", Income.event() == 2 and Income.rate(data, { pet = "h" }) == base1 * 2)
-			Mock.run(10)
-			local now = Income.waiting(data)
-			check("counted from the start of the event", near(now - saved0, Income.perSecond(data) * 10), now - saved0)
+			check("double income", Income.event() == 2 and Income.rate(data, "h") == Stats.petIncome(data, "h") * 2)
+			data.coins = 0
+			local paid, right = earned(10)
+			check("paid at once", paid > 0 and near(paid, right), `{paid} {right}`)
 			Mock.run(Mock.services.Workspace:GetAttribute("EventEnds") - Mock.now() + 1, 0.5)
-			check("kept after its end", Income.event() == 1 and Income.waiting(data) >= now, Income.waiting(data))
+			check("over after its end", Income.event() == 1 and Income.perSecond(data) == Income.usual(data))
 		elseif id == "MeteorShower" then
 			Mock.run(10)
 			local objects = Mock.services.Workspace.EventObjects:GetChildren()

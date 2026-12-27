@@ -3,8 +3,8 @@
 -- "top" = the end of the way, "land1.2" = seconds after the beginning of the landing,
 -- "look:x,y,z,tx,ty,tz" = a free camera, coordinates from the middle of the landing site (players appear at z = 36)
 -- RE_LEVEL = level of the base, RE_FIRST=1 = the very first flight of a new player, RE_HEIGHT = height of the flight in metres,
--- RE_BOOSTS = moments of the boosts ("0.3,0.6"), RE_PETS = pets on the stands ("LavaGolem/Fire,Treant"), RE_EGGS = eggs in the nest
--- "show2" = the camera shows the pet that has just been put on stand 2, "friend:LavaGolem/Fire" = this pet walks with the player
+-- RE_BOOSTS = moments of the boosts ("0.3,0.6"), RE_PETS = pets in the yard ("LavaGolem/Fire,Treant"), RE_EGGS = eggs in the nest
+-- "show2" = the camera shows pet 2 of the yard, "friend:LavaGolem/Fire" = this pet walks with the player
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Mock = require("./mock")
@@ -24,7 +24,6 @@ end)
 Mock.run(1)
 local services = Mock.services
 local player = Mock.addPlayer(101, "Nova")
-Mock.new("PlayerGui").Parent = player
 Mock.localPlayer = player
 services.Players.LocalPlayer = player
 services.GuiService.TopbarInset = roblox.Rect.new(0, 0, 1280, 36)
@@ -89,13 +88,16 @@ for text in string.gmatch(process.env.RE_PETS or "", "[^,]+") do
 	data.found[id] = true
 end
 if slot > 0 or process.env.RE_EGGS then
-	while serverContext.require(Mock.shared.Stats).stands(data) < slot do
+	while serverContext.require(Mock.shared.Stats).places(data) < slot do
 		data.base.level += 1
+	end
+	for id in data.worlds do
+		data.guardians[id] = true
 	end
 	Data.mark(player, "pets", "enchants", "eggs", "found", "base")
 	serverContext.require(server.Services.PetService).refresh(player)
 	for i = 1, slot do
-		ask("placePet", "f" .. i, tostring(i))
+		ask("placePet", "f" .. i, true)
 	end
 	Mock.run(60)
 end
@@ -137,7 +139,7 @@ for _, moment in { table.unpack(process.args, 4) } do
 	if string.match(moment, "^show%d+$") then
 		services.Workspace.CurrentCamera.CameraType = roblox.Enum.CameraType.Custom
 		Mock.task.spawn(function()
-			context.require(client.World.Yard).show(string.sub(moment, 5))
+			context.require(client.World.Yard).show("f" .. string.sub(moment, 5))
 		end)
 		step(1.7)
 		shoot(moment)

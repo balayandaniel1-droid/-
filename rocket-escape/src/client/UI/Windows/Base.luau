@@ -58,11 +58,24 @@ local function site(parent: Frame): () -> ()
 			end
 		end,
 	})
+	-- One more place for a pet, next to the switch for visitors.
+	local more = Kit.button({
+		name = "BuyPlace",
+		icon = "Paw",
+		color = Theme.Gold,
+		anchor = Vector2.new(0, 1),
+		position = UDim2.new(0, 8, 1, -8),
+		size = UDim2.new(0.55, -11, 0, if compact then 38 else 58),
+		textSize = if compact then 14 else 20,
+		always = true,
+		parent = panel,
+		onClick = Parts.buyPlace,
+	})
 	local visitors = Kit.button({
-		anchor = Vector2.new(0.5, 1),
-		position = UDim2.new(0.5, 0, 1, -8),
-		size = UDim2.new(1, -16, 0, if compact then 38 else 58),
-		textSize = if compact then 14 else 21,
+		anchor = Vector2.new(1, 1),
+		position = UDim2.new(1, -8, 1, -8),
+		size = UDim2.new(0.45, -11, 0, if compact then 38 else 58),
+		textSize = if compact then 13 else 17,
 		parent = panel,
 		onClick = function()
 			State.request("visitors", not State.data.base.visitors)
@@ -183,14 +196,15 @@ local function site(parent: Frame): () -> ()
 		local nextLevel = Base.Levels[base.level + 1]
 		level.Text = Locale.t("baseLevel", base.level)
 		-- Places for pets now and after the next level.
-		slots.Text = Locale.t("baseStands", Stats.stands(State.data))
-			.. if nextLevel then ` → {Stats.stands(State.data) + nextLevel.stands - Base.Levels[base.level].stands}` else ""
+		slots.Text = Locale.t("baseStands", Stats.places(State.data))
+			.. if nextLevel then ` → {Stats.places(State.data) + nextLevel.stands - Base.Levels[base.level].stands}` else ""
+		more.frame.Visible = Parts.placeButton(more, "+1: ")
 		if nextLevel then
 			upgrade:set({ text = Format.number(nextLevel.price), icon = "Coin", enabled = State.data.coins >= nextLevel.price })
 		else
 			upgrade:set({ text = Locale.t("max"), icon = "Crown", enabled = false })
 		end
-		visitors:set({ text = Locale.t(if base.visitors then "visitorsOn" else "visitorsOff"), icon = "People", color = if base.visitors then Theme.Violet else Theme.Dark })
+		visitors:set({ text = Locale.t(if base.visitors then "guestsOn" else "guestsOff"), icon = "People", color = if base.visitors then Theme.Violet else Theme.Dark })
 		for _, refresh in places do
 			refresh()
 		end

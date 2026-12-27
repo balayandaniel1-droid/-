@@ -1,7 +1,6 @@
 --!strict
--- The yards of all bases as this client sees them: pets on the stands, eggs in the nest, letters above them.
--- BaseService builds the stands and publishes who stands there (attributes Pets, Eggs and Open of a base).
--- On the own base a coin turns over every plate with savings: walking over it collects them.
+-- The yards of all bases as this client sees them: pets that walk around freely, eggs in the nest, letters above them.
+-- PetService publishes who lives there (attributes Pets and Eggs of a base); every client moves the pets on its own.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +10,6 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage.Shared
 local Eggs = require(Shared.Config.Eggs)
 local Enchants = require(Shared.Config.Enchants)
-local GameConfig = require(Shared.Config.GameConfig)
 local Pets = require(Shared.Config.Pets)
 local Rarity = require(Shared.Config.Rarity)
 local Format = require(Shared.Format)
@@ -31,12 +29,14 @@ local Sign = require(script.Parent.Sign)
 local player = Players.LocalPlayer
 local Yard = {}
 
-local TOP = 0.94 -- the surface of a stand
-local PLATE = CFrame.new(0, 0.4, -5.4) -- the coin plate in front of a stand
-local REACH = 3.2 -- studs from the middle of a plate
+local HALF = 19 -- studs from the middle of the yard to its fence, less the room for a pet
+local FLOOR = 0.25 -- the grass of the yard above the point in its middle
 local DRAWN, MOVING = 330, 150 -- from how far the pets of other bases are drawn, from how far they move
-local FALL = 0.45 -- seconds a new pet falls onto its stand
-local ROOM = 5.2 -- the largest radius of an aura on a stand
+local FALL = 0.45 -- seconds a new pet falls into the yard
+local NEAR = 11 -- a resting pet looks at its owner from this distance
+local FEW, SMALL = 8, 0.58 -- more pets than FEW are drawn smaller and smaller, down to SMALL
+local BIG = 0.8
+local GIANT = 11 -- studs, no pet is wider or taller than this
 -- Eggs in the nest, the best one in the middle.
 local NEST = {
 	CFrame.new(0, 0.55, 0),
@@ -46,29 +46,37 @@ local NEST = {
 	CFrame.new(1, 0.35, 1.6) * CFrame.Angles(0.35, 0, -0.2),
 }
 
-type Stand = {
-	index: number,
-	spot: BasePart,
-	key: string?, -- "LavaGolem/Fire": what the base publishes
-	id: string?,
+type Walker = {
+	uid: string,
+	key: string, -- "LavaGolem/Fire": what the base publishes
+	pet: Pets.Pet,
 	enchant: string?,
-	model: Model?,
+	model: Model,
+	scale: number,
 	look: Enchanted.Look?,
-	disc: Part?,
-	label: BillboardGui?,
-	income: TextLabel?,
-	coin: Model?,
-	saved: BillboardGui?,
-	savedText: TextLabel?,
+	disc: Part,
+	label: BillboardGui,
+	income: TextLabel,
+	radius: number,
+	motion: PetFollow.Motion,
+	-- where it is, in the space of the yard
+	x: number,
+	z: number,
+	heading: number,
+	speed: number,
+	pace: number,
+	goalX: number,
+	goalZ: number,
+	rest: number, -- walks again after this time
 	born: number,
-	asked: number,
 }
 type Site = {
 	base: Instance,
-	center: Vector3,
+	middle: CFrame,
 	own: boolean,
 	drawn: boolean,
-	stands: { Stand },
+	scale: number,
+	walkers: { [string]: Walker },
 	nest: BasePart?,
 	eggs: { Model },
 	eggKey: string,
@@ -78,6 +86,7 @@ type Site = {
 local sites: { Site } = {}
 local folder = Instance.new("Folder")
 folder.Name = "Yards"
+local rng = Random.new()
 
 local function decode(value: any): { [any]: any }
 	local ok, list = pcall(function()
@@ -87,92 +96,156 @@ local function decode(value: any): { [any]: any }
 end
 
 ---------------------------------------------------------------- pets
-local function clearStand(stand: Stand)
-	for _, item in { stand.model, stand.disc, stand.label, stand.coin, stand.saved } :: { any } do
-		item:Destroy()
+local function remove(site: Site, walker: Walker)
+	if walker.look then
+		walker.look.destroy()
 	end
-	if stand.look then
-		stand.look.destroy()
-	end
-	stand.key, stand.id, stand.enchant, stand.look = nil, nil, nil, nil
-	stand.model, stand.disc, stand.label, stand.income = nil, nil, nil, nil
-	stand.coin, stand.saved, stand.savedText = nil, nil, nil
+	walker.model:Destroy()
+	walker.disc:Destroy()
+	walker.label:Destroy()
+	site.walkers[walker.uid] = nil
 end
 
-local function place(stand: Stand, t: number): CFrame
-	local motion = PetFollow.motion(stand.id or "")
-	local fall = math.max(0, 1 - (t - stand.born) / FALL)
-	return stand.spot.CFrame * CFrame.new(0, TOP + motion.y * 0.5 + 9 * fall * fall, 0) * motion.move(t + stand.index * 1.7, 5)
+local function height(walker: Walker, now: number): number
+	local fall = math.max(0, 1 - (now - walker.born) / FALL)
+	return FLOOR + walker.motion.y * walker.scale + 14 * fall * fall
 end
 
-local function fillStand(stand: Stand, key: string, own: boolean, again: boolean)
+local function add(site: Site, uid: string, key: string, before: Walker?)
 	local id, enchantId = Enchants.split(key)
 	local pet = Pets.ById[id]
-	local info = Models.info(id)
+	local info = pet and Models.info(pet.model)
 	if not pet or not info then
 		return
 	end
-	stand.key, stand.id, stand.enchant = key, id, enchantId
-	stand.born = if again then 0 else os.clock()
-	local model = Models.create(id, place(stand, os.clock()), { dynamic = true, parent = folder })
-	stand.model = model
-	if enchantId then
-		stand.look = Enchanted.dress(enchantId, model, info.size, ROOM, folder)
-	end
+	local scale = math.min(site.scale, GIANT / math.max(info.size.X, info.size.Y, info.size.Z))
+	local size = info.size * scale
 	local color = Rarity.Color[pet.rarity]
+	local radius = math.clamp(math.max(size.X, size.Z) / 2, 1.5, 5)
+	local model = Models.create(pet.model, site.middle, { dynamic = true, scale = scale, parent = folder })
+	model:SetAttribute("Pet", uid)
+	local root = model.PrimaryPart :: BasePart
+
 	local disc = Instance.new("Part")
 	disc.Name = "RarityDisc"
 	disc.Shape = Enum.PartType.Cylinder
-	disc.Size = Vector3.new(0.12, 4.2, 4.2)
-	disc.CFrame = stand.spot.CFrame * CFrame.new(0, TOP, 0) * CFrame.Angles(0, 0, math.rad(90))
+	disc.Size = Vector3.new(0.1, radius * 1.7, radius * 1.7)
 	disc.Color = color
-	disc.Material = Enum.Material.Neon
-	disc.Transparency = 0.25
+	disc.Material = Enum.Material.SmoothPlastic
+	disc.Transparency = 0.45
 	disc.Anchored = true
 	disc.CanCollide = false
 	disc.CanTouch = false
 	disc.CanQuery = false
 	disc.CastShadow = false
 	disc.Parent = folder
-	stand.disc = disc
 
-	local height = TOP + PetFollow.motion(id).y * 0.5 + info.size.Y + 1.9
 	-- Name, rarity, enchantment, income.
 	local enchant = Enchants.ById[enchantId or ""]
-	local tall = if enchant then 3.6 else 2.7
-	local label = Sign.new(stand.spot, "Pet" .. stand.index, 8.4, tall, 48, Vector3.new(0, height + (tall - 2.7) / 2, 0))
-	Sign.line(label, 0, 1.13 / tall, Theme.White, true).Text = Locale.pick(pet.name)
-	Sign.line(label, 1.13 / tall, 0.7 / tall, Parts.rarityColor(pet.rarity)).Text = Locale.t("rarity" .. pet.rarity)
+	local tall = if enchant then 3.4 else 2.5
+	local motion = PetFollow.motion(pet.model)
+	local label = Sign.new(root, "Pet" .. uid, 8, tall, if site.own then 75 else 45, Vector3.new(0, size.Y + tall / 2 + 0.7, 0))
+	Sign.line(label, 0, 1.05 / tall, Theme.White, true).Text = Locale.pick(pet.name)
+	Sign.line(label, 1.05 / tall, 0.62 / tall, Parts.rarityColor(pet.rarity)).Text = Locale.t("rarity" .. pet.rarity)
 	if enchant then
-		Sign.line(label, 1.83 / tall, 0.9 / tall, Parts.enchantColor(enchant), true).Text = Parts.enchant(enchant)
+		Sign.line(label, 1.7 / tall, 0.85 / tall, Parts.enchantColor(enchant), true).Text = Parts.enchant(enchant)
 	end
-	stand.income = Sign.line(label, 1 - 0.87 / tall, 0.87 / tall, Theme.Coin, true)
-	stand.label = label
-	if own then
-		local at = (stand.spot.CFrame * PLATE).Position - stand.spot.Position
-		local saved = Sign.new(stand.spot, "Coins" .. stand.index, 5, 1.35, 60, at + Vector3.new(0, 3.5, 0))
-		stand.savedText = Sign.line(saved, 0, 1, Theme.Yellow, true)
-		stand.saved = saved
-		stand.coin = Models.create("Coin", CFrame.new(0, -500, 0), { dynamic = true, scale = 0.42, shadow = false, parent = folder })
+	site.walkers[uid] = {
+		uid = uid,
+		key = key,
+		pet = pet,
+		enchant = enchantId,
+		model = model,
+		scale = scale,
+		look = if enchantId then Enchanted.dress(enchantId, model, size, radius + 0.6, folder) else nil,
+		disc = disc,
+		label = label,
+		income = Sign.line(label, 1 - 0.82 / tall, 0.82 / tall, Theme.Coin, true),
+		radius = radius,
+		motion = motion,
+		x = if before then before.x else rng:NextNumber(-HALF, HALF) * 0.8,
+		z = if before then before.z else rng:NextNumber(-HALF, HALF) * 0.8,
+		heading = if before then before.heading else rng:NextNumber(0, 2 * math.pi),
+		speed = 0,
+		pace = 0,
+		goalX = if before then before.goalX else 0,
+		goalZ = if before then before.goalZ else 0,
+		rest = os.clock() + rng:NextNumber(0.4, 2),
+		-- A new enchantment or size: the pet is already there, it does not fall down again.
+		born = if before then 0 else os.clock(),
+	}
+end
+
+-- One step of all pets of a yard.
+local function walk(site: Site, now: number, dt: number, eye: Vector3?)
+	local list: { Walker } = {}
+	for _, walker in site.walkers do
+		table.insert(list, walker)
+	end
+	local visitor = if eye then site.middle:PointToObjectSpace(eye) else nil
+	for i, walker in list do
+		local limit = HALF - walker.radius * 0.4
+		local dx, dz = walker.goalX - walker.x, walker.goalZ - walker.z
+		local far = math.sqrt(dx * dx + dz * dz)
+		local wanted = 0
+		local face: number? = nil
+		if now < walker.rest then
+			if visitor then
+				local vx, vz = visitor.X - walker.x, visitor.Z - walker.z
+				if vx * vx + vz * vz < NEAR * NEAR then
+					face = math.atan2(-vx, -vz)
+				end
+			end
+		elseif far < 1.2 or walker.pace == 0 then
+			-- There. Rest for a while or run on to the next place.
+			walker.goalX, walker.goalZ = rng:NextNumber(-limit, limit), rng:NextNumber(-limit, limit)
+			walker.rest = if walker.pace > 0 and rng:NextNumber() < 0.55 then now + rng:NextNumber(0.8, 3.5) else now
+			walker.pace = if rng:NextNumber() < 0.3 then rng:NextNumber(12, 16) else rng:NextNumber(5, 8.5)
+		else
+			wanted = walker.pace * math.min(1, 0.35 + far / 5)
+			face = math.atan2(-dx, -dz)
+		end
+		walker.speed += (wanted - walker.speed) * (1 - math.exp(-5 * dt))
+		if face then
+			local difference = (face - walker.heading + math.pi) % (2 * math.pi) - math.pi
+			walker.heading += difference * (1 - math.exp(-5 * dt))
+		end
+		walker.x -= math.sin(walker.heading) * walker.speed * dt
+		walker.z -= math.cos(walker.heading) * walker.speed * dt
+		-- Pets do not walk through each other.
+		for k = i + 1, #list do
+			local other = list[k]
+			local ox, oz = other.x - walker.x, other.z - walker.z
+			local room = (walker.radius + other.radius) * 0.85
+			local distance = math.sqrt(ox * ox + oz * oz)
+			if distance < room then
+				local push = (room - distance) * math.min(1, 4 * dt) / 2
+				local nx, nz = if distance > 0.05 then ox / distance else 1, if distance > 0.05 then oz / distance else 0
+				walker.x -= nx * push
+				walker.z -= nz * push
+				other.x += nx * push
+				other.z += nz * push
+			end
+		end
+		walker.x = math.clamp(walker.x, -limit, limit)
+		walker.z = math.clamp(walker.z, -limit, limit)
+	end
+	for _, walker in list do
+		local spot = site.middle * CFrame.new(walker.x, 0, walker.z)
+		Models.move(walker.model, spot * CFrame.new(0, height(walker, now), 0) * CFrame.Angles(0, walker.heading, 0) * walker.motion.move(now + walker.radius * 3, walker.speed))
+		walker.disc.CFrame = spot * CFrame.new(0, FLOOR, 0) * CFrame.Angles(0, 0, math.rad(90))
+		if walker.look then
+			walker.look.move(spot * CFrame.new(0, FLOOR, 0), now)
+		end
 	end
 end
 
--- Income of a pet and the savings of the own stands. The base publishes only the pets, so the
--- income of guests is not known exactly: their labels show what the pet earns without upgrades.
+-- The base publishes only the pets, so the income of guests is not known exactly: their labels show what
+-- the pet earns without upgrades.
 local function numbers(site: Site)
-	local data = State.data
-	local now = Income.now()
-	for _, stand in site.stands do
-		local pet = Pets.ById[stand.id or ""]
-		if pet and stand.income then
-			local entry = if site.own then data.stands[tostring(stand.index)] else nil
-			local rate = if entry then Income.rate(data, entry) else pet.income * Enchants.factor(stand.enchant)
-			stand.income.Text = Locale.t("perSecond", Format.number(rate))
-			local saved = if entry then math.floor(Income.saved(data, entry, now)) else 0
-			if stand.savedText then
-				stand.savedText.Text = if saved > 0 then Format.number(saved) else ""
-			end
-		end
+	for uid, walker in site.walkers do
+		local rate = if site.own then Income.rate(State.data, uid) else walker.pet.income * Enchants.factor(walker.enchant)
+		walker.income.Text = Locale.t("perSecond", Format.number(rate))
 	end
 end
 
@@ -206,39 +279,44 @@ local function eggs(site: Site)
 end
 
 ---------------------------------------------------------------- bases
+local function clear(site: Site)
+	for _, walker in table.clone(site.walkers) do
+		remove(site, walker)
+	end
+end
+
 local function refresh(site: Site)
 	local base = site.base
 	local own = base:GetAttribute("Owner") == player.UserId
 	if own ~= site.own then
 		site.own = own
-		for _, stand in site.stands do
-			clearStand(stand)
-		end
+		clear(site)
 		if site.hint then
 			site.hint:Destroy()
 			site.hint, site.hintText = nil, nil
 		end
 	end
-	local open = base:GetAttribute("Open")
 	local value = base:GetAttribute("Pets")
 	local pets = if site.drawn and type(value) == "string" then decode(value) else {}
-	for _, stand in site.stands do
-		local key = pets[tostring(stand.index)]
-		if key ~= stand.key then
-			-- A new enchantment: the pet is already standing there, it does not fall down again.
-			local again = type(key) == "string" and stand.id == Enchants.split(key)
-			clearStand(stand)
+	local count = 0
+	for _ in pets do
+		count += 1
+	end
+	local scale = math.max(SMALL, BIG - math.max(0, count - FEW) * 0.02)
+	local sized = math.abs(scale - site.scale) > 0.001
+	site.scale = scale
+	for uid, walker in table.clone(site.walkers) do
+		local key = pets[uid]
+		if key ~= walker.key or sized then
+			remove(site, walker)
 			if type(key) == "string" then
-				fillStand(stand, key, own, again)
+				add(site, uid, key, walker)
 			end
 		end
-		-- Only the owner chooses pets; a closed place leads to the window of the base.
-		local prompt = stand.spot:FindFirstChildOfClass("ProximityPrompt")
-		if prompt then
-			local closed = stand.index > (if type(open) == "number" then open else 0)
-			prompt.Enabled = own
-			prompt:SetAttribute("en", if closed then "Unlock" else "Choose a pet")
-			prompt:SetAttribute("ru", if closed then "Открыть место" else "Выбрать питомца")
+	end
+	for uid, key in pets do
+		if type(key) == "string" and not site.walkers[uid] then
+			add(site, uid, key)
 		end
 	end
 	local prompt = site.nest and site.nest:FindFirstChildOfClass("ProximityPrompt")
@@ -258,135 +336,46 @@ local function ownSite(): Site?
 	return nil
 end
 
--- true when the place of the own yard still has to be opened
-function Yard.closed(slot: string): boolean
-	local site = ownSite()
-	local open = site and site.base:GetAttribute("Open")
-	return (tonumber(slot) or 0) > (if type(open) == "number" then open else GameConfig.STANDS)
-end
-
--- true when the player is not on the own base
-function Yard.away(): boolean
-	local site, character = ownSite(), player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	return site ~= nil and root ~= nil and root:IsA("BasePart") and (root.Position - site.center).Magnitude > 125
-end
-
 local function rootPart(): BasePart?
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	return if root and root:IsA("BasePart") then root else nil
 end
 
----------------------------------------------------------------- collecting
+-- true when the player is not on the own base
+function Yard.away(): boolean
+	local site, root = ownSite(), rootPart()
+	return site ~= nil and root ~= nil and (root.Position - site.middle.Position).Magnitude > 125
+end
+
+---------------------------------------------------------------- coins jump out of the pets while they earn
 type Piece = { model: Model, from: Vector3, speed: Vector3, born: number }
 local pieces: { Piece } = {}
 local THROW, GRAVITY = 0.75, 60
+local SEEN = 90 -- studs from the camera
 
--- "+120" rises from the plate and coins jump out of it.
-local function burst(at: Vector3, spot: BasePart, coins: number)
-	local gui = Sign.new(spot, "Collected", 7, 2, 120, at - spot.Position + Vector3.new(0, 4, 0))
-	Sign.line(gui, 0, 1, Theme.Yellow, true).Text = "+" .. Format.number(coins)
-	Kit.tween(gui, 0.8, { StudsOffsetWorldSpace = gui.StudsOffsetWorldSpace + Vector3.new(0, 4, 0) })
-	task.delay(0.8, function()
-		gui:Destroy()
-	end)
-	for i = 1, 7 do
-		local angle = i / 7 * 2 * math.pi
-		table.insert(pieces, {
-			model = Models.create("Coin", CFrame.new(at), { dynamic = true, scale = 0.3, shadow = false, parent = folder }),
-			from = at,
-			speed = Vector3.new(math.cos(angle) * 7, 20 + (i % 3) * 3, math.sin(angle) * 7),
-			born = os.clock(),
-		})
+local function pay(site: Site)
+	local list: { Walker } = {}
+	for _, walker in site.walkers do
+		table.insert(list, walker)
 	end
-end
-
-local function collect(root: BasePart, site: Site)
-	local now = os.clock()
-	for _, stand in site.stands do
-		local entry = State.data.stands[tostring(stand.index)]
-		if entry and stand.id and stand.asked < now then
-			local at = (stand.spot.CFrame * PLATE).Position
-			local offset = root.Position - at
-			if Vector2.new(offset.X, offset.Z).Magnitude < REACH and math.abs(offset.Y) < 8 and Income.saved(State.data, entry, Income.now()) >= 1 then
-				stand.asked = now + 0.8
-				task.spawn(function()
-					local ok, coins = State.request("collect", tostring(stand.index))
-					if ok then
-						Sound.play("coin")
-						burst(at, stand.spot, coins)
-					end
-				end)
-			end
+	local walker = if #list > 0 then list[rng:NextInteger(1, #list)] else nil
+	local root = walker and walker.model.PrimaryPart
+	if walker and root then
+		for i = 1, 2 do
+			local angle = rng:NextNumber(0, 2 * math.pi)
+			local from = root.Position + Vector3.new(0, walker.radius + 1.5, 0)
+			table.insert(pieces, {
+				model = Models.create("Coin", CFrame.new(from), { dynamic = true, scale = 0.3, shadow = false, parent = folder }),
+				from = from,
+				speed = Vector3.new(math.cos(angle) * 6, 17 + i * 3, math.sin(angle) * 6),
+				born = os.clock(),
+			})
 		end
 	end
 end
 
----------------------------------------------------------------- a look at a new pet
-local showing = 0
--- The camera turns to a stand for a moment and comes back.
-function Yard.show(slot: string)
-	local site, camera, root = ownSite(), Workspace.CurrentCamera, rootPart()
-	local stand = site and site.stands[tonumber(slot) or 0]
-	if not stand or not camera or not root or player:GetAttribute("Flying") or camera.CameraType ~= Enum.CameraType.Custom then
-		return
-	elseif (stand.spot.Position - root.Position).Magnitude > MOVING then
-		return
-	end
-	showing += 1
-	local turn = showing
-	local before = camera.CFrame
-	camera.CameraType = Enum.CameraType.Scriptable
-	stand.born = os.clock() + 0.5
-	-- Close, between the neighbours: farther away the launch tower and the tanks are in front of the first row.
-	-- Every fourth stand is at the fence, there the camera comes from the other side.
-	local side = if stand.index % 4 == 0 then -6 else 6
-	local goal = CFrame.lookAt((stand.spot.CFrame * CFrame.new(side, 7.5, -10.5)).Position, (stand.spot.CFrame * CFrame.new(0, 4.6, 0)).Position)
-	Kit.tween(camera, 0.5, { CFrame = goal })
-	task.wait(0.5 + FALL)
-	Sound.play("equip", 0.8)
-	task.wait(1.1)
-	-- A flight may have taken the camera meanwhile.
-	if turn == showing and not player:GetAttribute("Flying") then
-		Kit.tween(camera, 0.35, { CFrame = before })
-		task.wait(0.36)
-		if not player:GetAttribute("Flying") then
-			camera.CameraType = Enum.CameraType.Custom
-		end
-	end
-end
-
----------------------------------------------------------------- every frame
-local function update()
-	local camera = Workspace.CurrentCamera
-	if not camera then
-		return
-	end
-	local now = os.clock()
-	for _, site in sites do
-		if site.drawn and (site.center - camera.CFrame.Position).Magnitude < MOVING then
-			for _, stand in site.stands do
-				if stand.model then
-					Models.move(stand.model, place(stand, now))
-				end
-				if stand.look then
-					stand.look.move(stand.spot.CFrame * CFrame.new(0, TOP, 0), now)
-				end
-				if stand.coin and stand.savedText then
-					local visible = stand.savedText.Text ~= ""
-					local lift = 1.9 + math.sin(now * 2.4 + stand.index) * 0.25
-					Models.move(stand.coin, if visible then stand.spot.CFrame * PLATE * CFrame.new(0, lift, 0) * CFrame.Angles(0, now * 2.2, 0) else CFrame.new(0, -500, 0))
-				end
-			end
-			-- The next egg to open cannot wait.
-			local first, nest = site.eggs[1], site.nest
-			if first and nest then
-				local shake = if site.own then math.max(0, math.sin(now * 1.6)) ^ 6 * math.sin(now * 38) * 0.16 else 0
-				Models.move(first, nest.CFrame * NEST[1] * CFrame.Angles(0, 0, shake))
-			end
-		end
-	end
+local function fly(now: number)
 	for i = #pieces, 1, -1 do
 		local piece = pieces[i]
 		local t = now - piece.born
@@ -400,48 +389,83 @@ local function update()
 	end
 end
 
+---------------------------------------------------------------- a look at a new pet
+local showing = 0
+-- The camera turns to a pet for a moment and comes back.
+function Yard.show(uid: string)
+	local site, camera, root = ownSite(), Workspace.CurrentCamera, rootPart()
+	local walker = site and site.walkers[uid]
+	if not site or not walker or not camera or not root or player:GetAttribute("Flying") or camera.CameraType ~= Enum.CameraType.Custom then
+		return
+	elseif (site.middle.Position - root.Position).Magnitude > MOVING then
+		return
+	end
+	showing += 1
+	local turn = showing
+	local before = camera.CFrame
+	camera.CameraType = Enum.CameraType.Scriptable
+	-- It lands in the middle and looks at the camera, which stands at the side of the rocket.
+	walker.x, walker.z, walker.heading, walker.speed = 0, 0, math.rad(60), 0
+	walker.born = os.clock() + 0.5
+	walker.rest = walker.born + 2.2
+	local eye = site.middle * CFrame.Angles(0, math.rad(60), 0) * CFrame.new(3, 6.5, -13)
+	Kit.tween(camera, 0.5, { CFrame = CFrame.lookAt(eye.Position, (site.middle * CFrame.new(0, 3.6, 0)).Position) })
+	task.wait(0.5 + FALL)
+	Sound.play("equip", 0.8)
+	task.wait(1.2)
+	-- A flight may have taken the camera meanwhile.
+	if turn == showing and not player:GetAttribute("Flying") then
+		Kit.tween(camera, 0.35, { CFrame = before })
+		task.wait(0.36)
+		if not player:GetAttribute("Flying") then
+			camera.CameraType = Enum.CameraType.Custom
+		end
+	end
+end
+
+---------------------------------------------------------------- every frame
+local function update(dt: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local now = os.clock()
+	local root = rootPart()
+	for _, site in sites do
+		if site.drawn and (site.middle.Position - camera.CFrame.Position).Magnitude < MOVING then
+			walk(site, now, math.min(dt, 0.1), if root then root.Position else nil)
+			-- The next egg to open cannot wait.
+			local first, nest = site.eggs[1], site.nest
+			if first and nest then
+				local shake = if site.own then math.max(0, math.sin(now * 1.6)) ^ 6 * math.sin(now * 38) * 0.16 else 0
+				Models.move(first, nest.CFrame * NEST[1] * CFrame.Angles(0, 0, shake))
+			end
+		end
+	end
+	fly(now)
+end
+
 function Yard.start()
 	folder.Parent = Workspace
 	local map = Workspace:WaitForChild("Map")
 	for _, base in map:WaitForChild("PersonalBases"):GetChildren() do
-		local center, stands, nest = base:FindFirstChild("Yard"), base:FindFirstChild("Stands"), base:FindFirstChild("EggNest")
-		if center and center:IsA("BasePart") and stands then
+		local middle, nest = base:FindFirstChild("Yard"), base:FindFirstChild("EggNest")
+		if middle and middle:IsA("BasePart") then
 			local site: Site = {
 				base = base,
-				center = center.Position,
+				middle = middle.CFrame,
 				own = false,
 				drawn = false,
-				stands = {},
+				scale = BIG,
+				walkers = {},
 				nest = if nest and nest:IsA("BasePart") then nest else nil,
 				eggs = {},
 				eggKey = "",
 				hint = nil,
 				hintText = nil,
 			}
-			for i = 1, GameConfig.STANDS do
-				local spot = stands:FindFirstChild(tostring(i))
-				if spot and spot:IsA("BasePart") then
-					table.insert(site.stands, {
-						index = i,
-						spot = spot,
-						key = nil,
-						id = nil,
-						enchant = nil,
-						model = nil,
-						look = nil,
-						disc = nil,
-						label = nil,
-						income = nil,
-						coin = nil,
-						saved = nil,
-						savedText = nil,
-						born = 0,
-						asked = 0,
-					})
-				end
-			end
 			table.insert(sites, site)
-			for _, name in { "Owner", "Pets", "Eggs", "Open" } do
+			for _, name in { "Owner", "Pets", "Eggs" } do
 				base:GetAttributeChangedSignal(name):Connect(function()
 					refresh(site)
 				end)
@@ -450,45 +474,43 @@ function Yard.start()
 		end
 	end
 	local language = Locale.language()
-	State.changed:connect(function()
-		-- Another language: all letters are written anew.
-		local anew = Locale.language() ~= language
-		language = Locale.language()
-		for _, site in sites do
-			if anew then
-				for _, stand in site.stands do
-					clearStand(stand)
-				end
-			end
-			if anew or site.own then
+	State.changed:connect(function(fields)
+		if fields.settings and Locale.language() ~= language then
+			language = Locale.language()
+			for _, site in sites do
+				clear(site) -- all letters are written anew
 				refresh(site)
 			end
 		end
+		local site = ownSite()
+		if site and fields.eggs then
+			refresh(site)
+		end
 	end)
 	RunService.PreRender:Connect(update)
-	local quick, slow = 0, 0
+	local slow, second = 0, 0
 	RunService.Heartbeat:Connect(function(dt)
-		quick += dt
 		slow += dt
-		if quick > 0.12 then
-			quick = 0
-			local root, site = rootPart(), ownSite()
-			if root and site and State.data and not player:GetAttribute("Flying") then
-				collect(root, site)
-			end
-		end
+		second += dt
+		local camera = Workspace.CurrentCamera
+		local eye = if camera then camera.CFrame.Position else Vector3.zero
 		if slow > 0.5 then
 			slow = 0
-			local camera = Workspace.CurrentCamera
 			for _, site in sites do
-				local distance = if camera then (site.center - camera.CFrame.Position).Magnitude else 0
-				local drawn = site.own or distance < DRAWN + (if site.drawn then 40 else 0)
+				local drawn = site.own or (site.middle.Position - eye).Magnitude < DRAWN + (if site.drawn then 40 else 0)
 				if drawn ~= site.drawn then
 					site.drawn = drawn
 					refresh(site)
 				elseif site.own then
 					numbers(site)
 				end
+			end
+		end
+		if second > 1 then
+			second = 0
+			local site = ownSite()
+			if site and (site.middle.Position - eye).Magnitude < SEEN then
+				pay(site)
 			end
 		end
 	end)

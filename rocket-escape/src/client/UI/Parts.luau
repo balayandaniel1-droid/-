@@ -2,14 +2,19 @@
 -- Pieces used by several windows: money, rewards, prices, colours of rarities and worlds, confetti.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Base = require(Shared.Config.Base)
 local Eggs = require(Shared.Config.Eggs)
 local Enchants = require(Shared.Config.Enchants)
+local GameConfig = require(Shared.Config.GameConfig)
 local Format = require(Shared.Format)
 local Income = require(Shared.Income)
+local Stats = require(Shared.Stats)
 local Rarity = require(Shared.Config.Rarity)
+local Worlds = require(Shared.Config.Worlds)
 local Client = script.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
+local Sound = require(Client.Core.Sound)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
 
@@ -76,6 +81,23 @@ function Parts.money(height: number, props: { [any]: any }, earning: boolean?): 
 		end
 end
 
+-- One more place in the yard: price on the button; false when there are no more to buy.
+function Parts.placeButton(button: Kit.Button, before: string?): boolean
+	local data = State.data
+	if data.base.extra >= Base.EXTRA or Stats.places(data) >= GameConfig.PLACES then
+		return false
+	end
+	local price = Base.extraPrice(data.base.extra)
+	button:set({ text = (before or "") .. Format.number(price), enabled = data.coins >= price })
+	return true
+end
+
+function Parts.buyPlace()
+	if State.request("buyPlace") then
+		Sound.play("rebirth")
+	end
+end
+
 Kit.balance = function(header: Frame): () -> ()
 	local height = if Kit.compact then 25 else 34
 	local _, update = Parts.money(height, {
@@ -137,7 +159,8 @@ end
 -- Colour of the cards that belong to a world.
 local WORLD: { [string]: Color3 } = { Earth = Theme.Lime, Moon = Theme.Grey, Mars = Theme.Orange, Crystal = Theme.Violet, Ice = Theme.Blue, Golden = Theme.Gold }
 function Parts.worldColor(id: string): Color3
-	return WORLD[id] or Theme.Blue
+	local world = Worlds.ById[id]
+	return WORLD[id] or (if world then world.color else Theme.Blue)
 end
 
 -- "28%", "1.8%", "0.02%"

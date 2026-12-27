@@ -306,23 +306,52 @@ local LOOK = CFrame.Angles(0, math.rad(-28), 0) * CFrame.Angles(math.rad(14), 0,
 -- options: spin (slow rotation, without the outline), silhouette (locked item), enchant (id: the pet glows in its colour,
 -- together with spin it also wears the aura)
 type Icon = { spin: boolean?, silhouette: boolean?, enchant: string? }
-function Kit.icon(name: string, props: Props?, options: Icon?): ViewportFrame
-	local settings: Icon = options or {}
-	local flat = Models.info("Sticker" .. name)
-	local view = new("ViewportFrame", {
-		Name = "Icon_" .. name,
-		BackgroundTransparency = 1,
-		Ambient = if flat then Theme.White else Color3.fromRGB(160, 162, 185),
-		LightColor = if flat then Color3.new() else Color3.fromRGB(255, 250, 240),
-		LightDirection = Vector3.new(0.5, -1, 0.7),
-		Size = UDim2.fromOffset(40, 40),
-	})
-	for key, value in props or {} do
-		view[key] = value
+
+-- Pictures of a list are drawn when they come near the part of it that is on the screen:
+-- a list of a hundred eggs opens at once and loads only what is seen.
+type Waiting = { view: ViewportFrame, list: ScrollingFrame, draw: () -> () }
+local waiting: { Waiting } = {}
+local function onScreen(item: Instance): boolean
+	local at: Instance? = item
+	while at and not at:IsA("ScreenGui") do
+		if at:IsA("GuiObject") and not at.Visible then
+			return false
+		end
+		at = at.Parent
 	end
+	return at ~= nil
+end
+local function reveal()
+	if #waiting == 0 then
+		return
+	end
+	local seen: { [ScrollingFrame]: boolean } = {}
+	for i = #waiting, 1, -1 do
+		local entry = waiting[i]
+		local list = entry.list
+		if not entry.view:IsDescendantOf(list) then
+			table.remove(waiting, i)
+			continue
+		end
+		if seen[list] == nil then
+			seen[list] = onScreen(list)
+		end
+		if seen[list] then
+			local offset, size = entry.view.AbsolutePosition - list.AbsolutePosition, list.AbsoluteSize
+			local picture = entry.view.AbsoluteSize
+			if offset.Y < size.Y * 1.5 and offset.Y + picture.Y > size.Y * -0.5 and offset.X < size.X * 1.5 and offset.X + picture.X > size.X * -0.5 then
+				table.remove(waiting, i)
+				entry.draw()
+			end
+		end
+	end
+end
+
+local function picture(view: ViewportFrame, name: string, settings: Icon)
+	local flat = Models.info("Sticker" .. name)
 	local info = flat or Models.info(name)
 	if not info then
-		return view
+		return
 	end
 	view:SetAttribute("Model", if flat then "Sticker" .. name else name)
 	view:SetAttribute("Look", if settings.silhouette then "silhouette" elseif settings.spin then "spin" else "")
@@ -335,28 +364,38 @@ function Kit.icon(name: string, props: Props?, options: Icon?): ViewportFrame
 		Models.create("Sticker" .. name, CFrame.identity, { parent = view })
 		local distance = math.max(size.X, size.Y) / 2 / math.tan(math.rad(FLAT_FOV / 2)) * 1.03 + size.Z / 2
 		camera.CFrame = CFrame.lookAt(center - Vector3.new(0, 0, distance), center)
-		return view
+		return
 	end
 	if info.icon and not settings.spin then
 		if not settings.silhouette then
-			local model = Models.create(name, CFrame.identity, { parent = view })
-			if enchant then
-				Enchanted.paint(Enchanted.glowing(model), Enchanted.color(enchant, 0))
-			end
+			Models.create(name, CFrame.identity, {
+				parent = view,
+				ready = function(model)
+					if enchant then
+						Enchanted.paint(Enchanted.glowing(model), Enchanted.color(enchant, 0))
+					end
+				end,
+			})
 		end
 		Models.create("Edge" .. name, CFrame.identity, { parent = view })
 		camera.CFrame = CFrame.lookAt(info.icon, info.icon + LOOK:VectorToWorldSpace(Vector3.zAxis))
-		return view
+		return
 	end
-	local model = Models.create(name, CFrame.identity, { parent = view })
-	local radius = math.max(size.Y, math.sqrt(size.X * size.X + size.Z * size.Z) * 0.92) / 2
 	local glowing: { PartOperation }? = nil
+	Models.create(name, CFrame.identity, {
+		parent = view,
+		ready = function(model)
+			if enchant then
+				local parts = Enchanted.glowing(model)
+				Enchanted.paint(parts, Enchanted.color(enchant, 0))
+				if Enchanted.changes(enchant) then
+					glowing = parts
+				end
+			end
+		end,
+	})
+	local radius = math.max(size.Y, math.sqrt(size.X * size.X + size.Z * size.Z) * 0.92) / 2
 	if enchant then
-		local parts = Enchanted.glowing(model)
-		Enchanted.paint(parts, Enchanted.color(enchant, 0))
-		if Enchanted.changes(enchant) then
-			glowing = parts
-		end
 		local ground = CFrame.new(center.X, center.Y - size.Y / 2, center.Z)
 		Models.create("Aura" .. enchant, ground, { parent = view, scale = Enchanted.scale(size, math.huge) })
 		radius *= 1.12
@@ -382,6 +421,34 @@ function Kit.icon(name: string, props: Props?, options: Icon?): ViewportFrame
 				end
 			end
 		end)
+	end
+end
+
+function Kit.icon(name: string, props: Props?, options: Icon?): ViewportFrame
+	local settings: Icon = options or {}
+	local flat = Models.info("Sticker" .. name)
+	local view = new("ViewportFrame", {
+		Name = "Icon_" .. name,
+		BackgroundTransparency = 1,
+		Ambient = if flat then Theme.White else Color3.fromRGB(160, 162, 185),
+		LightColor = if flat then Color3.new() else Color3.fromRGB(255, 250, 240),
+		LightDirection = Vector3.new(0.5, -1, 0.7),
+		Size = UDim2.fromOffset(40, 40),
+	})
+	for key, value in props or {} do
+		view[key] = value
+	end
+	local list = if settings.spin then nil else view:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if list then
+		table.insert(waiting, {
+			view = view,
+			list = list,
+			draw = function()
+				picture(view, name, settings)
+			end,
+		})
+	else
+		picture(view, name, settings)
 	end
 	return view
 end
@@ -821,6 +888,7 @@ function Kit.start()
 	Kit.layout()
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(Kit.layout)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(Kit.layout)
+	RunService.PreRender:Connect(reveal)
 end
 
 ---------------------------------------------------------------- boxes

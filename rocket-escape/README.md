@@ -1,6 +1,6 @@
 # ROCKET ESCAPE
 
-Симулятор полётов на ракетах для Roblox: 15 ракет, 6 миров, 30 яиц, 36 больших питомцев, 8 зачарований, личные базы.
+Симулятор полётов на ракетах для Roblox: 40 ракет, 20 миров, 100 яиц, 120 больших питомцев, 8 зачарований, личные базы.
 Модели, карта, интерфейс и код сделаны для этой игры. Моделей из Toolbox нет.
 
 Игра закрытая: <https://www.roblox.com/games/126770486912450> (universe `10795597637`, place `126770486912450`).
@@ -10,8 +10,12 @@
 1. Нажми **ЗАПУСК** и смотри: ракета сама летит вверх. Через 3 секунды полёт можно пропустить.
 2. Чем выше долетел, тем лучше яйцо. У каждого мира пять своих уровней и пять своих яиц.
 3. Открой яйцо. Каждый пятый питомец вылупляется уже зачарованным.
-4. Поставь питомца на базу: он приносит монеты, даже когда тебя нет в игре.
-5. На монеты прокачай ракету, долети до нового мира, зачаруй питомцев у алтаря за кристаллы.
+4. Выпусти питомца во двор базы: он гуляет сам, монеты капают на баланс каждую секунду, даже когда тебя нет в игре.
+   Места во дворе прибавляются с уровнем базы, ещё десять можно купить за монеты.
+5. На монеты прокачай ракету и долети до нового мира. За каждый новый мир прилетает страж: он всегда на 150 % сильнее твоего лучшего питомца.
+6. Забирай подарки за время в игре (каждый день новые) и ежедневную награду, зачаруй питомцев у алтаря за кристаллы.
+
+Слишком ярко или темно? **Настройки → Яркость.**
 
 Кристаллы и яйца зарабатываются в игре. Платных случайных покупок нет.
 
@@ -28,17 +32,19 @@
 | Путь | Что это |
 | --- | --- |
 | `ReplicatedStorage.Shared.Config` | все настройки: цены, ракеты, миры, яйца, питомцы, зачарования, квесты, события, звуки |
-| `ReplicatedStorage.Models` | готовые модели, 394 штуки |
+| `ServerStorage.Models` | готовые модели, 892 штуки; игрок получает только те, что нужны сейчас |
+| `ServerStorage.Places` | списки: какая модель где стоит на базе и в каждом мире |
 | `ReplicatedStorage.Shared.FlightModel` | высота полёта, уровни и яйца, движение ракеты |
-| `ReplicatedStorage.Shared.Income` | сколько монет приносят питомцы |
+| `ReplicatedStorage.Shared.Income` | сколько монет приносят питомцы в секунду |
 | `ReplicatedStorage.Shared.ModelInfo` | размеры моделей и места сопел, пишется программой |
 | `ServerScriptService.Server.Main` | запуск сервера |
 | `ServerScriptService.Server.Services` | сохранения, экономика, полёты, базы, события, питомцы, отчёты |
 | `StarterPlayer.StarterPlayerScripts.Client.Main` | запуск клиента |
 | `StarterPlayer.StarterPlayerScripts.Client.UI` | интерфейс, окна в `UI.Windows` |
 | `StarterPlayer.StarterPlayerScripts.Client.Flight` | запуск и полёт |
-| `StarterPlayer.StarterPlayerScripts.Client.World` | модели на карте, небо, питомцы на базе (`Yard`) и рядом с игроком (`PetFollow`), таблички |
-| `Workspace.Map` | карта: `SharedSpaceport`, `PersonalBases`, `Worlds` |
+| `StarterPlayer.StarterPlayerScripts.Client.Core.Assets` | очередь загрузки моделей: сначала то, что рядом |
+| `StarterPlayer.StarterPlayerScripts.Client.World` | модели на карте, небо, питомцы во дворе (`Yard`) и рядом с игроком (`PetFollow`), таблички |
+| `Workspace.Map` | основа карты: `SharedSpaceport`, `PersonalBases`, `Worlds`; модели на неё ставит клиент |
 
 ## Технический отчёт
 
@@ -70,7 +76,7 @@ python blender/icons.py icons Coin Gem                       # иконки дл
 node tests/ui/shoot.mjs shots icons ui fonts phone           # экраны как картинки, шрифты Montserrat и Michroma
 RE_DUMP=map.json lune run map/build                          # карта как данные
 lune run tests/film frames Infinity Earth walk -2 0 2 4      # кадры запуска: до старта, старт, полёт
-RE_PETS=LavaGolem/Fire lune run tests/film frames Infinity Earth show1   # питомец на базе
+RE_PETS=LavaGolem/Fire lune run tests/film frames Infinity Earth show1   # питомец во дворе
 python blender/scene.py map.json film 960 444 frames/*.json  # кадры как картинки
 ```
 
@@ -91,7 +97,7 @@ python3 tools/roblox.py publish   # новая версия для игроко�
 
 - **Модели** описаны в `blender/`. `python tools/models.py Имя…` отправляет их на сервер Roblox, там детали соединяются в одно целое.
   Результат: `assets/models/<Имя>.rbxm` и `src/shared/ModelInfo.luau`. Посмотреть: `python blender/preview.py out.png 4 300 Имя… --game`.
-- **Карта**: `lune run map/build` заново создаёт `assets/Map.rbxm` и **стирает ручные правки** карты.
+- **Карта**: `lune run map/build` заново создаёт `assets/Map.rbxm` и **стирает ручные правки** карты, а с ним и списки `assets/places`.
 - **Звуки**: номера записей в `ReplicatedStorage.Shared.Config.Sounds`. В `assets/audio` лежат свои запасные звуки, в игре их нет.
 
 Макеты первого варианта экранов: [Figma](https://www.figma.com/design/FHFlsbARvJGY79qNdVZQKv). Сейчас интерфейс другой.

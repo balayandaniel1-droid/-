@@ -2,7 +2,7 @@
 -- Number and time formatting shared by the whole UI.
 local Format = {}
 
-local SUFFIX = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp" }
+local SUFFIX = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd" }
 
 function Format.number(value: number): string
 	if value ~= value or value == math.huge then
@@ -26,7 +26,8 @@ function Format.number(value: number): string
 end
 
 -- The client replaces the units when the language changes.
-Format.units = { m = "m", km = "km", ms = "m/s", kms = "km/s" }
+Format.units = { m = "m", km = "km", ly = "ly", ms = "m/s", kms = "km/s" }
+local LIGHT_YEAR = 9.46e15 -- metres
 
 local function thousands(value: number): string
 	if value >= 100000 then
@@ -40,6 +41,9 @@ end
 function Format.distance(meters: number): string
 	if meters < 10000 then
 		return `{math.floor(meters)} {Format.units.m}`
+	end
+	if meters >= LIGHT_YEAR then
+		return `{thousands(meters / LIGHT_YEAR)} {Format.units.ly}`
 	end
 	return `{thousands(meters / 1000)} {Format.units.km}`
 end

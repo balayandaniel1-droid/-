@@ -23,11 +23,11 @@ return {
 		q(
 			"s3",
 			"StoneGolem",
-			"stands",
+			"yard",
 			1,
 			{ coins = 40 },
 			{ "New Resident", "Новый жилец" },
-			{ "Put a pet on your base", "Поставь питомца на базу" }
+			{ "Let a pet live in your yard", "Посели питомца во дворе" }
 		),
 		q(
 			"s4",
@@ -51,11 +51,11 @@ return {
 		q(
 			"s7",
 			"Paw",
-			"stands",
+			"yard",
 			5,
 			{ gems = 10, rp = 10 },
 			{ "Full House", "Полный двор" },
-			{ "Put 5 pets on your base", "Поставь на базу 5 питомцев" }
+			{ "Let 5 pets live in your yard", "Посели во дворе 5 питомцев" }
 		),
 		q(
 			"s13",
@@ -101,7 +101,27 @@ return {
 			6,
 			{ gems = 150, rp = 150 },
 			{ "Explorer", "Исследователь" },
-			{ "Discover all six worlds", "Открой все шесть миров" }
+			{ "Fly to the Golden Planet", "Долети до Золотой планеты" }
+		),
+		q(
+			"s13",
+			"PlanetVolcano",
+			"worldsOpen",
+			10,
+			{ gems = 200, rp = 250 },
+			{ "Hot Landing", "Горячая посадка" },
+			{ "Fly to the volcanoes, world 10", "Долети до вулканов, это мир 10" }
+		),
+		q("s14", "TitanMech", "found", 60, { gems = 250 }, { "Big Family", "Большая семья" }, { "Find 60 kinds of pets", "Найди 60 видов питомцев" }),
+		q("s15", "PlanetCloud", "worldsOpen", 15, { gems = 300, rp = 500 }, { "Above Everything", "Выше всех" }, { "Discover 15 worlds", "Открой 15 миров" }),
+		q(
+			"s16",
+			"VoidGod",
+			"worldsOpen",
+			20,
+			{ gems = 1000, rp = 1500 },
+			{ "The Last World", "Последний мир" },
+			{ "Discover all 20 worlds", "Открой все 20 миров" }
 		),
 	} :: { Quest },
 	-- Counted from the moment the quest was given.
@@ -128,15 +148,7 @@ return {
 		),
 		q("d5", "Bag", "petsSold", 5, { gems = 8 }, { "Pet Shop", "Зоомагазин" }, { "Sell 5 pets", "Продай 5 питомцев" }),
 		q("d6", "Wrench", "upgradesBought", 5, { rp = 15 }, { "Mechanic", "Механик" }, { "Buy 5 upgrades", "Купи 5 улучшений" }),
-		q(
-			"d7",
-			"Coin",
-			"collects",
-			10,
-			{ gems = 8 },
-			{ "Pay Day", "День зарплаты" },
-			{ "Collect coins from pets 10 times", "Собери монеты у питомцев 10 раз" }
-		),
+		q("d7", "Coin", "gifts", 3, { gems = 8 }, { "Birthday Mood", "День подарков" }, { "Open 3 gifts", "Открой 3 подарка" }),
 	} :: { Quest },
 	DAILY_COUNT = 3,
 	Achievements = {
@@ -161,7 +173,7 @@ return {
 			30,
 			{ gems = 120, rp = 150 },
 			{ "Every Stone", "Под каждым камнем" },
-			{ "Find all 30 relics", "Найди все 30 артефактов" }
+			{ "Find 30 relics", "Найди 30 артефактов" }
 		),
 		q("a8", "Titan", "rocketsOwned", 10, { gems = 80 }, { "Collector", "Коллекционер" }, { "Own 10 rockets", "Собери 10 ракет" }),
 		q("a9", "Trophy", "raceWins", 3, { gems = 50 }, { "Racer", "Гонщик" }, { "Win 3 space races", "Выиграй 3 космические гонки" }),
@@ -175,15 +187,7 @@ return {
 			{ "Monster Tamer", "Повелитель чудовищ" },
 			{ "Find 12 kinds of pets", "Найди 12 видов питомцев" }
 		),
-		q(
-			"a12",
-			"EmeraldDragon",
-			"found",
-			36,
-			{ gems = 300 },
-			{ "Noah", "Все на борту" },
-			{ "Find all 36 kinds of pets", "Найди все 36 видов питомцев" }
-		),
+		q("a12", "EmeraldDragon", "found", 36, { gems = 300 }, { "Noah", "Все на борту" }, { "Find 36 kinds of pets", "Найди 36 видов питомцев" }),
 		q("a13", "Magic", "enchants", 25, { gems = 60 }, { "Archmage", "Архимаг" }, { "Enchant pets 25 times", "Зачаруй питомцев 25 раз" }),
 		q(
 			"a14",
@@ -194,5 +198,25 @@ return {
 			{ "Chosen by Light", "Избранник света" },
 			{ "Get Radiance, Rainbow or Cosmos", "Получи Сияние, Радугу или Космос" }
 		),
+		q(
+			"a15",
+			"Artifact",
+			"relics",
+			100,
+			{ gems = 500, rp = 1000 },
+			{ "Museum", "Музей вселенной" },
+			{ "Find all 100 relics", "Найди все 100 артефактов" }
+		),
+		q(
+			"a16",
+			"VoidGod",
+			"found",
+			120,
+			{ gems = 1500 },
+			{ "Everybody Is Here", "Все в сборе" },
+			{ "Find all 120 kinds of pets", "Найди все 120 видов питомцев" }
+		),
+		q("a17", "VoidEye", "rocketsOwned", 30, { gems = 400 }, { "Whole Fleet", "Целый флот" }, { "Own 30 rockets", "Собери 30 ракет" }),
+		q("a18", "Gift", "gifts", 50, { gems = 100 }, { "Every Day a Holiday", "Каждый день праздник" }, { "Open 50 gifts", "Открой 50 подарков" }),
 	} :: { Quest },
 }

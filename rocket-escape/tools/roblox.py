@@ -17,7 +17,8 @@ API = "https://apis.roblox.com/"
 GAME = os.path.join(ROOT, "RocketEscape.rbxl")
 # Screens without the cutout: a phone, the smallest phone, a tablet, a computer.
 PHONE, SMALL, TABLET, PC = "750x402", "667x375", "1180x820", "1280x720"
-PARTS = [f"{part}@{PHONE}" for part in ("first", "windows", "english", "buying", "pets", "events", "trial", "others", "worlds", "rockets1", "rockets2", "rockets3")]
+PARTS = [f"{part}@{PHONE}" for part in ("first", "windows", "english", "buying", "pets", "events", "trial", "others")]
+PARTS += [f"{part}{i}@{PHONE}" for part, count in (("worlds", 4), ("rockets", 8)) for i in range(1, count + 1)]
 PARTS += [f"{part}@{screen}" for screen in (SMALL, TABLET, PC) for part in ("first", "windows", "english", "pets")]
 
 

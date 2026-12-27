@@ -28,7 +28,7 @@ local STEPS: { [string]: Step } = {
 	egg = { text = "tutEgg", icon = "EggEarth1", target = "Egg" },
 	place = { target = "PlacePet" },
 	stand = { text = "tutStand", icon = "StoneGolem", target = "Pets" },
-	collect = { text = "tutCollect", icon = "StoneGolem", target = "Collect" },
+	earn = { text = "tutEarn", icon = "StoneGolem", target = "Launch" },
 	upgrade = { text = "tutUpgrade", icon = "Coin", target = "Upgrades" },
 	buy = { target = "BuyUpgrade" },
 	again = { text = "tutAgain", icon = "EggEarth3", target = "Launch" },
@@ -118,7 +118,7 @@ end
 
 local function step(data: any): string?
 	local stats, window = data.stats, Kit.openWindow()
-	if stats.launches >= 2 and stats.upgradesBought > 0 and stats.collects > 0 then
+	if stats.launches >= 2 and stats.upgradesBought > 0 then
 		finished = true
 		return nil
 	elseif hatching then
@@ -134,10 +134,10 @@ local function step(data: any): string?
 			return "egg"
 		end
 		return if stats.launches == 0 and not seen.hello then "hello" else "launch"
-	elseif next(data.stands) == nil then
+	elseif #data.yard == 0 then
 		return if next(data.pets) then "stand" else "again"
-	elseif stats.collects == 0 or (stats.upgradesBought == 0 and data.coins < cheapest) then
-		return "collect"
+	elseif stats.upgradesBought == 0 and data.coins < cheapest then
+		return "earn"
 	end
 	return if stats.upgradesBought == 0 then "upgrade" else "again"
 end

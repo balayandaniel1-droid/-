@@ -188,6 +188,7 @@ class Asset:
         self.stack = [Matrix.Identity(4)]
         self.cut = None  # height at which the finished solid gets a flat bottom
         self.zone = 0  # pieces of different zones stay separate parts
+        self.tint = None  # colour name -> colour name: the same drawing for another world, see themes.py
 
     # transform stack: with a.move(...): ...
     def move(self, *args, **kw):
@@ -210,6 +211,8 @@ class Asset:
     def hull(self, mat, pts, m=None, flat=True):
         """The convex solid around the points."""
         look(mat)  # stops at an unknown colour
+        if self.tint:
+            mat = self.tint(mat)
         piece = Piece(pts, self.stack[-1] @ (m or Matrix.Identity(4)))
         piece.zone = self.zone
         self.groups.setdefault((mat, bool(flat)), []).append(piece)

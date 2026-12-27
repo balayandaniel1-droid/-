@@ -8,6 +8,7 @@ Players.CharacterAutoLoads = false
 local Services = script.Parent.Services
 local ORDER = {
 	"Router",
+	"AssetService", -- before the profile: the loading screen already needs models
 	"DataService",
 	"EconomyService",
 	"RocketService",
@@ -16,6 +17,7 @@ local ORDER = {
 	"RebirthService",
 	"BaseService",
 	"PetService", -- after BaseService: it needs the base of a new player
+	"GiftService",
 	"EventService",
 	"LaunchService",
 	"LeaderboardService",

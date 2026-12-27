@@ -1,8 +1,15 @@
 --!strict
--- Personal base: a level opens more places for pets in the yard (stands) and for decorations (slots).
+-- Personal base: a level opens more places for pets in the yard and for decorations (slots).
 export type Decor = { id: string, model: string, scale: number, price: number, currency: "coins" | "gems", level: number, name: { en: string, ru: string } }
 
 return {
+	-- Buildings that a level adds around the site: model, scale, x, y, z, turn.
+	Buildings = {
+		[2] = { { "Dish", 1.3, -54, 0, -36, 20 }, { "SolarPanel", 1.1, 56, 0, 30, 60 }, { "SolarPanel", 1.1, 56, 0, 43, 60 } },
+		[3] = { { "ControlTower", 0.4, -56, 0, 28, 0 }, { "FuelTank", 1.4, 56, 0, -36, 0 }, { "FuelTankGrey", 1.4, 66, 0, -36, 0 } },
+		[4] = { { "PinkCruiser", 0.6, -44, 52, -6, 60 }, { "Obelisk", 0.45, -25, 0, -46, 0 }, { "Obelisk", 0.45, 25, 0, -46, 0 } },
+		[5] = { { "GoldGate", 0.85, 0, 0, -54, 0 }, { "GoldTree", 0.8, -24, 0, -57, 0 }, { "GoldTree", 0.8, 24, 0, -57, 0 } },
+	} :: { [number]: { { any } } },
 	Levels = {
 		{ price = 0, stands = 4, slots = 2 },
 		{ price = 800, stands = 6, slots = 4 },
@@ -10,6 +17,11 @@ return {
 		{ price = 2500000, stands = 10, slots = 6 },
 		{ price = 250000000, stands = 11, slots = 8 },
 	},
+	-- One more place in the yard for coins, again and again.
+	EXTRA = 10,
+	extraPrice = function(bought: number): number
+		return 1200 * 5 ^ bought
+	end,
 	Decor = {
 		{ id = "planter", model = "Planter", scale = 1, price = 400, currency = "coins", level = 1, name = { en = "Mushroom Bed", ru = "Грибная клумба" } },
 		{ id = "lamp", model = "Lamp", scale = 1, price = 600, currency = "coins", level = 1, name = { en = "Street Lamp", ru = "Фонарь" } },

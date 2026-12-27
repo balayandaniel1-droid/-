@@ -6,7 +6,7 @@ local DataService = require(script.Parent.DataService)
 
 export type Currency = "coins" | "gems" | "rp"
 local EconomyService = {}
-local MAX = 1e15
+local MAX = 1e60
 
 function EconomyService.add(player: Player, currency: string, amount: number)
 	local data = DataService.get(player)

@@ -177,6 +177,13 @@ function Net.Push:FireAllClients(name, data)
 	Net.Push:FireClient(hero, name, data)
 end
 
+Net.Assets = {
+	OnServerEvent = signal(),
+	FireServer = function(_, ...)
+		Net.Assets.OnServerEvent:Fire(hero, copy({ ... })[1])
+	end,
+}
+
 local stores: { [string]: { [string]: any } } = {}
 local function store(_, name: string)
 	stores[name] = stores[name] or {}
@@ -489,15 +496,13 @@ local function rich()
 			data.enchants[uid] = if i <= #Enchants then Enchants[i].id else nil
 		end
 	end
-	for slot, uid in { "501", "502", "503", "504", "505", "506" } do
-		data.stands[tostring(slot)] = { pet = uid, saved = 900 * slot, since = workspace:GetServerTimeNow() }
-	end
+	data.yard = { "501", "502", "503", "504", "505", "506" }
 	data.companion = "508"
 	data.eggs = { Earth1 = 3, Moon2 = 1, Mars1 = 2 }
 	data.worlds.Moon, data.worlds.Mars = true, true
 	data.base.level = 2
 	server.require(ServerScripts.Server.Services.PetService).refresh(hero)
-	mark("coins", "gems", "rp", "stats", "upgrades", "pets", "enchants", "stands", "companion", "eggs", "found", "worlds", "base")
+	mark("coins", "gems", "rp", "stats", "upgrades", "pets", "enchants", "yard", "companion", "eggs", "found", "worlds", "base")
 end
 local function ownBase(): Instance
 	for _, base in workspace.Map.PersonalBases:GetChildren() do
@@ -543,14 +548,14 @@ function PARTS.first()
 	task.wait(3)
 	inspect("pet")
 	click(gui.Overlay, "Place", 1)
-	check("the pet stands on the base", data.stands["1"] ~= nil and gui.Overlay:FindFirstChild("Hatch", true) == nil)
-	local pet = client.require(RS.Shared.Config.Pets).ById[data.pets[data.stands["1"].pet]]
+	check("the pet is in the yard", #data.yard == 1 and gui.Overlay:FindFirstChild("Hatch", true) == nil)
+	local pet = client.require(RS.Shared.Config.Pets).ById[data.pets[data.yard[1]]]
 	check("everybody sees it", string.find(tostring(ownBase():GetAttribute("Pets")), pet.id, 1, true), ownBase():GetAttribute("Pets"))
-	out.pet = pet.id .. " " .. tostring(data.enchants[data.stands["1"].pet])
-	task.wait(14)
-	inspect("collect")
-	click(gui.Hud, "Collect", 0.8)
-	check("coins of the pet", data.coins >= 10, data.coins)
+	out.pet = pet.id .. " " .. tostring(data.enchants[data.yard[1]])
+	local before = data.coins
+	task.wait(10)
+	inspect("the pet earns")
+	check("coins come by themselves", data.coins > before and State.data.coins == data.coins, `{before} {data.coins} {State.data.coins}`)
 	data.coins = 40
 	mark("coins")
 	inspect("first money")
@@ -567,7 +572,7 @@ function PARTS.first()
 	players.PlayerRemoving:Fire(hero)
 	task.wait(1.5)
 	local saved = stores.Profiles_v1.u_101
-	check("the visit is saved", saved and saved.data and saved.data.stats.launches == 1 and saved.data.upgrades.power == 1 and saved.data.stands["1"])
+	check("the visit is saved", saved and saved.data and saved.data.stats.launches == 1 and saved.data.upgrades.power == 1 and #saved.data.yard == 1)
 	local _, technical = next(stores.Reports_v1 or {})
 	check("report", technical ~= nil)
 	out.report = technical
@@ -708,10 +713,10 @@ function PARTS.pets()
 	for slot = 1, 12 do
 		local uid = "9" .. slot
 		data.pets[uid], data.enchants[uid] = best[slot].id, Enchants[(slot - 1) % #Enchants + 1].id
-		data.stands[tostring(slot)] = { pet = uid, saved = 0, since = workspace:GetServerTimeNow() }
+		data.yard[slot] = uid
 	end
 	data.companion = "508"
-	mark("base", "pets", "enchants", "stands", "companion")
+	mark("base", "pets", "enchants", "yard", "companion")
 	server.require(ServerScripts.Server.Services.PetService).refresh(hero)
 	task.wait(4)
 	inspect("full yard")
@@ -734,7 +739,7 @@ function PARTS.pets()
 		end
 	end
 	out.yard = { auras = auras, sparks = sparks, pets = pets, published = #tostring(base:GetAttribute("Pets")) }
-	check("twelve pets stand there", pets >= 12, pets)
+	check("twelve pets are there", pets >= 12, pets)
 	check("auras of the pets and of the companion", auras == 13, auras)
 	check("sparks", sparks == 13, sparks)
 	-- How expensive the full yard is for a server that draws nothing: only the script.
@@ -875,9 +880,9 @@ function PARTS.others()
 		return Net.Request.OnServerInvoke(bob, ...)
 	end
 	theirs.pets["1"], theirs.pets["2"], theirs.enchants["2"] = "LavaGolem", "SolarPhoenix", "Rainbow"
-	theirs.stands["1"] = { pet = "1", saved = 0, since = workspace:GetServerTimeNow() }
+	theirs.yard = { "1" }
 	theirs.companion = "2"
-	Data.mark(bob, "pets", "enchants", "stands", "companion")
+	Data.mark(bob, "pets", "enchants", "yard", "companion")
 	server.require(ServerScripts.Server.Services.PetService).refresh(bob)
 	check("visit", State.request("visit", 202))
 	task.wait(1)
@@ -953,13 +958,30 @@ end
 function PARTS.rockets3()
 	rockets(11, 15)
 end
-function PARTS.worlds()
+function PARTS.rockets4()
+	rockets(16, 20)
+end
+function PARTS.rockets5()
+	rockets(21, 25)
+end
+function PARTS.rockets6()
+	rockets(26, 30)
+end
+function PARTS.rockets7()
+	rockets(31, 35)
+end
+function PARTS.rockets8()
+	rockets(36, 40)
+end
+local function worlds(from: number, to: number)
 	rich()
 	for _, world in client.require(RS.Shared.Config.Worlds).List do
 		data.worlds[world.id] = true
 	end
 	mark("worlds")
-	for _, id in { "Moon", "Mars", "Crystal", "Ice", "Golden", "Earth" } do
+	local List = client.require(RS.Shared.Config.Worlds).List
+	for i = from, to do
+		local id = List[i].id
 		check("travel to " .. id, State.request("travel", id))
 		task.wait(1.5)
 		check("scenery of " .. id, hero:GetAttribute("World") == id)
@@ -968,6 +990,18 @@ function PARTS.worlds()
 		click(gui.Flight, "Close")
 		table.insert(out.done, id)
 	end
+end
+function PARTS.worlds1()
+	worlds(1, 5)
+end
+function PARTS.worlds2()
+	worlds(6, 10)
+end
+function PARTS.worlds3()
+	worlds(11, 15)
+end
+function PARTS.worlds4()
+	worlds(16, 20)
 end
 
 local ok, err = xpcall(PARTS[PART], function(text)

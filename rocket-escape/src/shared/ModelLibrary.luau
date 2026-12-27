@@ -1,27 +1,12 @@
 --!strict
--- Copies of the models in ReplicatedStorage.Models (drawn in Blender, see tools/models.py).
+-- What is known about the models of ServerStorage.Models (drawn in Blender, see tools/models.py).
 -- The invisible part Root marks the origin of a model: the ground point of props, the nozzle level of rockets.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ModelInfo = require(script.Parent.ModelInfo)
 
 local ModelLibrary = {}
 
 function ModelLibrary.info(name: string): ModelInfo.Info?
 	return ModelInfo[name]
-end
-
-function ModelLibrary.clone(name: string, cframe: CFrame, scale: number?): Model?
-	local folder = ReplicatedStorage:FindFirstChild("Models")
-	local source = folder and folder:FindFirstChild(name)
-	if not source or not source:IsA("Model") then
-		return nil
-	end
-	local model = source:Clone()
-	if scale and scale ~= 1 then
-		model:ScaleTo(scale)
-	end
-	model:PivotTo(cframe)
-	return model
 end
 
 -- The models do not collide themselves: simple invisible boxes do.

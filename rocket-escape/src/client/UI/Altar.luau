@@ -32,8 +32,8 @@ end
 local function candidates(data: any): { string }
 	local list = {}
 	for uid, id in data.pets do
-		if Pets.ById[id] then
-			table.insert(list, { uid = uid, on = Income.slotOf(data, uid) ~= nil, income = Stats.petIncome(data, uid) })
+		if Pets.ById[id] and not Pets.ById[id].guardian then
+			table.insert(list, { uid = uid, on = Income.inYard(data, uid), income = Stats.petIncome(data, uid) })
 		end
 	end
 	table.sort(list, function(a: any, b: any): boolean

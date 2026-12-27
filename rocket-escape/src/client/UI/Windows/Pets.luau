@@ -1,5 +1,5 @@
 --!strict
--- Pets of the player: the bag and the stands of the base, eggs with their chances, the altar, the collection.
+-- Pets of the player: the bag and the yard of the base, eggs with their chances, the altar, the collection.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Eggs = require(Shared.Config.Eggs)
@@ -23,9 +23,6 @@ local Toast = require(Client.UI.Toast)
 
 local CENTER = Enum.TextXAlignment.Center
 local RARE = 4 -- pets from this rank on are not sold without a question
-
-local PetsWindow = {}
-local target: string? = nil -- the stand a pet is chosen for
 
 local function count(map: { [any]: any }): number
 	local n = 0
@@ -111,7 +108,7 @@ local function inventory(parent: Frame): () -> ()
 	local selected: string? = nil
 	local update: () -> ()
 	local wand = if compact then 40 else 56
-	Kit.button({
+	local enchanting = Kit.button({
 		name = "Enchant",
 		icon = "Magic",
 		color = Theme.Violet,
@@ -127,8 +124,8 @@ local function inventory(parent: Frame): () -> ()
 				Kit.open("Pets", "Enchant")
 			end
 		end,
-	}).frame.ZIndex =
-		4
+	}).frame
+	enchanting.ZIndex = 4
 	local place = Kit.button({
 		name = "Place",
 		anchor = Vector2.new(0, 1),
@@ -142,13 +139,9 @@ local function inventory(parent: Frame): () -> ()
 			if not uid then
 				return
 			end
-			local slot = target
-			if slot or not Income.slotOf(State.data, uid) then
-				if State.request("placePet", uid, slot or "") then
+			if not Income.inYard(State.data, uid) then
+				if State.request("placePet", uid, true) then
 					Sound.play("equip")
-					if slot then
-						Kit.close() -- the player stands in front of it
-					end
 				end
 			elseif State.request("putAway", uid) then
 				Sound.play("equip", 0.85)
@@ -260,7 +253,7 @@ local function inventory(parent: Frame): () -> ()
 			end
 			local line = if compact then 17 else 23
 			card.picture = {
-				Kit.icon(pet.id, { Size = UDim2.new(1, -4, 1, -line * 2 + 8), Position = UDim2.fromOffset(2, 1), Parent = card.frame }, { enchant = enchant }),
+				Kit.icon(pet.model, { Size = UDim2.new(1, -4, 1, -line * 2 + 8), Position = UDim2.fromOffset(2, 1), Parent = card.frame }, { enchant = enchant }),
 			}
 			local info = Enchants.ById[enchant or ""]
 			if info then
@@ -289,6 +282,37 @@ local function inventory(parent: Frame): () -> ()
 		end
 	end
 
+	-- After the pets of the yard: one more place for coins.
+	local more =
+		Kit.card({ color = Theme.Lime, at = UDim2.fromScale(0.5, 0.4), studs = math.ceil(cell.Y / 21), columns = math.ceil(cell.X / 21), Name = "MorePlace", Parent = grid })
+	Kit.text("+1", if compact then 40 else 56, {
+		Size = UDim2.new(1, 0, 0.5, 0),
+		TextXAlignment = CENTER,
+		FontFace = Theme.FontNumber,
+		Parent = more.frame,
+	})
+	local place1 = Locale.t("place1")
+	Kit.text(place1, Kit.fit(place1, if compact then 14 else 19, cell.X), {
+		Position = UDim2.fromScale(0, 0.46),
+		Size = UDim2.new(1, 0, 0.18, 0),
+		TextXAlignment = CENTER,
+		FontFace = Theme.FontHeavy,
+		Parent = more.frame,
+	})
+	local moreButton = Kit.button({
+		name = "BuyPlace",
+		icon = "Coin",
+		color = Theme.Gold,
+		anchor = Vector2.new(0.5, 1),
+		position = UDim2.new(0.5, 0, 1, -5),
+		size = UDim2.new(1, -10, 0, if compact then 30 else 42),
+		width = cell.X - 10,
+		textSize = if compact then 15 else 21,
+		always = true,
+		parent = more.frame,
+		onClick = Parts.buyPlace,
+	})
+
 	local waiting = false
 	update = function()
 		local data = State.data
@@ -296,7 +320,7 @@ local function inventory(parent: Frame): () -> ()
 		for uid, id in data.pets do
 			local pet = Pets.ById[id]
 			if pet then
-				table.insert(list, { uid = uid, pet = pet, on = Income.slotOf(data, uid) ~= nil, income = Stats.petIncome(data, uid) })
+				table.insert(list, { uid = uid, pet = pet, on = Income.inYard(data, uid), income = Stats.petIncome(data, uid) })
 			end
 		end
 		table.sort(list, function(a: any, b: any): boolean
@@ -324,7 +348,7 @@ local function inventory(parent: Frame): () -> ()
 			end
 			local card = cards[entry.uid]
 			if card then
-				card.frame.LayoutOrder = i
+				card.frame.LayoutOrder = i * 2
 				card.income.Text = Locale.t("perSecond", Format.number(entry.income))
 				draw(card, entry.pet, data.enchants[entry.uid])
 				badge(card, if entry.on then "Home" elseif data.companion == entry.uid then "Paw" else "")
@@ -340,13 +364,9 @@ local function inventory(parent: Frame): () -> ()
 			end
 		end
 		empty.Visible = #list == 0
-		if target then
-			info.Text = Locale.t("pickPet", target)
-			info.TextColor3 = Theme.Yellow
-		else
-			info.Text = Locale.t("petPlaces", count(data.stands), Stats.stands(data), #list, GameConfig.MAX_PETS)
-			info.TextColor3 = Theme.White
-		end
+		info.Text = Locale.t("petPlaces", #data.yard, Stats.places(data), #list, GameConfig.MAX_PETS)
+		more.frame.LayoutOrder = #data.yard * 2 + 1
+		more.frame.Visible = Parts.placeButton(moreButton)
 		local size = Kit.fit(info.Text, if compact then 15 else 22, room)
 		if size < 13 then
 			-- A narrow phone: two short lines.
@@ -359,18 +379,15 @@ local function inventory(parent: Frame): () -> ()
 		panel.Visible = pet ~= nil
 		if pet and selected then
 			local enchant = Enchants.ById[data.enchants[selected] or ""]
-			show(pet.id, Rarity.Color[pet.rarity], false, enchant and enchant.id)
+			show(pet.model, Rarity.Color[pet.rarity], false, enchant and enchant.id)
 			magic.Text = if enchant then Parts.enchant(enchant) else ""
 			magic.TextColor3 = if enchant then Parts.enchantColor(enchant) else Theme.White
 			rarity.Text = Locale.t("rarity" .. pet.rarity)
 			rarity.TextColor3 = Parts.rarityColor(pet.rarity)
 			name.Text = Locale.pick(pet.name)
 			income.Text = Locale.t("perSecond", Format.number(Stats.petIncome(data, selected)))
-			local slot = Income.slotOf(data, selected)
-			local here = target ~= nil and slot == target
-			if target and not here then
-				place:set({ text = Locale.t("putHere"), icon = "Home", color = Theme.Lime })
-			elseif slot then
+			local on = Income.inYard(data, selected)
+			if on then
 				place:set({ text = Locale.t("putAway"), icon = "Bag", color = Theme.Orange })
 			else
 				place:set({ text = Locale.t("putOnBase"), icon = "Home", color = Theme.Lime })
@@ -378,9 +395,16 @@ local function inventory(parent: Frame): () -> ()
 			walk:set({
 				text = Locale.t(if data.companion == selected then "walkStop" else "walk"),
 				color = if data.companion == selected then Theme.Orange else Theme.Blue,
-				enabled = slot == nil,
+				enabled = not on,
 			})
-			sell:set({ text = Format.number(Stats.sellPrice(data, selected)), enabled = slot == nil })
+			sell:set({ text = Format.number(Stats.sellPrice(data, selected)), enabled = not on })
+			sell.frame.Visible = not pet.guardian
+			enchanting.Visible = not pet.guardian
+			walk.frame.Size = UDim2.new(if pet.guardian then 1 else 0.5, if pet.guardian then -16 else -11, 0, height)
+			if pet.guardian then
+				magic.Text = Locale.t("guardianShort")
+				magic.TextColor3 = Parts.rarityColor(pet.rarity)
+			end
 		end
 	end
 	return update
@@ -551,7 +575,7 @@ local function eggs(parent: Frame): () -> ()
 					line.icon:Destroy()
 				end
 				local size = if compact then 28 else 42
-				line.icon = Kit.icon(pet.id, {
+				line.icon = Kit.icon(pet.model, {
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = UDim2.new(0, 3, 0.5, 0),
 					Size = UDim2.fromOffset(size, size),
@@ -612,7 +636,7 @@ local function collection(parent: Frame): () -> ()
 					icon:Destroy()
 				end
 				icon = Kit.icon(
-					pet.id,
+					pet.model,
 					{ Size = UDim2.new(1, -4, 1, if compact then -14 else -20), Position = UDim2.fromOffset(2, 1), Parent = card.frame },
 					{ silhouette = not found }
 				)
@@ -639,18 +663,4 @@ Kit.window("Pets", "winPets", Theme.Pink, {
 	{ id = "Found", title = "tabFound", head = "headFound", icon = "Star", build = collection },
 })
 
--- Opens the bag to choose a pet for this stand.
-function PetsWindow.choose(slot: string)
-	target = slot
-	Kit.open("Pets", "Pets")
-end
-
-function PetsWindow.start()
-	Kit.windowChanged:connect(function(name)
-		if name ~= "Pets" then
-			target = nil
-		end
-	end)
-end
-
-return PetsWindow
+return {}

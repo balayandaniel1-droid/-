@@ -1,5 +1,5 @@
 --!strict
--- Six planets: the eggs of each of them, the way to the next one, travel.
+-- All planets: the eggs of each of them, the way to the next one, travel.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Players = game:GetService("Players")
@@ -18,24 +18,24 @@ local player = Players.LocalPlayer
 local function build(parent: Frame): () -> ()
 	local compact = Kit.compact
 	local gap = if compact then 9 else 14
+	local cell = Vector2.new(math.floor((Kit.inside.X - 14 - gap * 2) / 3), math.floor((Kit.inside.Y - 8 - gap) / 2))
+	local grid = Kit.scroll({ grid = cell, gap = gap, parent = parent })
 	local updates = {}
 	for index, world in Worlds.List do
-		local column, line = (index - 1) % 3, (index - 1) // 3
 		local size = if compact then 88 else 150
 		local card = Kit.card({
 			color = world.color,
 			at = UDim2.new(0, size * 0.52, 0.4, 0),
 			Name = world.id,
-			Position = UDim2.new(column / 3, column * gap / 3, line / 2, line * gap / 2),
-			Size = UDim2.new(1 / 3, -gap * 2 / 3, 0.5, -gap / 2),
-			Parent = parent,
+			LayoutOrder = index,
+			Parent = grid,
 		})
 		local frame = card.frame
 		local foot = if compact then 34 else 54
 		local x = size + (if compact then 2 else 6)
-		local width = (Kit.inside.X - gap * 2) / 3 - x - 8
+		local width = cell.X - x - 8
 		local name = Locale.pick(world.name)
-		Kit.text(name, Kit.fit(name, if compact then 18 else 26, width), {
+		Kit.text(name, Kit.fit(name, if compact then 18 else 26, width - 6), {
 			Position = UDim2.fromOffset(x, if compact then 5 else 10),
 			Size = UDim2.new(1, -x - 4, 0, if compact then 22 else 34),
 			FontFace = Theme.FontHeavy,

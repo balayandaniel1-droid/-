@@ -6,20 +6,26 @@ import numpy as np
 from kit import Asset, at, star
 
 PETS = {}
+RAW = {}  # the drawings before they are scaled: themes.py makes creatures of other worlds from them
 WIDE, DEEP = 10.6, 10.5  # room on a stand
 
 
+def fit(name, height, fn):
+    """height in studs; a creature that would be too wide or too long gets smaller."""
+    def draw(a):
+        probe = Asset(name)
+        fn(probe)
+        lo, hi = probe.bounds()
+        k = min(height / hi[2], WIDE / (hi[0] - lo[0]), DEEP / (hi[1] - lo[1]))
+        with a.move(at(y=-k * (lo[1] + hi[1]) / 2, z=-k * min(lo[2], 0), s=k)):
+            fn(a)
+    PETS[name] = (draw, ())
+
+
 def pet(height):
-    """height in studs; a creature that would be too wide or too long for its stand gets smaller."""
     def add(fn):
-        def draw(a):
-            probe = Asset(fn.__name__)
-            fn(probe)
-            lo, hi = probe.bounds()
-            k = min(height / hi[2], WIDE / (hi[0] - lo[0]), DEEP / (hi[1] - lo[1]))
-            with a.move(at(y=-k * (lo[1] + hi[1]) / 2, z=-k * min(lo[2], 0), s=k)):
-                fn(a)
-        PETS[fn.__name__] = (draw, ())
+        RAW[fn.__name__] = (fn, height)
+        fit(fn.__name__, height, fn)
         return fn
     return add
 

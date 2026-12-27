@@ -1,12 +1,12 @@
 --!strict
--- Thirty eggs: every world has five levels of height, every level its own egg.
+-- A hundred eggs: every world has five levels of height, every level its own egg.
 -- A flight brings the egg of the highest level it reached. Eggs are never sold.
 local Worlds = require(script.Parent.Worlds)
 local Pets = require(script.Parent.Pets)
 
 export type Egg = {
 	id: string, -- "Moon3"
-	index: number, -- 1 .. 30 from the ground up
+	index: number, -- 1 .. 100 from the ground up
 	world: string,
 	level: number, -- 1 .. 5
 	from: number, -- height in metres where the level begins
@@ -57,6 +57,104 @@ local NAMES: { [string]: { { string } } } = {
 		{ "Pharaoh Egg", "Яйцо фараона" },
 		{ "Sun Egg", "Солнечное яйцо" },
 		{ "Royal Egg", "Королевское яйцо" },
+	},
+	Toxic = {
+		{ "Slime Egg", "Слизистое яйцо" },
+		{ "Spore Egg", "Яйцо со спорами" },
+		{ "Mould Egg", "Плесневое яйцо" },
+		{ "Acid Egg", "Кислотное яйцо" },
+		{ "Mutant Egg", "Яйцо мутанта" },
+	},
+	Candy = {
+		{ "Caramel Egg", "Карамельное яйцо" },
+		{ "Marshmallow Egg", "Зефирное яйцо" },
+		{ "Sprinkle Egg", "Яйцо с посыпкой" },
+		{ "Lollipop Egg", "Леденцовое яйцо" },
+		{ "Cake Egg", "Тортовое яйцо" },
+	},
+	Coral = {
+		{ "Bubble Egg", "Пузырчатое яйцо" },
+		{ "Shell Egg", "Ракушечное яйцо" },
+		{ "Wave Egg", "Яйцо волны" },
+		{ "Pearl Egg", "Жемчужное яйцо" },
+		{ "Abyss Egg", "Яйцо бездны" },
+	},
+	Volcano = {
+		{ "Ash Egg", "Пепельное яйцо" },
+		{ "Basalt Egg", "Базальтовое яйцо" },
+		{ "Ember Egg", "Угольное яйцо" },
+		{ "Magma Egg", "Магматическое яйцо" },
+		{ "Eruption Egg", "Яйцо извержения" },
+	},
+	Jungle = {
+		{ "Leaf Egg", "Лиственное яйцо" },
+		{ "Totem Egg", "Тотемное яйцо" },
+		{ "Vine Egg", "Яйцо в лианах" },
+		{ "Orchid Egg", "Яйцо орхидеи" },
+		{ "Temple Egg", "Храмовое яйцо" },
+	},
+	Mecha = {
+		{ "Rust Egg", "Ржавое яйцо" },
+		{ "Rivet Egg", "Яйцо с заклёпками" },
+		{ "Steel Egg", "Стальное яйцо" },
+		{ "Circuit Egg", "Яйцо-микросхема" },
+		{ "Reactor Egg", "Яйцо-реактор" },
+	},
+	Storm = {
+		{ "Rain Egg", "Дождевое яйцо" },
+		{ "Thunder Egg", "Громовое яйцо" },
+		{ "Hail Egg", "Яйцо с градом" },
+		{ "Lightning Egg", "Яйцо молнии" },
+		{ "Hurricane Egg", "Ураганное яйцо" },
+	},
+	Shadow = {
+		{ "Dusk Egg", "Сумеречное яйцо" },
+		{ "Ghost Egg", "Призрачное яйцо" },
+		{ "Bone Egg", "Костяное яйцо" },
+		{ "Curse Egg", "Проклятое яйцо" },
+		{ "Lich Egg", "Яйцо лича" },
+	},
+	Cloud = {
+		{ "Fluffy Egg", "Пушистое яйцо" },
+		{ "Breeze Egg", "Яйцо бриза" },
+		{ "Dawn Egg", "Рассветное яйцо" },
+		{ "Halo Egg", "Яйцо с нимбом" },
+		{ "Heaven Egg", "Небесное яйцо" },
+	},
+	Ruby = {
+		{ "Garnet Egg", "Гранатовое яйцо" },
+		{ "Copper Egg", "Медное яйцо" },
+		{ "Jewel Egg", "Яйцо ювелира" },
+		{ "Scarlet Egg", "Алое яйцо" },
+		{ "Ruby Egg", "Рубиновое яйцо" },
+	},
+	Neon = {
+		{ "Pixel Egg", "Пиксельное яйцо" },
+		{ "Laser Egg", "Лазерное яйцо" },
+		{ "Glitch Egg", "Яйцо-глитч" },
+		{ "Hologram Egg", "Голографическое яйцо" },
+		{ "Cyber Egg", "Киберяйцо" },
+	},
+	Dragon = {
+		{ "Scale Egg", "Чешуйчатое яйцо" },
+		{ "Claw Egg", "Когтистое яйцо" },
+		{ "Nest Egg", "Яйцо из гнезда" },
+		{ "Wyvern Egg", "Яйцо виверны" },
+		{ "Dragon Egg", "Драконье яйцо" },
+	},
+	Time = {
+		{ "Bronze Egg", "Бронзовое яйцо" },
+		{ "Sand Egg", "Яйцо с песком времени" },
+		{ "Gear Egg", "Яйцо с шестернями" },
+		{ "Clock Egg", "Часовое яйцо" },
+		{ "Eternity Egg", "Яйцо вечности" },
+	},
+	Void = {
+		{ "Star Egg", "Звёздное яйцо" },
+		{ "Rift Egg", "Яйцо разлома" },
+		{ "Gravity Egg", "Яйцо гравитации" },
+		{ "Nebula Egg", "Яйцо туманности" },
+		{ "Universe Egg", "Яйцо вселенной" },
 	},
 }
 

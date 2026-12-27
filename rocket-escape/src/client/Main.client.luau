@@ -7,6 +7,7 @@ if not game:IsLoaded() then
 end
 local Client = script.Parent
 
+local Assets = require(Client.Core.Assets)
 local State = require(Client.Core.State)
 local Settings = require(Client.Core.Settings)
 local Report = require(Client.Core.Report)
@@ -23,6 +24,7 @@ if not reporting then
 	warn(`[Client] Report: {trouble}`)
 end
 Report.step("loaded")
+Assets.start()
 Kit.start()
 local CENTER = Enum.TextXAlignment.Center
 local loading = Kit.screen("Loading", 100)
@@ -43,7 +45,36 @@ Kit.text("ROCKET ESCAPE", 62, {
 	Parent = middle,
 })
 
-local SHOWN = 3 -- pets that the camera follows to their stands
+-- The bar under the name shows how much of the base is here.
+local BAR, INNER = 420, 26
+local bar = Kit.frame({
+	Name = "Bar",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(0.5, 0, 0.45, 208),
+	Size = UDim2.fromOffset(BAR, INNER),
+	BackgroundColor3 = Color3.fromHex("1B1B2E"),
+	corner = 9,
+	stroke = { Theme.Black, 4 },
+	ZIndex = 2,
+	Parent = middle,
+})
+local fill = Kit.frame({ Name = "Fill", Size = UDim2.fromScale(0, 1), gradient = { Color3.fromHex("A8FF5E"), Color3.fromHex("4FD12B") }, corner = 9, ZIndex = 2, Parent = bar })
+local percent = Kit.text("0%", 16, {
+	Size = UDim2.fromScale(1, 1),
+	TextXAlignment = CENTER,
+	FontFace = Theme.FontNumber,
+	outline = 3,
+	ZIndex = 3,
+	Parent = bar,
+})
+local function progress(share: number)
+	fill.Size = UDim2.fromScale(math.clamp(share, 0.04, 1), 1)
+	percent.Text = `{math.floor(share * 100)}%`
+end
+progress(0)
+
+local SHOWN = 3 -- pets that the camera follows to the yard
+local WAIT = 20 -- seconds of the loading screen at most, the rest comes while playing
 
 State.start()
 while not State.data do
@@ -55,6 +86,7 @@ local ORDER = {
 	Client.Core.Sound,
 	Client.World.Atmosphere,
 	Client.World.Scenery,
+	Client.World.Bases,
 	Client.World.PetFollow,
 	Client.Flight.Flight,
 	Client.World.Interact,
@@ -96,7 +128,6 @@ local ok, err = pcall(function()
 	local Interact = (require :: any)(Client.World.Interact)
 	local Overlay = (require :: any)(Client.UI.Overlay)
 	local Parts = (require :: any)(Client.UI.Parts)
-	local PetsWindow = (require :: any)(Client.UI.Windows.Pets)
 	local Yard = (require :: any)(Client.World.Yard)
 	Interact.eggs:connect(function()
 		local egg = Parts.bestEgg(State.data)
@@ -104,17 +135,10 @@ local ok, err = pcall(function()
 			Overlay.hatch(egg)
 		end
 	end)
-	Interact.stand:connect(function(slot)
-		if Yard.closed(slot) then
-			Kit.open("Base")
-		else
-			PetsWindow.choose(slot)
-		end
-	end)
-	-- The first pets are shown on their new places.
-	Overlay.hatched:connect(function(slot)
-		if slot and State.data.stats.petsHatched <= SHOWN then
-			Yard.show(slot)
+	-- The first pets are shown in the yard.
+	Overlay.hatched:connect(function(uid)
+		if uid and State.data.stats.petsHatched <= SHOWN then
+			Yard.show(uid)
 		end
 	end)
 	-- How far the visit went, for the report.
@@ -133,7 +157,30 @@ if not ok then
 	warn(`[Client] signals: {err}`)
 end
 
-task.wait(0.6) -- the nearest models are built meanwhile
+-- The own base and the ground around it.
+local core = { "Smoke", "Flame", "FlameTongues", "Coin", State.data.rocket }
+for _, name in core do
+	Assets.want(name, Assets.NOW)
+end
+local lists = 0
+local Scenery = (require :: any)(Client.World.Scenery)
+for _, place in { "Base", "Earth" } do
+	Scenery.list(place, Assets.NOW, function(rows)
+		lists += 1
+		for _, name in Scenery.names(rows, if place == "Earth" then "G" else nil) do
+			Assets.want(name, Assets.NOW)
+			table.insert(core, name)
+		end
+	end)
+end
+local limit = os.clock() + WAIT
+while (lists < 2 or Assets.share(core) < 1) and os.clock() < limit do
+	progress(if lists < 2 then 0.04 else Assets.share(core))
+	task.wait(0.1)
+end
+progress(1);
+(require :: any)(Client.Core.Ahead).start()
+task.wait(0.3)
 for _, item in { cover, middle } do
 	Kit.tween(item, 0.4, { Position = item.Position - UDim2.fromScale(0, 1.6) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 end
@@ -149,8 +196,12 @@ print("[RocketEscape] client is ready")
 -- What the pets have earned since the last visit.
 local player = Players.LocalPlayer
 local seconds, coins = player:GetAttribute("AwayTime"), player:GetAttribute("AwayCoins")
+local Overlay = (require :: any)(Client.UI.Overlay)
 if type(seconds) == "number" and type(coins) == "number" then
-	local Overlay = (require :: any)(Client.UI.Overlay)
 	Overlay.away(seconds, coins)
-	State.request("collect", "")
+end
+-- A world was opened before there were guardians.
+local guardian = player:GetAttribute("Guardian")
+if type(guardian) == "string" then
+	Overlay.guardian(guardian)
 end

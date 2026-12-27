@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local Pets = require(ReplicatedStorage.Shared.Config.Pets)
 local Enchants = require(ReplicatedStorage.Shared.Config.Enchants)
 local Core = script.Parent.Parent.Core
 local Enchanted = require(Core.Enchanted)
@@ -13,7 +14,7 @@ local Models = require(Core.Models)
 local PetFollow = {}
 
 -- y: height above the ground, move(t, speed) -> extra offset and tilt
-type Motion = { y: number, move: (number, number) -> CFrame }
+export type Motion = { y: number, move: (number, number) -> CFrame }
 -- Heavy ones: they rock from foot to foot.
 local function stomp(height: number, rate: number): Motion
 	return {
@@ -89,7 +90,8 @@ local MOTION: { [string]: Motion } = {
 local DEFAULT = run(0.8, 7)
 
 function PetFollow.motion(id: string): Motion
-	return MOTION[id] or DEFAULT
+	local pet = Pets.ById[id]
+	return MOTION[if pet then pet.like else id] or DEFAULT
 end
 
 local SPOT = Vector3.new(5.5, 0, 4.5) -- behind the owner, on the right
@@ -118,12 +120,13 @@ local function rebuild(owner: Player)
 		return
 	end
 	local id, enchant = Enchants.split(value)
-	local info = Models.info(id)
-	if info then
+	local pet = Pets.ById[id]
+	local info = pet and Models.info(pet.model)
+	if pet and info then
 		local scale = math.min(1, TALL / info.size.Y, WIDE / math.max(info.size.X, info.size.Z))
-		local model = Models.create(id, CFrame.new(0, -500, 0), { dynamic = true, scale = scale, parent = container })
+		local model = Models.create(pet.model, CFrame.new(0, -500, 0), { dynamic = true, scale = scale, parent = container })
 		pets[owner] = {
-			id = id,
+			id = pet.model,
 			model = model,
 			look = if enchant then Enchanted.dress(enchant, model, info.size * scale, 3, container) else nil,
 			position = Vector3.new(0, -500, 0),

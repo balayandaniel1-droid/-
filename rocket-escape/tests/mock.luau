@@ -794,6 +794,7 @@ workspace.Terrain = terrain
 workspace.CurrentCamera = camera
 service("ReplicatedStorage")
 service("ServerScriptService")
+service("ServerStorage")
 service("Lighting")
 service("SoundService")
 service("StarterGui").Extra = { SetCoreGuiEnabled = function() end, SetCore = function() end }
@@ -1084,13 +1085,20 @@ function Mock.loadMap()
 	Mock.import(map).Parent = workspace
 end
 
--- ReplicatedStorage.Models: the files of assets/models
+-- ServerStorage.Models and Places: the files of assets/models and assets/places
 function Mock.loadModels()
 	local folder = Mock.new("Folder", "Models")
 	for _, file in fs.readDir(Loader.root .. "assets/models") do
 		Mock.import(roblox.deserializeModel(fs.readFile(`{Loader.root}assets/models/{file}`))[1]).Parent = folder
 	end
-	folder.Parent = services.ReplicatedStorage
+	folder.Parent = services.ServerStorage
+	local places = Mock.new("Folder", "Places")
+	for _, file in fs.readDir(Loader.root .. "assets/places") do
+		local list = Mock.new("StringValue", (string.gsub(file, "%.txt$", "")))
+		list.Value = fs.readFile(`{Loader.root}assets/places/{file}`)
+		list.Parent = places
+	end
+	places.Parent = services.ServerStorage
 end
 
 function Mock.boot()
@@ -1102,6 +1110,7 @@ function Mock.addPlayer(userId, name)
 	local player = Mock.new("Player", name)
 	player.UserId = userId
 	player.DisplayName = name
+	Mock.new("PlayerGui").Parent = player
 	player.Extra = {
 		GetNetworkPing = function()
 			return 0.05

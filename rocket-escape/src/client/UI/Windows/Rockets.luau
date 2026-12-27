@@ -72,6 +72,18 @@ local STATS: { Stat } = {
 	},
 }
 
+local AHEAD = 5 -- so many rockets after the best own one are shown
+-- number of the best own rocket
+local function furthest(data: any): number
+	local last = 1
+	for i, rocket in Rockets.List do
+		if data.rockets[rocket.id] and rocket.currency == "coins" then
+			last = i
+		end
+	end
+	return last
+end
+
 local function build(parent: Frame, hangar: boolean): () -> ()
 	local compact = Kit.compact
 	local side = if compact then 226 else 310
@@ -213,7 +225,7 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 		end
 	end
 
-	for order, rocket in Rockets.List do
+	for i, rocket in Rockets.List do
 		local card = Kit.card({
 			class = "TextButton",
 			color = Rarity.Color[rocket.rarity],
@@ -221,7 +233,7 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 			studs = math.ceil(cell.Y / 21),
 			columns = math.ceil(cell.X / 21),
 			Name = rocket.id,
-			LayoutOrder = order,
+			LayoutOrder = i,
 			Parent = grid,
 		})
 		local frame = card.frame
@@ -261,13 +273,14 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 			local data = State.data
 			local owned = data.rockets[rocket.id] == true
 			local lock = not owned and rocket.rebirth > data.rebirths
-			if lock ~= locked then
-				locked = lock
+			-- A rocket that is far ahead is a silhouette too: a surprise, and its model need not be loaded yet.
+			local dark = lock or (not owned and i > furthest(data) + AHEAD)
+			if dark ~= locked then
+				locked = dark
 				if icon then
 					icon:Destroy()
 				end
-				-- A rocket that is not available yet is shown as a silhouette.
-				icon = Kit.icon(rocket.id, { Size = UDim2.fromScale(1, 1), Parent = picture }, { silhouette = lock })
+				icon = Kit.icon(rocket.id, { Size = UDim2.fromScale(1, 1), Parent = picture }, { silhouette = dark })
 			end
 			if data.rocket == rocket.id then
 				price:set({ text = Locale.t("equipped"), icon = false, enabled = false })

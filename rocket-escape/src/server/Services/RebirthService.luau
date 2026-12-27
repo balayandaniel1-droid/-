@@ -24,7 +24,6 @@ local function rebirth(player: Player): (boolean, any?)
 	elseif data.coins < Rebirth.price(data.rebirths) then
 		return false, "noCoins"
 	end
-	PetService.settle(player)
 	local gems = Rebirth.gems(data.rebirths)
 	data.rebirths += 1
 	data.coins = GameConfig.START_COINS

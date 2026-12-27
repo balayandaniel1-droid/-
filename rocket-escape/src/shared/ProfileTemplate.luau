@@ -5,7 +5,7 @@ local GameConfig = require(Config.GameConfig)
 
 return function(): { [string]: any }
 	return {
-		version = 2,
+		version = 3,
 		coins = GameConfig.START_COINS,
 		gems = GameConfig.START_GEMS,
 		rp = 0,
@@ -17,7 +17,10 @@ return function(): { [string]: any }
 		pets = {}, -- [uid] = pet id
 		enchants = {}, -- [uid] = enchantment of this pet, see Config/Enchants
 		nextPet = 1,
-		stands = {}, -- ["3"] = { pet = uid, saved = coins, since = time }, see Income
+		yard = {}, -- uids of the pets that earn, see Income
+		guardians = {}, -- [world id] = true: the gift for this world has been given
+		boost = 0, -- server time until which the pets earn more
+		seen = 0, -- server time of the last save: what the pets earn away from the game is counted from here
 		found = {}, -- [pet id] = true: the collection
 		companion = "", -- uid of the pet that walks with the player
 		worlds = { Earth = true },
@@ -33,10 +36,10 @@ return function(): { [string]: any }
 			boosts = 0,
 			upgradesBought = 0,
 			petsHatched = 0,
+			gifts = 0,
 			rarePets = 0,
 			legendaryPets = 0,
 			petsSold = 0,
-			collects = 0,
 			enchants = 0,
 			strongEnchants = 0, -- Radiance and better
 			raceWins = 0,
@@ -44,7 +47,8 @@ return function(): { [string]: any }
 		},
 		quests = { story = 1, day = 0, daily = {}, achievements = {} },
 		daily = { day = 0, streak = 0 },
-		base = { level = 1, slots = {}, owned = {}, visitors = true },
-		settings = { music = 0.6, sounds = 0.8, effects = true, shake = true, quality = "auto", lang = "auto" },
+		gifts = { day = 0, time = 0, since = 0, taken = {} }, -- see Config/Gifts; ["3"] = true: taken
+		base = { level = 1, extra = 0, slots = {}, owned = {}, visitors = true },
+		settings = { music = 0.6, sounds = 0.8, effects = true, shake = true, bright = 0.5, quality = "auto", lang = "auto" },
 	}
 end

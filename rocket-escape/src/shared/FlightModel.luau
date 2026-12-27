@@ -56,7 +56,28 @@ end
 
 -- Seconds from the end of the lift-off scene to the top.
 function FlightModel.time(height: number): number
-	return 6.5 + 0.25 * math.min(FlightModel.levels(height), LEVELS + 2)
+	local levels = FlightModel.levels(height)
+	return 6.5 + 8 * levels / (levels + 20)
+end
+
+-- A long flight rushes through the worlds the player knows well and takes its time for the last ones.
+-- levels: of the whole flight; share: of the way, 0 .. 1. Returns the levels passed until then.
+local KNOWN, LAST = 0.3, 18
+function FlightModel.passed(levels: number, share: number): number
+	local early = levels - LAST
+	if early <= LAST * KNOWN / (1 - KNOWN) then
+		return levels * share
+	end
+	return if share < KNOWN then early * share / KNOWN else early + LAST * (share - KNOWN) / (1 - KNOWN)
+end
+
+-- The opposite: at which share of the way a level begins; more than 1 when the flight ends before it.
+function FlightModel.share(levels: number, level: number): number
+	local early = levels - LAST
+	if early <= LAST * KNOWN / (1 - KNOWN) then
+		return level / levels
+	end
+	return if level < early then KNOWN * level / early else KNOWN + (1 - KNOWN) * (level - early) / LAST
 end
 
 -- height: usual height of the rocket; steady: the first flight has no surprises.
@@ -78,7 +99,7 @@ end
 -- The whole flight as a table of points: starts fast, cruises, jumps with every boost, slows down when the fuel is gone.
 function FlightModel.curve(plan: Plan): Curve
 	local time, levels = FlightModel.time(plan.height), FlightModel.levels(plan.height)
-	local cruise = 135 + 2.2 * math.min(levels, LEVELS)
+	local cruise = 135 + 110 * levels / (levels + 20)
 	local points: { Point } = {}
 	local s, n = 0, math.ceil(time * SAMPLES)
 	for i = 0, n do
@@ -99,7 +120,7 @@ function FlightModel.curve(plan: Plan): Curve
 		table.insert(points, { s = s, levels = 0, speed = speed, boost = boost, burning = left >= 1 })
 	end
 	for _, point in points do
-		point.levels = levels * point.s / s
+		point.levels = FlightModel.passed(levels, point.s / s)
 	end
 	return { time = time, length = s, levels = levels, points = points, boosts = plan.boosts }
 end

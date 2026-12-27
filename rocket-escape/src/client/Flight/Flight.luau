@@ -198,7 +198,7 @@ local function surroundings(road: Scene.Scene, point: FlightModel.Point, curve: 
 		end
 		cover = math.clamp(1.3 - math.abs(s - deck) / (speed * 0.2), 0, 1)
 		if road.high and not inSpace then
-			AtmosphereController.climb(math.clamp((s - deck) / ((space or curve.length / curve.levels * Eggs.LEVELS) - deck), 0, 1))
+			AtmosphereController.climb(math.clamp((s - deck) / ((space or curve.length * FlightModel.share(curve.levels, Eggs.LEVELS)) - deck), 0, 1))
 		end
 	end
 	if space and not inSpace and s >= space then

@@ -5,6 +5,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local GameConfig = require(Shared.Config.GameConfig)
@@ -40,12 +41,31 @@ local function reconcile(data: any, defaults: any)
 end
 
 -- Saves of the first version, where rockets were steered and pets were worn: the levels of the upgrades move over.
+-- Second version: pets stood on stands and saved coins there. Now they live in the yard and pay every second.
+local function openYard(data: any)
+	data.version = 3
+	local yard, seen = {}, math.huge
+	for i = 1, 12 do
+		local stand = (data.stands or {})[tostring(i)]
+		if stand then
+			table.insert(yard, stand.pet)
+			data.coins = (data.coins or 0) + math.floor(stand.saved or 0)
+			seen = math.min(seen, stand.since or math.huge)
+		end
+	end
+	data.yard, data.stands = yard, nil
+	data.seen = if seen < math.huge then seen else 0
+end
+
 local function migrate(data: any)
+	if data.version == 2 then
+		openYard(data)
+	end
 	if data.version ~= 1 then
 		return
 	end
 	local old = data.upgrades or {}
-	data.version = 2
+	data.version = 3
 	data.upgrades = { power = old.power, fuel = old.fuel, speed = old.speed, luck = old.control, income = old.coins, twin = old.launch }
 	data.tech, data.equipped = {}, nil
 	data.quests = { story = if data.stats and (data.stats.launches or 0) > 0 then 2 else 1 }
@@ -118,6 +138,7 @@ local function save(player: Player, release: boolean): boolean
 					stolen = true
 					return nil -- a newer session took over, its data wins
 				end
+				session.data.seen = math.floor(Workspace:GetServerTimeNow())
 				old.data = session.data
 				old.lock = if release then nil else { id = session.lockId, at = os.time() }
 				return old

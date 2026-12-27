@@ -104,6 +104,7 @@ local function finish(player: Player, flight: Flight)
 	stats.boosts += #plan.boosts
 	DataService.mark(player, "stats")
 	local worlds = WorldService.discover(player, plan.height)
+	local guardians = PetService.welcome(player)
 	local reward = {
 		gems = levels * GameConfig.LEVEL_GEMS + Stats.flightGems(data),
 		rp = table.find(Worlds.List, Worlds.ById[egg.world]) :: number,
@@ -124,6 +125,7 @@ local function finish(player: Player, flight: Flight)
 		eggs = plan.eggs,
 		newLevel = levels > 0,
 		worlds = worlds,
+		guardians = guardians,
 		reward = reward,
 	})
 	Router.pushAll("landed", { user = player.UserId, height = plan.height, record = record })

@@ -141,17 +141,19 @@ local function add(self: Scene, sight: Sights.Sight)
 		shadow = false,
 		color = if sight.kind == "ring" then nil else sight.color,
 		parent = self.folder,
+		ready = function(ring)
+			if sight.kind == "ring" and sight.color then -- only the light of a gate has the colour of the world
+				for _, part in ring:GetChildren() do
+					if part:IsA("PartOperation") and part.Material == Enum.Material.Neon then
+						part.UsePartColor = true
+						part.Color = sight.color
+					end
+				end
+			end
+		end,
 	})
 	local egg: Model? = nil
 	if sight.kind == "ring" and sight.egg then
-		if sight.color then -- only the light of a gate has the colour of the world
-			for _, part in model:GetChildren() do
-				if part:IsA("PartOperation") and part.Material == Enum.Material.Neon then
-					part.UsePartColor = true
-					part.Color = sight.color
-				end
-			end
-		end
 		egg = Models.create(sight.egg.model, place, { scale = EGG, dynamic = true, shadow = false, parent = self.folder })
 	end
 	local size = ModelInfo[sight.model].size

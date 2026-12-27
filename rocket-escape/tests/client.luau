@@ -42,8 +42,7 @@ end)
 Mock.run(1)
 local services = Mock.services
 local player = Mock.addPlayer(101, "Nova")
-local gui = Mock.new("PlayerGui")
-gui.Parent = player
+local gui = player.PlayerGui
 Mock.localPlayer = player
 services.Players.LocalPlayer = player
 -- width, height, safe area (left, top, right, bottom), touch screen
@@ -78,6 +77,12 @@ Mock.task.spawn(function()
 end)
 section("start")
 Mock.run(3)
+local loading = 3
+while gui:FindFirstChild("Loading") and loading < 25 do
+	loading += 0.5
+	Mock.run(0.5)
+end
+check("loading is short", loading < 6, loading)
 local Kit = context.require(client.UI.Kit)
 local State = context.require(client.Core.State)
 local Flight = context.require(client.Flight.Flight)
@@ -190,7 +195,7 @@ end
 local function words(name)
 	for _, item in gui:GetDescendants() do
 		if item:IsA("TextLabel") and (string.find(item.Text, "%f[%w]nil%f[%W]") or string.find(item.Text, "%f[%w]nan%f[%W]") or string.find(item.Text, "{%d}")) then
-			check(`text in {name}`, false, item:GetFullName() .. ": " .. item.Text)
+			check(`text in {name}`, false, `{item.Parent.Parent.Name}.{item.Parent.Name}.{item.Name}: {item.Text}`)
 		end
 	end
 end
@@ -242,7 +247,7 @@ local function hud(name)
 	return shown(find(gui.Hud, name))
 end
 check("greeting", bubble() ~= nil)
-check("a newcomer sees only LAUNCH", hud("Launch") and not hud("Collect") and not hud("Egg") and not hud("Pets") and not hud("Upgrades"))
+check("a newcomer sees only LAUNCH", hud("Launch") and not hud("Gifts") and not hud("Egg") and not hud("Pets") and not hud("Upgrades"))
 shot("phone_tutorial")
 click(tutorial, "Button")
 check("hand on the launch button", pointer() and bubble() ~= nil)
@@ -340,7 +345,7 @@ do
 	check("hand on the base", pointer())
 	shot("phone_pet", nil, "PlacePet")
 	click("Overlay", "Place", 0.6)
-	check("the pet stands on the base", next(data.stands) ~= nil and gui.Overlay:FindFirstChild("Hatch", true) == nil)
+	check("the pet is in the yard", #data.yard == 1 and gui.Overlay:FindFirstChild("Hatch", true) == nil)
 	check("the camera shows it", services.Workspace.CurrentCamera.CameraType.Name == "Scriptable")
 	Mock.run(4)
 	check("the camera comes back", services.Workspace.CurrentCamera.CameraType.Name == "Custom")
@@ -351,21 +356,22 @@ for _, item in services.Workspace.Map.PersonalBases:GetChildren() do
 		base = item
 	end
 end
-check("the hand shows where the coins are", pointer() and bubble() ~= nil and hud("Collect"))
-Mock.run(6)
-shot("phone_tutorial_collect", nil, "Collect")
+local cheapest = context.require(Mock.shared.Config.Upgrades).price("power", 0)
+if data.coins < cheapest then
+	check("the pet earns for the first upgrade", bubble() ~= nil)
+	shot("phone_tutorial_earn", nil, "Launch")
+end
 do
-	local waiting = Income.waiting(State.data)
-	check("the pet earns", waiting >= 5, waiting)
-	click("Hud", "Collect", 0.5)
-	check("coins are collected", data.coins >= math.floor(waiting) and Income.waiting(State.data) < waiting / 2, `{data.coins} {waiting}`)
+	local before, seconds = data.coins, 6
+	Mock.run(seconds)
+	check("coins come by themselves", data.coins - before >= math.floor(Income.usual(data) * (seconds - 1)) and data.coins > before, data.coins - before)
 	check("same coins as on the server", State.data.coins == data.coins, `{State.data.coins} {data.coins}`)
+	check("no button for collecting", gui.Hud:FindFirstChild("Collect", true) == nil)
 end
 local limit = 0
-while data.coins < 25 and limit < 60 do
+while data.coins < cheapest and limit < 60 do
 	limit += 1
 	Mock.run(3)
-	click("Hud", "Collect", 0.3)
 end
 check("next step: upgrade", pointer() and bubble() ~= nil and hud("Upgrades"))
 shot("phone_hud", nil, "Upgrades")
@@ -387,37 +393,41 @@ data.stats.launches = 2
 mark("stats")
 check("tutorial is over", bubble() == nil and not pointer())
 
-section("walking on the base")
+section("the yard")
 do
-	-- Coins jump into the pocket of a player who steps on the plate; prompts lead to the right windows.
+	-- The pets are free: they walk around inside the fence and everybody sees them.
 	local Interact = context.require(client.World.Interact)
-	local slot = next(data.stands)
-	local spot = nil
-	for _, item in base:GetDescendants() do
-		if item:IsA("BasePart") and item.Parent.Name == "Stands" and item.Name == slot then
-			spot = item
-		end
-	end
-	Mock.run(8)
-	local coins = data.coins
-	local waiting = Income.waiting(State.data)
-	player.Character:PivotTo(spot.CFrame * roblox.CFrame.new(0, 3, -5.4))
-	Mock.run(1)
-	check("coins from the plate", waiting >= 5 and data.coins >= coins + math.floor(waiting), `{coins} {waiting} {data.coins}`)
-	Interact.stand:fire(slot)
-	Mock.run(0.4)
-	check("the bag opens for this stand", Kit.openWindow() == "Pets" and shown(find(window("Pets").Body, "Pets")))
+	local Yard = context.require(client.World.Yard)
 	data.pets["400"], data.enchants["400"] = "MoonFang", "Fire"
 	mark("pets", "enchants")
-	shot("phone_choose")
-	click(window("Pets").Body, "400")
-	click(find(window("Pets").Body, "Detail"), "Place", 0.6)
-	check("another pet stands here", data.stands[slot].pet == "400" and Kit.openWindow() == nil, data.stands[slot].pet)
-	Interact.stand:fire("12")
-	Mock.run(0.4)
-	check("a closed place leads to the base", Kit.openWindow() == "Base")
-	Kit.close()
-	Mock.run(0.4)
+	check("a second pet moves in", (Mock.request(player, "placePet", "400", false)) and #data.yard == 2)
+	Mock.run(1.5)
+	local middle = base.Yard.CFrame
+	local function pets()
+		local list = {}
+		for _, model in services.Workspace.Yards:GetChildren() do
+			if model:IsA("Model") and model:GetAttribute("Pet") then
+				list[model:GetAttribute("Pet")] = model.PrimaryPart.Position
+			end
+		end
+		return list
+	end
+	local from, far, inside = pets(), {}, true
+	for _ = 1, 40 do
+		Mock.run(0.5)
+		for uid, position in pets() do
+			local at = middle:PointToObjectSpace(position)
+			inside = inside and math.abs(at.X) < 22 and math.abs(at.Z) < 22
+			far[uid] = math.max(far[uid] or 0, from[uid] and (position - from[uid]).Magnitude or 0)
+		end
+	end
+	local walked = 0
+	for _, distance in far do
+		walked += if distance > 3 then 1 else 0
+	end
+	check("both walk around", walked == 2, walked)
+	check("and stay in the yard", inside)
+	check("the player is at home", not Yard.away())
 	data.eggs = { Earth1 = 1 }
 	mark("eggs")
 	Interact.eggs:fire()
@@ -450,7 +460,7 @@ for i, node in Tech.List do
 end
 local PetConfig = context.require(Mock.shared.Config.Pets)
 local Enchants = context.require(Mock.shared.Config.Enchants)
-data.pets, data.stands, data.found, data.enchants = {}, {}, {}, {}
+data.pets, data.yard, data.found, data.enchants = {}, {}, {}, {}
 for i, pet in PetConfig.List do
 	if i <= 14 then
 		data.pets[tostring(500 + i)] = pet.id
@@ -460,13 +470,11 @@ end
 for i, id in { "Fire", "Cosmos", "Storm", "Frost", "Shadow", "Rainbow" } do
 	data.enchants[tostring(502 + i * 2)] = id
 end
-for slot, uid in { "514", "513", "512", "511" } do
-	data.stands[tostring(slot)] = { pet = uid, saved = 1200 * slot, since = os.time() }
-end
+data.yard = { "514", "513", "512", "511" }
 data.companion = "507"
 data.eggs = { Earth1 = 3, Moon2 = 1, Mars1 = 2 }
 data.base.level = 2
-mark("coins", "gems", "rp", "stats", "worlds", "rockets", "upgrades", "tech", "pets", "enchants", "stands", "found", "companion", "eggs", "base")
+mark("coins", "gems", "rp", "stats", "worlds", "rockets", "upgrades", "tech", "pets", "enchants", "yard", "found", "companion", "eggs", "base")
 local bob = Mock.addPlayer(202, "Bob")
 Mock.run(2)
 local Board = context.require(client.UI.Windows.Leaderboard)
@@ -486,7 +494,7 @@ local WINDOWS = {
 	{ "Pets", { "Pets", "Eggs", "Enchant", "Found" } },
 	{ "Quests", { "Story", "Daily", "Achievements" } },
 	{ "Worlds", { "Worlds" } },
-	{ "Daily", { "Daily" } },
+	{ "Daily", { "Gifts", "Daily" } },
 	{ "Events", { "Events" } },
 	{ "Leaderboard", { "Leaderboard" } },
 	{ "Base", { "Base", "Guests" } },
@@ -529,25 +537,25 @@ do
 	Kit.open("Pets", "Pets")
 	Mock.run(0.5)
 	local page = find(window("Pets").Body, "Pets")
-	local places = context.require(Mock.shared.Stats).stands(data)
+	local places = context.require(Mock.shared.Stats).places(data)
 	click(page, "placeBest", 0.6)
-	check("all places are taken by the best", size(data.stands) == places, `{size(data.stands)} {places}`)
-	-- A pet that stands on the base cannot be sold; the one in the bag can.
-	local uid = data.stands["1"].pet
+	check("all places are taken by the best", #data.yard == places, `{#data.yard} {places}`)
+	-- A pet of the yard cannot be sold; the one in the bag can.
+	local uid = data.yard[1]
 	click(page, uid)
 	click(page, "Sell", 0.5)
 	check("a working pet is not sold", data.pets[uid] ~= nil)
 	click(page, "Place", 0.6)
-	check("taken off the base", data.stands["1"] == nil)
+	check("back to the bag", not Income.inYard(data, uid))
 	click(page, "Walk", 0.6)
 	check("walks with the player", data.companion == uid and player:GetAttribute("Companion") == Enchants.join(data.pets[uid], data.enchants[uid]))
 	click(page, "Place", 0.6)
-	check("back on the base", data.stands["1"] ~= nil and data.stands["1"].pet == uid and data.companion ~= uid)
+	check("in the yard again", Income.inYard(data, uid) and data.companion ~= uid)
 	-- Cheap pets are sold at once, a dear one only after a question.
 	local cheap, dear = nil, nil
 	for id, pet in data.pets do
 		local info = PetConfig.ById[pet]
-		if not Income.slotOf(data, id) then
+		if not Income.inYard(data, id) then
 			if info.rank >= 4 then
 				dear = id
 			elseif not data.enchants[id] then
@@ -573,7 +581,7 @@ do
 		check("sold after the answer", data.pets[dear] == nil)
 	end
 	-- The altar: the wand of the bag leads there with this pet.
-	uid = data.stands["1"].pet
+	uid = data.yard[1]
 	data.enchants[uid], data.gems = nil, 25
 	mark("enchants", "gems")
 	Mock.run(0.4)
@@ -700,6 +708,7 @@ local Rockets = context.require(Mock.shared.Config.Rockets)
 local Eggs = context.require(Mock.shared.Config.Eggs)
 screen(PHONE)
 Mock.run(0.5)
+local guardians = 0
 for i, rocket in Rockets.List do
 	data.rockets[rocket.id] = true
 	data.eggs = {}
@@ -729,8 +738,16 @@ for i, rocket in Rockets.List do
 		shot("phone_results" .. i)
 	end
 	click("Flight", "Close", 1.5)
-	check(rocket.id .. " is back on the pad", hud("Launch"))
+	if gui.Overlay:FindFirstChild("Take", true) then
+		guardians += 1
+		if guardians == 1 then
+			shot("phone_guardian")
+		end
+		click("Overlay", "Take", 0.6)
+	end
+	check(rocket.id .. " is back on the pad", hud("Launch") and gui.Overlay:FindFirstChild("Take", true) == nil)
 end
+check("guardians of the new worlds were shown", guardians > 0 and data.guardians.Void == true, guardians)
 
 section("sounds")
 do
@@ -746,6 +763,11 @@ do
 	Sound.play("rare")
 	check("spare sound", playing("rare") and playing("rare").SoundId == Sounds.rare.spare)
 	Mock.run(9)
+	for _ = 1, 3 do
+		if playing("buy") or playing("rare") then
+			Mock.run(9) -- an event may have played one of them again just now
+		end
+	end
 	check("sounds are removed", playing("buy") == nil and playing("rare") == nil)
 	local first = playing("music")
 	check("music of the base", first ~= nil and playing("flightMusic") == nil)
@@ -818,7 +840,7 @@ do
 		check("steps of the visit", report.steps[1] == "0 loaded" and #report.steps == 40, text)
 		check(
 			"the player is not named",
-			report.errors[1] == "[Client] Window: <player> has no rocket" and not string.find(text .. key, "Nova") and not string.find(text .. key, "101"),
+			report.errors[1] == "[Client] Window: <player> has no rocket" and not string.find(text .. key, "Nova") and not string.find(text .. " " .. key, "%f[%d]101%f[%D]"),
 			text
 		)
 	end

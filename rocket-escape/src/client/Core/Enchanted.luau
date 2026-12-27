@@ -97,8 +97,7 @@ export type Look = {
 
 -- Dresses a pet that stands or walks in the world. size: of the pet as it is drawn; room: the largest radius of the aura.
 function Enchanted.dress(id: string, pet: Model, size: Vector3, room: number, parent: Instance): Look
-	local parts = Enchanted.glowing(pet)
-	Enchanted.paint(parts, Enchanted.color(id, 0))
+	local parts: { PartOperation } = {} -- found as soon as the model of the pet is here
 	local aura = Models.create("Aura" .. id, CFrame.new(0, -500, 0), { dynamic = true, scale = Enchanted.scale(size, room), shadow = false, parent = parent })
 	local field = Instance.new("Part")
 	field.Name = "EnchantField"
@@ -127,7 +126,11 @@ function Enchanted.dress(id: string, pet: Model, size: Vector3, room: number, pa
 				painted = t
 				local rich = Settings.effects() and not Settings.low()
 				emitter.Enabled, light.Enabled = rich, rich
-				if changing then
+				local new = #parts == 0
+				if new then
+					parts = Enchanted.glowing(pet)
+				end
+				if changing or new then
 					local color = Enchanted.color(id, t)
 					Enchanted.paint(parts, color)
 					light.Color = color

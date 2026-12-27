@@ -3,8 +3,11 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" },
-      "Models": { "$path": "assets/models" }
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerStorage": {
+      "Models": { "$path": "assets/models" },
+      "Places": { "$path": "assets/places" }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": {
@@ -29,13 +32,14 @@
     "Lighting": {
       "$properties": {
         "LightingStyle": "Realistic",
-        "Ambient": [0.42, 0.42, 0.62],
-        "OutdoorAmbient": [0.5, 0.52, 0.72],
-        "Brightness": 2.6,
+        "Ambient": [0.3, 0.3, 0.42],
+        "OutdoorAmbient": [0.36, 0.37, 0.5],
+        "Brightness": 1.6,
+        "ExposureCompensation": -0.25,
         "ClockTime": 14.2,
         "GeographicLatitude": 28,
-        "EnvironmentDiffuseScale": 0.6,
-        "EnvironmentSpecularScale": 0.4
+        "EnvironmentDiffuseScale": 0.35,
+        "EnvironmentSpecularScale": 0.3
       }
     },
     "SoundService": { "$properties": { "RespectFilteringEnabled": true } }

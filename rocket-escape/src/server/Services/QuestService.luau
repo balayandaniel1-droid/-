@@ -89,6 +89,9 @@ local SETTINGS: { [string]: (any) -> boolean } = {
 	sounds = function(v)
 		return Router.valid(v, "number") and v >= 0 and v <= 1
 	end,
+	bright = function(v)
+		return Router.valid(v, "number") and v >= 0 and v <= 1
+	end,
 	effects = function(v)
 		return type(v) == "boolean"
 	end,

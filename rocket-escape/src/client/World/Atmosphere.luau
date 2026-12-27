@@ -91,6 +91,12 @@ local DUST: { [string]: { color: Color3, density: number, tint: Color3 } } = {
 	Galaxy = { color = Color3.fromHex("4A1F8C"), density = 0.1, tint = Color3.fromHex("F4E8FF") },
 }
 
+for _, world in Worlds.List do
+	if world.things then
+		DUST[world.id] = { color = world.color, density = 0.2, tint = Color3.new(1, 1, 1):Lerp(world.color, 0.12) }
+	end
+end
+
 local function look(world: string): Look
 	if world == "Galaxy" then
 		return SPACE
@@ -104,13 +110,14 @@ local PARTS: { [string]: { string } } = { space = { "SkySpace1", "SkySpace2" }, 
 local domes: { [string]: { Model } } = {}
 local shownDome: string? = nil
 local domeTurn = CFrame.identity
+local dressed: (Model) -> ()
 
 local function dome(name: string): { Model }
 	local models = domes[name]
 	if not models then
 		models = {}
 		for _, part in PARTS[name] do
-			table.insert(models, Models.create(part, CFrame.identity, { scale = DOME, shadow = false }))
+			table.insert(models, Models.create(part, CFrame.identity, { scale = DOME, shadow = false, ready = dressed }))
 		end
 		domes[name] = models
 	end
@@ -162,30 +169,7 @@ local function skyColor(angle: number, share: number): Color3
 	return GROUND(share):Lerp(HORIZON(share), math.exp(over / 7))
 end
 
--- share: 0 right above the clouds, 1 at the edge of space
-function AtmosphereController.climb(share: number)
-	if math.abs(share - painted) < 0.008 then
-		return
-	end
-	painted = share
-	if #rings == 0 then
-		local models = dome("air")
-		for _, part in models[1]:GetChildren() do
-			if part:IsA("PartOperation") then
-				local number = math.round(part.Color.R * 25.5) -- the model holds the number of a ring as its colour
-				if EDGES[number + 1] then
-					part.UsePartColor = true
-					part:SetAttribute("Ring", number)
-					table.insert(rings, { part = part, angle = (EDGES[number] + EDGES[number + 1]) / 2 })
-				end
-			end
-		end
-		for _, part in models[2]:GetChildren() do
-			if part:IsA("PartOperation") then
-				table.insert(stars, part)
-			end
-		end
-	end
+local function paint(share: number)
 	for _, ring in rings do
 		ring.part.Color = skyColor(ring.angle, share)
 	end
@@ -194,17 +178,51 @@ function AtmosphereController.climb(share: number)
 	end
 end
 
+-- The parts of SkyAir and SkyStars are here.
+function dressed(model: Model)
+	for _, part in model:GetChildren() do
+		if part:IsA("PartOperation") and model.Name == "SkyStars" then
+			table.insert(stars, part)
+		elseif part:IsA("PartOperation") and model.Name == "SkyAir" then
+			local number = math.round(part.Color.R * 25.5) -- the model holds the number of a ring as its colour
+			if EDGES[number + 1] then
+				part.UsePartColor = true
+				part:SetAttribute("Ring", number)
+				table.insert(rings, { part = part, angle = (EDGES[number] + EDGES[number + 1]) / 2 })
+			end
+		end
+	end
+	paint(math.max(0, painted))
+end
+
+-- share: 0 right above the clouds, 1 at the edge of space
+function AtmosphereController.climb(share: number)
+	if math.abs(share - painted) >= 0.008 then
+		painted = share
+		dome("air")
+		paint(share)
+	end
+end
+
 ---------------------------------------------------------------- light
+-- The looks were drawn for a dim screen: a share of their light is enough, otherwise the eyes hurt.
+local LIGHT, SHADE, COLOURFUL = 0.6, 0.7, 0.35
+local EXPOSURE, RANGE = -0.25, 1.5 -- in the middle of the slider, from its left to its right end
+
+local function dim(color: Color3): Color3
+	return Color3.new(color.R * SHADE, color.G * SHADE, color.B * SHADE)
+end
+
 local function apply(to: Look, seconds: number)
 	local info = TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 	TweenService:Create(Lighting, info, {
 		ClockTime = to.clock,
-		Ambient = to.ambient,
-		OutdoorAmbient = to.outdoor,
-		Brightness = to.brightness,
+		Ambient = dim(to.ambient),
+		OutdoorAmbient = dim(to.outdoor),
+		Brightness = to.brightness * LIGHT,
 		ColorShift_Top = to.sun:Lerp(Color3.new(), 0.85),
 	}):Play()
-	TweenService:Create(grade, info, { Saturation = to.saturation, TintColor = WHITE }):Play()
+	TweenService:Create(grade, info, { Saturation = to.saturation * COLOURFUL, TintColor = WHITE }):Play()
 	if to.space then
 		-- only the colour of the fog that was there stays while it melts
 		TweenService:Create(air, info, { Density = 0, Haze = 0 }):Play()
@@ -258,10 +276,10 @@ end
 
 function AtmosphereController.start()
 	air.Offset = 0.2
-	bloom.Intensity = 0.55
-	bloom.Size = 22
-	bloom.Threshold = 1.15
-	grade.Contrast = 0.06
+	bloom.Intensity = 0.22
+	bloom.Size = 18
+	bloom.Threshold = 1.6
+	grade.Contrast = 0.03
 	local terrain = Workspace.Terrain
 	clouds = child("Clouds", terrain)
 	if clouds then
@@ -271,6 +289,7 @@ function AtmosphereController.start()
 	local function quality()
 		Lighting.GlobalShadows = not Settings.low()
 		bloom.Enabled = not Settings.low()
+		Lighting.ExposureCompensation = EXPOSURE + ((Settings.get("bright") or 0.5) - 0.5) * RANGE
 	end
 	State.changed:connect(function(fields)
 		if fields.settings then

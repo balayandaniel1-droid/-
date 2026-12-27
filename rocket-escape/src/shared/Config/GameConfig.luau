@@ -17,9 +17,10 @@ return {
 	LEVEL_GEMS = 3, -- for every level reached for the first time
 
 	-- Pets
-	MAX_PETS = 60, -- in the bag and on the stands together
-	STANDS = 12, -- places in the yard of a base
-	AWAY_HOURS = 2, -- a pet saves coins for this long, then it waits for the owner
+	MAX_PETS = 60, -- in the bag and in the yard together, guardians are not counted
+	PLACES = 24, -- places in the yard of a base
+	AWAY_HOURS = 2, -- the pets earn for this long while the owner is away
+	BOOST_INCOME = 2, -- factor of the income boost that some gifts give
 
 	AUTOSAVE_INTERVAL = 90,
 	WALK_SPEED = 24,

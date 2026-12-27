@@ -84,10 +84,31 @@ function Stats.incomeFactor(profile: any): number
 		* (1 + profile.rebirths * Rebirth.COIN_BONUS)
 end
 
+-- The strongest pet that is not a guardian, without upgrades.
+local function best(profile: any): number
+	local most = 0
+	for uid, id in profile.pets do
+		local pet = Pets.ById[id]
+		if pet and not pet.guardian then
+			most = math.max(most, pet.income * Enchants.factor(profile.enchants[uid]))
+		end
+	end
+	return most
+end
+
+local function raw(profile: any, uid: string): number
+	local pet = Pets.ById[profile.pets[uid] or ""]
+	if not pet then
+		return 0
+	elseif pet.guardian then
+		return math.max(pet.income, best(profile) * Pets.GUARDIAN)
+	end
+	return pet.income * Enchants.factor(profile.enchants[uid])
+end
+
 -- Coins per second of one pet of the player.
 function Stats.petIncome(profile: any, uid: string): number
-	local pet = Pets.ById[profile.pets[uid] or ""]
-	return if pet then pet.income * Enchants.factor(profile.enchants[uid]) * Stats.incomeFactor(profile) else 0
+	return raw(profile, uid) * Stats.incomeFactor(profile)
 end
 
 function Stats.sellPrice(profile: any, uid: string): number
@@ -95,11 +116,11 @@ function Stats.sellPrice(profile: any, uid: string): number
 end
 
 -- Places for pets in the yard.
-function Stats.stands(profile: any): number
-	return math.min(GameConfig.STANDS, Base.Levels[profile.base.level].stands + tech(profile, "stand"))
+function Stats.places(profile: any): number
+	return math.min(GameConfig.PLACES, Base.Levels[profile.base.level].stands + tech(profile, "stand") + profile.base.extra)
 end
 
--- For how many seconds a pet saves coins before it waits for the owner.
+-- For how many seconds the pets earn while the owner is away.
 function Stats.awayTime(profile: any): number
 	return (GameConfig.AWAY_HOURS + tech(profile, "away")) * 3600
 end

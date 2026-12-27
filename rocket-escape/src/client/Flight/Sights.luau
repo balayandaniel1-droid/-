@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage.Shared
 local Eggs = require(Shared.Config.Eggs)
 local Worlds = require(Shared.Config.Worlds)
 local FlightModel = require(Shared.FlightModel)
+local ModelInfo = require(Shared.ModelInfo)
 
 export type Sight = {
 	kind: "ring" | "planet" | "thing",
@@ -52,6 +53,11 @@ local ZONES: { [string]: Zone } = {
 	Golden = { planet = "PlanetGolden", size = 4.2, things = { "GoldPillar", "GoldPillar", "Obelisk" }, dust = c("FFD88A"), gate = c("FFC53D") },
 	Galaxy = { planet = "BlackHole", size = 3.6, things = { "SpaceCrystal", "Asteroid", "Ufo" }, dust = c("7A4BD8"), gate = c("FF9AE0") },
 }
+for _, world in Worlds.List do -- the far worlds have a colour and things of their own
+	if world.things then
+		ZONES[world.id] = { planet = world.planet, size = 4.5, things = world.things, dust = world.color, gate = world.color:Lerp(Color3.new(1, 1, 1), 0.25) }
+	end
+end
 -- natural size of a thing beside the way
 local SCALE: { [string]: number } = { Satellite = 0.9, Asteroid = 0.9, Meteor = 1.4, SpaceCrystal = 0.9, IceShard = 1, GoldPillar = 0.5, Obelisk = 0.3, Ufo = 0.9 }
 
@@ -71,7 +77,12 @@ end
 function Sights.list(curve: FlightModel.Curve, seed: number, low: boolean): Plan
 	local rng = Random.new(seed)
 	local list: { Sight } = {}
-	local perLevel, top = curve.length / curve.levels, curve.length
+	local top = curve.length
+	-- Height in studs at which a level begins, and studs for one level there.
+	local function way(level: number): number
+		return top * FlightModel.share(curve.levels, level)
+	end
+	local perLevel = way(1)
 	local function put(kind: any, model: string, s: number, x: number, z: number, scale: number, turn: CFrame, extra: { [string]: any }?)
 		local sight: { [string]: any } = extra or {}
 		sight.kind, sight.model, sight.s, sight.x, sight.z, sight.scale, sight.turn = kind, model, s, x, z, scale, turn
@@ -93,17 +104,20 @@ function Sights.list(curve: FlightModel.Curve, seed: number, low: boolean): Plan
 	end
 
 	local deck = if curve.levels >= 1 then math.clamp(perLevel, 270, top - 270) else nil
-	local space = if curve.levels >= LEVELS then math.max(perLevel * LEVELS, (deck :: number) + 160) else nil
+	local space = if curve.levels >= LEVELS then math.max(way(LEVELS), (deck :: number) + 160) else nil
 
 	-- Rings: every level begins with one, its egg floats in the middle.
 	local reached = math.min(math.floor(curve.levels) + 1, #Eggs.List)
 	for i = 1, math.min(reached + 1, #Eggs.List) do
 		local egg = Eggs.List[i]
 		local border = i > 1 and egg.level == 1 -- a new world: a big gate
+		if not border and i > LEVELS and i < reached - LEVELS * 3 then
+			continue -- far below the goal only the gates are left
+		end
 		local s = if i > reached
 			then top + 16 -- the next one is so near
 			elseif i == 1 then math.min(110, perLevel * 0.45)
-			else math.min(perLevel * (i - 1), top - 6)
+			else math.min(way(i - 1), top - 6)
 		put("ring", if border then "SpaceGate" else "SpaceRing", s, 0, 0, if border then 0.62 else 1.35, FLAT, {
 			egg = egg,
 			reached = i <= reached,
@@ -157,15 +171,24 @@ function Sights.list(curve: FlightModel.Curve, seed: number, low: boolean): Plan
 		put("planet", zone.planet, 0, math.sin(side) * 330, math.cos(side) * 330, zone.size, CFrame.Angles(0.35, rng:NextNumber(0, 6), 0.2), {
 			level = level,
 			spin = 0.06,
-			from = math.max((level - FAR) * perLevel, if deck then deck + 20 else top * 2),
+			from = math.max(way(math.max(level - FAR, 0)), if deck then deck + 20 else top * 2),
 		})
-		local from, to = math.max(LEVELS * i * perLevel, space or math.huge), math.min(LEVELS * (i + 1) * perLevel, top + 90)
+		local from, to = math.max(way(LEVELS * i), space or math.huge), math.min(way(LEVELS * (i + 1)), top + 90)
 		s = from + 20
 		while s < to do
 			local thing = zone.things[rng:NextInteger(1, #zone.things)]
 			local near = rng:NextNumber() < 0.4
 			local x, z = aside(if near then 24 else 48, if near then 44 else 160)
-			put("thing", thing, s, x, z, SCALE[thing] * (if near then rng:NextNumber(0.4, 0.8) else rng:NextNumber(0.9, 2.4)), any(), { spin = rng:NextNumber(-0.6, 0.6) })
+			put(
+				"thing",
+				thing,
+				s,
+				x,
+				z,
+				(SCALE[thing] or 9 / ModelInfo[thing].size.Y) * (if near then rng:NextNumber(0.4, 0.8) else rng:NextNumber(0.9, 2.4)),
+				any(),
+				{ spin = rng:NextNumber(-0.6, 0.6) }
+			)
 			s += (if low then 34 else 17) * rng:NextNumber(0.6, 1.4)
 		end
 		if zone.dust then

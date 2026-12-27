@@ -25,6 +25,7 @@ local function play(quiet)
 	local marks = {}
 	local stands = {} -- uids of the pets, best first
 	local tries = 0
+	local best = 1 -- number of the best rocket ever owned
 	local function income()
 		local sum = 0
 		for _, uid in stands do
@@ -74,6 +75,11 @@ local function play(quiet)
 			p.gems += (egg.index - old.index) * 3
 			if not p.worlds[egg.world] then
 				p.worlds[egg.world] = true
+				local guardian = Pets.Guardian[egg.world]
+				if guardian then
+					p.pets[guardian.id] = guardian.id
+					table.insert(stands, 1, guardian.id)
+				end
 				log("WORLD " .. egg.world)
 			end
 		end
@@ -96,8 +102,12 @@ local function play(quiet)
 			table.sort(stands, function(a, b)
 				return Stats.petIncome(p, a) > Stats.petIncome(p, b)
 			end)
-			if #stands > Stats.stands(p) then
+			if #stands > Stats.places(p) then
 				local worst = table.remove(stands) :: any
+				if Pets.ById[p.pets[worst]].guardian then -- never sold: the worst other one goes
+					table.insert(stands, 1, worst)
+					worst = table.remove(stands) :: any
+				end
 				p.coins += Stats.sellPrice(p, worst)
 				p.pets[worst], p.enchants[worst] = nil, nil
 			end
@@ -106,7 +116,7 @@ local function play(quiet)
 		while p.gems >= Enchants.COST do
 			local chosen = nil
 			for _, uid in stands do
-				if Enchants.factor(p.enchants[uid]) < 1.5 then
+				if Enchants.factor(p.enchants[uid]) < 1.5 and not Pets.ById[p.pets[uid]].guardian then
 					chosen = uid
 					break
 				end
@@ -130,36 +140,47 @@ local function play(quiet)
 		end
 		-- the next rocket
 		local index, goal = Rockets.Index[p.rocket], nil
+		local needed = Rockets.List[math.min(best + 1, #Rockets.List)].rebirth -- of the first rocket never owned
 		for k = index + 1, #Rockets.List do
 			local r = Rockets.List[k]
 			if r.rebirth <= p.rebirths and (r.currency == "coins" or p.gems >= r.price) then
-				goal = r
-				break
+				if goal and p[r.currency] < r.price then
+					break
+				end
+				goal = r -- the best one there is money for, or the next one
 			end
 		end
 		if goal and pay(goal.price, goal.currency) then
 			p.rocket = goal.id
-			log("rocket " .. goal.id)
+			if Rockets.Index[goal.id] > best then
+				best = Rockets.Index[goal.id]
+				log("rocket " .. goal.id)
+			end
 		end
 		local price = Rebirth.price(p.rebirths)
-		if (not goal or goal.price > price * 5) and p.rebirths < 3 and p.coins >= price then
+		if (not goal or Rockets.Index[goal.id] > best and goal.price > price * 5) and p.rebirths < needed and p.coins >= price then
 			p.rebirths += 1
 			p.coins, p.upgrades, p.rocket = 0, {}, Rockets.List[1].id
 			log("REBIRTH " .. p.rebirths)
 		end
 		-- the base
 		local nextLevel = Base.Levels[p.base.level + 1]
-		if nextLevel and #stands >= Stats.stands(p) and pay(nextLevel.price) then
+		if nextLevel and #stands >= Stats.places(p) and pay(nextLevel.price) then
 			p.base.level += 1
 			log("base level " .. p.base.level)
+		end
+		local place = Base.extraPrice(p.base.extra)
+		if p.base.extra < Base.EXTRA and #stands >= Stats.places(p) and p.coins > place * 3 and pay(place) then
+			p.base.extra += 1
+			log("one more place")
 		end
 		-- upgrades: whatever is cheap compared with the next goal
 		local limit = if goal
 				and goal.price > price * 5
-				and p.rebirths < 3
+				and p.rebirths < needed
 			then price * 0.1
 			elseif goal and goal.currency == "coins" then goal.price * 0.2
-			elseif not goal and p.rebirths < 3 then price * 0.1
+			elseif not goal and p.rebirths < needed then price * 0.1
 			else math.huge
 		for _ = 1, 60 do
 			local best, bestCost
@@ -194,7 +215,7 @@ local function play(quiet)
 		for _, uid in stands do
 			table.insert(names, Enchants.join(p.pets[uid], p.enchants[uid]))
 		end
-		print(string.format("%d flights, %d eggs, %d of 36 kinds, %d visits to the altar, stands: %s", flights, eggsOpened, found, tries, table.concat(names, " ")))
+		print(string.format("%d flights, %d eggs, %d of 120 kinds, %d visits to the altar, stands: %s", flights, eggsOpened, found, tries, table.concat(names, " ")))
 	end
 	return marks
 end

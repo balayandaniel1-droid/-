@@ -25,8 +25,8 @@ local SPECIAL: { [string]: (any) -> number } = {
 	rebirths = function(data)
 		return data.rebirths
 	end,
-	stands = function(data)
-		return count(data.stands)
+	yard = function(data)
+		return #data.yard
 	end,
 	found = function(data)
 		return count(data.found)
