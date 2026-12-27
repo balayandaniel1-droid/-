@@ -521,7 +521,12 @@ function methods.TakeDamage() end
 function methods.Play(self)
 	rawget(self, "_props").IsPlaying = true
 	if self.ClassName == "Tween" then
-		self.Completed:Fire()
+		local play = rawget(self, "_play")
+		if play then
+			play()
+		else
+			self.Completed:Fire()
+		end
 	end
 end
 methods.Stop = function(self)
@@ -532,6 +537,7 @@ function methods.Emit(self, count)
 	rawset(self, "_burst", (rawget(self, "_burst") or 0) + (count or 16)) -- drawn by tests/picture.luau
 end
 methods.CaptureFocus = function() end
+methods.Clear = function() end
 
 ---------------------------------------------------------------- remotes: values are copied like over the network
 local function copyValue(value, depth)
@@ -780,7 +786,15 @@ service("ServerScriptService")
 service("Lighting")
 service("SoundService")
 service("StarterGui").Extra = { SetCoreGuiEnabled = function() end, SetCore = function() end }
-service("Debris").Extra = { AddItem = function() end }
+service("Debris").Extra = {
+	AddItem = function(_, item, seconds)
+		if Mock.realTime then
+			Mock.task.delay(seconds or 10, function()
+				item:Destroy()
+			end)
+		end
+	end,
+}
 service("ProximityPromptService")
 service("ContentProvider").Extra = { PreloadAsync = function() end }
 service("TextService").Extra = {}
@@ -805,9 +819,74 @@ service("UserInputService").Extra = {
 	end,
 }
 service("ContextActionService").Extra = { BindAction = function() end, UnbindAction = function() end, BindActionAtPriority = function() end }
+-- Tweens jump to their goal, with Mock.realTime they run like in the game (tests/film.luau).
+local tweens = {}
+local CURVES = {
+	Linear = function(k)
+		return k
+	end,
+	Sine = function(k)
+		return 1 - math.cos(k * math.pi / 2)
+	end,
+	Quad = function(k)
+		return k * k
+	end,
+	Quint = function(k)
+		return k ^ 5
+	end,
+	Back = function(k)
+		return k * k * (2.70158 * k - 1.70158)
+	end,
+}
+local function ease(k, style, direction)
+	local curve = CURVES[style and style.Name or "Quad"] or CURVES.Quad
+	local name = direction and direction.Name or "Out"
+	if name == "In" then
+		return curve(k)
+	elseif name == "Out" then
+		return 1 - curve(1 - k)
+	end
+	return if k < 0.5 then curve(k * 2) / 2 else 1 - curve(2 - k * 2) / 2
+end
+function Mock.stepTweens()
+	for i = #tweens, 1, -1 do
+		local t = tweens[i]
+		local k = if t.time <= 0 then 1 else math.clamp((clock - t.start) / t.time, 0, 1)
+		if k > 0 or t.time <= 0 then
+			for key, goal in t.goal do
+				-- a newer tween of the same property wins
+				if t.from[key] == nil then
+					local known, value = pcall(function()
+						return t.inst[key]
+					end)
+					t.from[key] = if known then value else goal
+				end
+				local from, e = t.from[key], ease(k, t.style, t.direction)
+				t.inst[key] = if k >= 1 or from == nil then goal elseif type(from) == "number" then from + (goal - from) * e else from:Lerp(goal, e)
+			end
+		end
+		if k >= 1 then
+			table.remove(tweens, i)
+			t.tween.Completed:Fire()
+		end
+	end
+end
 service("TweenService").Extra = {
-	Create = function(_, inst, _, goal)
+	Create = function(_, inst, info, goal)
 		local tween = Mock.new("Tween")
+		if Mock.realTime then
+			rawset(tween, "_play", function()
+				for i = #tweens, 1, -1 do
+					for key in goal do
+						if tweens[i].inst == inst then
+							tweens[i].goal[key] = nil
+						end
+					end
+				end
+				table.insert(tweens, 1, { tween = tween, inst = inst, goal = table.clone(goal), from = {}, start = clock + (info[6] or 0), time = info[1] or 1, style = info[2], direction = info[3] })
+			end)
+			return tween
+		end
 		for key, value in goal do
 			inst[key] = value
 		end
@@ -1050,6 +1129,7 @@ function Mock.run(seconds, frame)
 			resume(best.thread, table.unpack(best.args))
 		else
 			nextFrame += step
+			Mock.stepTweens()
 			services.RunService.Heartbeat:Fire(step)
 			if Mock.side == "client" then
 				services.RunService.PreRender:Fire(step)

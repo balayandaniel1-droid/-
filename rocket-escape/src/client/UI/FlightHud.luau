@@ -146,8 +146,7 @@ local function countdown()
 			end)
 		end
 		local stage = Flight.stage
-		-- The end of the cinematic part fades to white, the flight begins behind it.
-		Overlay.flash(math.max(if stage then stage.flash else 0, math.clamp((t - 2.45) / 0.35, 0, 1)))
+		Overlay.flash(if stage then stage.flash else 0)
 	end
 end
 
@@ -276,7 +275,6 @@ local function instruments()
 		if not sim then
 			return
 		end
-		Overlay.flash(math.max(0, 1 - (os.clock() - started) / 0.45))
 		distance.Text = Format.distance(sim.m)
 		altitude.Text = Format.distance(sim.m * ALTITUDE)
 		speed.Text = Format.speed(sim.v)
@@ -358,7 +356,7 @@ local function float(kind: string, absorbed: boolean)
 		label:Destroy()
 	end)
 	if kind == "rock" and not absorbed and Settings.effects() then
-		Overlay.flash(0.35, Theme.Red)
+		Overlay.flash(0.4, Theme.Red, 0.5)
 	end
 end
 
@@ -487,6 +485,8 @@ end
 
 function FlightHud.start()
 	root = Kit.screen("Flight", 15)
+	-- The cloud between the sky and space, and the one on the way home: below all the buttons.
+	local veil = Kit.frame({ Name = "Cloud", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.White, BackgroundTransparency = 1, Parent = Kit.screen("Veil", 5) })
 	Flight.changed:connect(function(phase)
 		if phase == "countdown" then
 			countdown()
@@ -508,6 +508,10 @@ function FlightHud.start()
 		end
 	end)
 	RunService.PreRender:Connect(function(dt)
+		if veil.BackgroundTransparency ~= 1 - Flight.veil then
+			veil.BackgroundTransparency = 1 - Flight.veil
+			veil.BackgroundColor3 = Flight.veilColor
+		end
 		if step then
 			step(dt)
 		end

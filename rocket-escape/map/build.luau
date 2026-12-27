@@ -121,7 +121,7 @@ do
 		prop(scenery, if i % 2 == 1 then "EarthPeaks" else "EarthHills", polar(O, h[1], h[2], -4) * turn(i * 37 % 40 - 20), h[3])
 	end
 	for i, c in
-		{ { 20, 420, 150, 4 }, { 52, 560, 210, 5.5 }, { 83, 380, 130, 3.4 }, { 118, 520, 190, 5 }, { 160, 430, 160, 4.2 }, { 201, 600, 230, 6 }, { 228, 400, 140, 3.6 }, { 263, 540, 200, 5.2 }, { 300, 410, 150, 4 }, { 338, 590, 220, 5.6 }, { 5, 250, 190, 3 }, { 140, 240, 200, 3 }, { 250, 230, 185, 2.8 } }
+		{ { 20, 420, 150, 4 }, { 52, 560, 210, 5.5 }, { 83, 380, 130, 3.4 }, { 118, 520, 190, 5 }, { 160, 430, 160, 4.2 }, { 201, 600, 230, 6 }, { 228, 400, 140, 3.6 }, { 263, 540, 200, 5.2 }, { 300, 410, 150, 4 }, { 338, 590, 220, 5.6 }, { 23, 300, 200, 3 }, { 157, 290, 210, 3 }, { 248, 310, 195, 2.8 } }
 	do
 		prop(deco, "CloudPuff", polar(O, c[1], c[2], c[3]) * turn(i * 25), c[4], { float = 5 })
 	end
@@ -383,7 +383,7 @@ do
 	for i, r in { { -150, -40, 3.2 }, { 165, 10, 3.6 }, { 150, 150, 3 }, { -140, 150, 3.4 }, { 20, 190, 2.8 }, { -40, -215, 3.4 }, { 180, -150, 3.2 }, { -200, -130, 3 } } do
 		put("MoonRock", r[1], r[2], r[3], i * 50, 1.5)
 	end
-	prop(w.scenery, "PlanetEarth", CFrame.new(O + V(-420, 430, -1050)) * turn(30), 24, { spin = 1, solid = false, shadow = false })
+	prop(w.scenery, "PlanetEarth", CFrame.new(O + V(-260, 300, -520)) * CFrame.Angles(0.9, 0.5, 0.2), 14, { spin = 1, solid = false, shadow = false })
 	prop(w.scenery, "Satellite", CFrame.new(O + V(110, 95, -160)) * turn(30), 2, { spin = 4, float = 3, solid = false })
 	w.secrets({ { 128, 104 }, { -150, 92 }, { -104, -176 }, { 176, -104 }, { -262, 60 } })
 	Kit.scatter(w.scenery, O, 5, { { "MoonRock", 24, 0.6, 1.5, 12, 0.6 }, { "RockBig", 14, 0.7, 1.2, 10, 0.6 } }, 74, 300, w.avoid, w.height)
@@ -570,8 +570,9 @@ do
 	point(folder, "Arrival", CFrame.new(O + V(0, 0.3, 6)), V(6, 1, 6))
 	prop(scenery, "PortalGate", CFrame.new(O + V(0, 0, 37)), 0.9)
 	prompt(point(folder, "Exit", CFrame.new(O + V(0, 11, 36)), V(16, 16, 1)), "LeavePortal", "Return", "Вернуться", "", 18)
-	prop(scenery, "Sun", CFrame.new(O + V(-300, 260, -900)), 13, { solid = false, shadow = false, spin = 2 })
-	for i, p in { { "PlanetCrystal", 420, 120, -700, 10 }, { "PlanetGolden", -620, 60, -300, 8 }, { "PlanetIce", 600, 260, 200, 9 }, { "PlanetMars", -300, -60, 640, 8 } } do
+	-- inside the painted sky, that is 960 studs from the camera
+	prop(scenery, "Sun", CFrame.new(O + V(-220, 200, -640)), 10, { solid = false, shadow = false, spin = 2 })
+	for i, p in { { "PlanetCrystal", 330, 100, -560, 8 }, { "PlanetGolden", -520, 60, -250, 6.5 }, { "PlanetIce", 500, 220, 180, 7.5 }, { "PlanetMars", -260, -60, 540, 7 } } do
 		prop(scenery, p[1], CFrame.new(O + V(p[2], p[3], p[4])) * CFrame.Angles(0.3, i, 0.2), p[5], { solid = false, shadow = false, spin = 2 })
 	end
 	for i = 1, 26 do

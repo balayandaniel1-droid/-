@@ -9,7 +9,7 @@ import render as R
 import solid
 
 # sky: top, horizon, haze distance, light of the sky, colour and power of the sun
-SKY = {"Earth": ("3F8CFF", "CBE6FF", 2600, 1.0, "FFF3DC", 3.1), "Moon": ("05070F", "141B36", 0, 3.4, "E6ECFF", 3.4), "Mars": ("F0A070", "FFCFA0", 1500, .85, "FFD9B0", 3.0),
+SKY = {"Earth": ("3F8CFF", "CBE6FF", 2600, 1.0, "FFF3DC", 3.1), "Moon": ("7880B2", "7880B2", 0, .8, "FFF6E6", 3.4), "Mars": ("F0A070", "FFCFA0", 1500, .85, "FFD9B0", 3.0),
        "Crystal": ("2A1366", "7A48D8", 1300, 1.25, "E0C8FF", 1.9), "Ice": ("6FB6F2", "E2F4FF", 1500, .9, "F6FCFF", 2.5), "Golden": ("6FB4F0", "FFE9B8", 2200, .85, "FFE6B0", 3.0),
        "Galaxy": ("12062E", "5A2A9C", 0, 1.6, "E0C8FF", 1.8)}
 CENTER = {"Earth": 0, "Moon": 4000, "Mars": 8000, "Crystal": 12000, "Ice": 16000, "Golden": 20000}
@@ -43,10 +43,11 @@ def build(items, shift, cache=None):
     for it in items:
         m = shift @ cf(it["cf"])
         if it["k"] == "prop":
-            key = (it["model"], it.get("color"), round(it.get("tr", 0), 1))
+            key = (it["model"], it.get("color"), round(it.get("tr", 0), 1), it.get("glow"))
             if key not in cache:
-                cache[key] = list(solid.meshes(it["model"], it.get("color"), key[2]).values())
-            meshes, m = cache[key], MI @ m @ Matrix.Scale(it["scale"], 4) @ M
+                cache[key] = list(solid.meshes(it["model"], it.get("color"), key[2], it.get("glow")).values())
+            size = Matrix.Diagonal((*it["stretch"], 1)) @ Matrix.Translation(-Vector(it["centre"])) if "stretch" in it else Matrix.Scale(it["scale"], 4)
+            meshes, m = cache[key], MI @ m @ size @ M
         else:
             key = (it["shape"], it["color"], it["mat"], round(it["tr"], 1))
             if key not in cache:
@@ -57,6 +58,8 @@ def build(items, shift, cache=None):
             ob = bpy.data.objects.new("o", me)
             ob.matrix_world = m
             ob.visible_shadow = not it.get("light")
+            if it.get("model", "").startswith("SkySpace"):  # only a picture around the camera
+                ob.visible_shadow = ob.visible_diffuse = ob.visible_glossy = False
             scene.objects.link(ob)
             made.append(ob)
     return made

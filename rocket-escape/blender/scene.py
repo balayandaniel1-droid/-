@@ -65,8 +65,8 @@ def air(data, world):
             return (data["air"], data["air"], 520 * (1 - dense) + 40, 60, 1, ambient, sun, power)
         return (top, horizon, haze, 250, .9, ambient, sun, power)
     if dense > .05:
-        return (data["air"], data["air"], 520 * (1 - dense) + 40, 60, min(1, dense * 2), 1.2, "FFF6E8", 3.2)
-    return ("0B1030", "0B1030", 0, 0, 0, 1.5, "FFF6E8", 3.2)
+        return (data["air"], data["air"], 520 * (1 - dense) + 40, 60, min(1, dense * 2), 1, "FFF6E8", 3.2)
+    return ("7C82C8", "7C82C8", 0, 0, 0, .8, "FFF6E8", 3.4)
 
 
 class Stage:

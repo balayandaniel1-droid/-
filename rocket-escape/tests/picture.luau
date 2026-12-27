@@ -133,24 +133,54 @@ function Picture.write(path, services, ModelInfo, now)
 	local list, camera, map = {}, workspace.CurrentCamera, workspace.Map
 	local function walk(item)
 		if item:IsA("Model") and ModelInfo[item.Name] and item.PrimaryPart and item.PrimaryPart.Name == "Root" then
-			local paint, clear = nil, 0
+			local paint, glow, clear, plain, shadow = nil, nil, 0, false, false
 			for _, part in item:GetChildren() do
-				if part ~= item.PrimaryPart and part.Name ~= "Hitbox" then
+				if part ~= item.PrimaryPart and part.Name ~= "Hitbox" and not ModelInfo[part.Name] then -- flames are drawn below
 					local raw = rawget(part, "_props")
-					paint = paint or (raw.UsePartColor and part.Color:ToHex())
+					if raw.UsePartColor and raw.Material and raw.Material.Name == "Neon" then
+						glow = part.Color:ToHex()
+					elseif raw.UsePartColor then
+						paint = part.Color:ToHex()
+					else
+						plain = true
+					end
+					shadow = shadow or raw.CastShadow ~= false
 					clear = math.max(clear, raw.LocalTransparencyModifier or 0, raw.Transparency or 0)
 				end
 			end
 			if clear < 0.99 then
 				-- the size of the root tells the scale even after a tween
-				table.insert(list, { k = "prop", model = item.Name, cf = { item:GetPivot():GetComponents() }, scale = item:GetScale(), color = paint or nil, tr = clear })
+				table.insert(list, { k = "prop", model = item.Name, cf = { item:GetPivot():GetComponents() }, scale = item:GetScale(), color = paint or (not plain and glow) or nil, glow = glow, light = not shadow, tr = clear })
 			end
 			for _, child in item.PrimaryPart:GetChildren() do
 				walk(child)
 			end
+			for _, child in item:GetChildren() do
+				if child.ClassName == "PartOperation" and ModelInfo[child.Name] then
+					walk(child) -- flames
+				end
+			end
 			return
 		end
 		local raw = rawget(item, "_props")
+		local info = item.ClassName == "PartOperation" and ModelInfo[item.Name]
+		if info then -- Models.piece: a part with a size of its own
+			local weld = item:FindFirstChildOfClass("Weld")
+			local cframe = if weld then weld.Part0.CFrame * weld.C0 else item.CFrame
+			if (raw.Transparency or 0) < 0.99 then
+				table.insert(list, {
+					k = "prop",
+					model = item.Name,
+					cf = { cframe:GetComponents() },
+					stretch = { item.Size.X / info.size.X, item.Size.Y / info.size.Y, item.Size.Z / info.size.Z },
+					centre = { info.centre.X, info.centre.Y, info.centre.Z },
+					color = item.Color:ToHex(),
+					light = raw.CastShadow == false,
+					tr = raw.Transparency or 0,
+				})
+			end
+			return
+		end
 		if item:IsA("BasePart") and raw.Size and raw.Color and (raw.Transparency or 0) < 0.99 then
 			table.insert(list, {
 				k = "part",

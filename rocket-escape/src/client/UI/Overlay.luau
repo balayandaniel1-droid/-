@@ -89,12 +89,15 @@ function Overlay.confirm(title: string, text: string, yes: string, color: Color3
 	return coroutine.yield()
 end
 
--- strength 0..1
-function Overlay.flash(strength: number, color: Color3?)
+-- strength 0..1; seconds: melts by itself
+function Overlay.flash(strength: number, color: Color3?, seconds: number?)
 	local frame = flash
 	if frame then
 		frame.BackgroundColor3 = color or Theme.White
 		frame.BackgroundTransparency = 1 - strength
+		if seconds then
+			Kit.tween(frame, seconds, { BackgroundTransparency = 1 })
+		end
 	end
 end
 

@@ -67,6 +67,23 @@ function Models.create(name: string, cframe: CFrame, options: Options?): Model
 	return model
 end
 
+-- The only part of a simple model (Smoke, Flame): painted in one colour, its size may be changed freely.
+function Models.piece(name: string, color: Color3, parent: Instance?): BasePart?
+	local folder = ReplicatedStorage:FindFirstChild("Models")
+	local source = folder and folder:FindFirstChild(name)
+	local part = source and source:FindFirstChildWhichIsA("PartOperation")
+	if not part then
+		return nil
+	end
+	local copy = part:Clone()
+	copy.Name = name
+	copy.UsePartColor = true
+	copy.Color = color
+	copy.CastShadow = false
+	copy.Parent = parent
+	return copy
+end
+
 -- For models made with `dynamic`.
 function Models.move(model: Model, cframe: CFrame)
 	local root = model.PrimaryPart

@@ -24,6 +24,9 @@ export type Stage = {
 	shake: number, -- the camera reads this
 	flash: number, -- 0..1, white screen, the UI reads this
 	marks: { [string]: boolean },
+	wide: number, -- how much bigger than the first rocket
+	smoke: Color3,
+	nextPuff: number, -- time of the next cloud of smoke
 	dead: boolean,
 }
 type Style = {
@@ -33,7 +36,8 @@ type Style = {
 }
 
 local LaunchFx = {}
-local CINEMATIC = 2.8
+local CINEMATIC = 2.8 -- the pilot sees this much of the lift-off, then the flight begins
+local WATCHED = 6 -- everybody else sees the rocket climb this long
 local container = Instance.new("Folder")
 container.Name = "Launches"
 
@@ -66,6 +70,59 @@ end
 local function tween(item: Instance, seconds: number, goal: { [string]: any }, style: Enum.EasingStyle?)
 	TweenService:Create(item, TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
 	Debris:AddItem(item, seconds + 0.1)
+end
+
+-- A cloud of smoke: rolls away, grows and melts.
+local function puff(stage: Stage, from: Vector3, to: Vector3, small: number, big: number, seconds: number)
+	local part = Models.piece("Smoke", stage.smoke, stage.folder)
+	if part then
+		local shape0 = part.Size / 4
+		local turn = CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+		part.Size = shape0 * small
+		part.CFrame = CFrame.new(from) * turn
+		TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = shape0 * big, CFrame = CFrame.new(to) * turn * CFrame.Angles(1, 0.6, 0) })
+			:Play()
+		TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+		Debris:AddItem(part, seconds + 0.1)
+	end
+end
+
+-- A cloud that rolls over the ground. The ones that come towards the camera (-Z of the pad) stay near and small,
+-- otherwise they would cover the whole picture.
+local function roll(stage: Stage, angle: number, far: number, big: number, seconds: number)
+	local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+	local k = 1 - math.clamp(-out.Z, 0, 1) * 0.65
+	local from = stage.pad * (out * 3 * stage.wide + Vector3.new(0, 1, 0))
+	local to = from + stage.pad:VectorToWorldSpace(out) * far * k * stage.wide + Vector3.new(0, math.random() * 4 * k, 0)
+	puff(stage, from, to, 1.6 * stage.wide, big * k * stage.wide, seconds)
+end
+
+-- Smoke of the engines: steam before the start, clouds rolling over the pad, then a column behind the rocket.
+local function smoke(stage: Stage, t: number)
+	if t < stage.nextPuff or t > 3.4 or not Settings.effects() then
+		return
+	end
+	local thin = if Settings.low() then 1.8 else 1
+	local angle = math.random() * math.pi * 2
+	local root = stage.model.PrimaryPart
+	if t < -1.3 then
+		stage.nextPuff = t + 0.24 * thin
+		roll(stage, angle, 9, 3, 1.4)
+	elseif t < 0.7 then
+		stage.nextPuff = t + 0.055 * thin
+		roll(stage, angle, math.random(12, 22) + math.max(t, 0) * 8, math.random(7, 11), 2.1)
+	end
+	if t >= 0 and root then
+		if t >= 0.7 then
+			stage.nextPuff = t + 0.055 * thin
+		end
+		-- the column begins where the flame ends
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local from = root.CFrame * Vector3.new(0, -9 * stage.wide, 0) + out
+		if from.Y > stage.pad.Y then
+			puff(stage, from, from + out * 3 - Vector3.new(0, 6, 0), 2.4 * stage.wide, math.random(7, 10) * stage.wide, 1.9)
+		end
+	end
 end
 
 local FLAT = CFrame.Angles(0, 0, math.rad(90))
@@ -322,7 +379,7 @@ local STYLES: { [string]: Style } = {
 			if once(stage, "jump" .. jump) then
 				cubes(stage, 10, stage.rocket.trail[2], false)
 			end
-			return CFrame.new(math.sin(jump * 9) * 7, jump * jump * 2.4 + jump * 6 + t * 3, math.cos(jump * 9) * 7)
+			return CFrame.new(math.sin(jump * 9) * 7, jump * jump * 0.6 + jump * 3 + t * 3, math.cos(jump * 9) * 7)
 		end,
 		power = ramp(0.8, 1.5),
 	},
@@ -410,6 +467,7 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 	folder.Name = "Launch"
 	folder.Parent = container
 	local model = Models.create(rocket.id, pad, { dynamic = true, parent = folder })
+	local info = Models.info(rocket.id)
 	local stage: Stage = {
 		pad = pad,
 		rocket = rocket,
@@ -420,6 +478,9 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 		shake = 0,
 		flash = 0,
 		marks = {},
+		wide = if info then math.clamp(info.size.X / 9, 0.85, 1.6) else 1,
+		smoke = Color3.new(1, 1, 1):Lerp(rocket.trail[2], 0.1),
+		nextPuff = -99,
 		dead = false,
 	}
 	local style = STYLES[rocket.launch] or STYLES.Classic
@@ -434,18 +495,24 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 		stage.flash = math.max(0, stage.flash - dt * 1.6)
 		Models.move(model, pad * LaunchFx.offset(stage, t))
 		stage.exhaust:set(style.power(t))
+		smoke(stage, t)
 		if t > -1.4 and once(stage, "smoke") then
 			stage.exhaust:smoke(true)
 		end
 		if t >= 0 and once(stage, "liftoff") then
 			stage.exhaust:burst(30)
-			stage.shake = math.max(stage.shake, 0.9)
-			shockwave(stage, 28, Color3.fromHex("FFFFFF"), 0.7)
+			stage.shake = math.max(stage.shake, 1.1)
+			shockwave(stage, 34, Color3.fromHex("FFFFFF"), 0.7)
+			if Settings.effects() then
+				for i = 1, if Settings.low() then 9 else 18 do
+					roll(stage, i * 2.4, 20 + i % 3 * 6, 10 + i % 5 * 1.3, 2.8)
+				end
+			end
 		end
 		if t > 1.2 and once(stage, "clear") then
 			stage.exhaust:smoke(false)
 		end
-		if t >= CINEMATIC and once(stage, "done") then
+		if t >= (if onDone then CINEMATIC else WATCHED) and once(stage, "done") then
 			if onDone then
 				onDone()
 			else
@@ -456,10 +523,16 @@ function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (
 	return stage
 end
 
-function LaunchFx.stop(stage: Stage)
+-- smoke: seconds the clouds stay after the rocket has gone
+function LaunchFx.stop(stage: Stage, smokeTime: number?)
 	if not stage.dead then
 		stage.dead = true
-		stage.folder:Destroy()
+		stage.model:Destroy()
+		if smokeTime then
+			Debris:AddItem(stage.folder, smokeTime)
+		else
+			stage.folder:Destroy()
+		end
 	end
 end
 

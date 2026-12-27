@@ -29,6 +29,8 @@ container.Name = "Visuals"
 
 type Set = { world: string, home: Instance, folder: Instance, deco: boolean }
 local sets: { Set } = {}
+local terminals: { { BasePart } } = {} -- they stand between the camera and the rocket
+local cleared: { BasePart } = {}
 local shown = "" -- the world whose scenery is in Workspace
 
 local function current(): string
@@ -120,6 +122,22 @@ function Scenery.show(world: string?)
 	collect()
 end
 
+-- The terminals of a landing site are invisible for this client while it watches the rocket on the pad.
+function Scenery.clearView(pad: CFrame?)
+	for _, part in cleared do
+		part.LocalTransparencyModifier = 0
+	end
+	cleared = {}
+	for _, parts in if pad then terminals else {} do
+		if pad and (parts[1].Position - pad.Position).Magnitude < 55 then
+			for _, part in parts do
+				part.LocalTransparencyModifier = 1
+				table.insert(cleared, part)
+			end
+		end
+	end
+end
+
 local frame = 0
 local function animate()
 	local camera = Workspace.CurrentCamera
@@ -155,6 +173,19 @@ function Scenery.start()
 		end
 	end
 	add("Earth", map:FindFirstChild("SharedSpaceport"))
+	for _, model in map:GetDescendants() do
+		if model:IsA("Model") and string.sub(model.Name, 1, 8) == "Terminal" then
+			local parts: { BasePart } = {}
+			for _, part in model:GetChildren() do
+				if part:IsA("BasePart") then
+					table.insert(parts, part)
+				end
+			end
+			if #parts > 0 then
+				table.insert(terminals, parts)
+			end
+		end
+	end
 	local worlds = map:FindFirstChild("Worlds")
 	for _, world in if worlds then worlds:GetChildren() else {} do
 		add(world.Name, world)

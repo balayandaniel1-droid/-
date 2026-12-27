@@ -15,8 +15,8 @@ def linear(c):
     return [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
 
 
-def meshes(name, color=None, clear=0):
-    """color: paints the whole model (silhouettes); clear: transparency"""
+def meshes(name, color=None, clear=0, glow=None):
+    """color: paints the whole model (silhouettes); clear: transparency; glow: paints only the Neon parts"""
     out = {}
     for part, own, angle, points, tris, colours in rbxm.model(os.path.join(FOLDER, name + ".rbxm")):
         bm = bmesh.new()
@@ -40,8 +40,10 @@ def meshes(name, color=None, clear=0):
         bm.to_mesh(me)
         bm.free()
         see = max(own, clear)
-        if color:
-            me.materials.append(R.material("part", color.upper(), "SmoothPlastic", see))
+        if glow and part.startswith("Glow"):
+            me.materials.append(R.material("part", glow.upper(), "Neon", see))
+        elif color:
+            me.materials.append(R.material("part", color.upper(), "Neon" if name.startswith("Flame") else "SmoothPlastic", see))
         else:
             me.materials.append(R.material("vertex", mat="Neon" if part.startswith("Glow") else "SmoothPlastic", alpha=see))
         out[f"{part}{len(out)}"] = me  # a ground has several parts with one name
