@@ -13,6 +13,9 @@
       },
       "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
     },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor", "ShowDevelopmentGui": true }
+    },
     "Workspace": {
       "$properties": {
         "StreamingEnabled": false,

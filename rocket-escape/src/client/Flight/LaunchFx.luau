@@ -1,0 +1,470 @@
+--!strict
+-- Lift-off scenes: every rocket has its own way to leave the pad.
+-- charge(k, stage)  k = 0..1 during the countdown, returns the offset of the rocket on the pad
+-- path(t, stage)    t = seconds after lift-off, returns the offset from the pad
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local Rockets = require(ReplicatedStorage.Shared.Config.Rockets)
+local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local Models = require(script.Parent.Parent.Core.Models)
+local Settings = require(script.Parent.Parent.Core.Settings)
+local Exhaust = require(script.Parent.Exhaust)
+
+export type Stage = {
+	pad: CFrame,
+	rocket: Rockets.Rocket,
+	model: Model,
+	exhaust: Exhaust.Exhaust,
+	folder: Folder,
+	liftoff: number, -- server time
+	shake: number, -- the camera reads this
+	flash: number, -- 0..1, white screen, the UI reads this
+	marks: { [string]: boolean },
+	dead: boolean,
+}
+type Style = {
+	charge: (number, Stage) -> CFrame,
+	path: (number, Stage) -> CFrame,
+	power: (number) -> number, -- flame power by time, negative before lift-off
+}
+
+local LaunchFx = {}
+local CINEMATIC = 2.8
+local container = Instance.new("Folder")
+container.Name = "Launches"
+
+local function once(stage: Stage, name: string): boolean
+	if stage.marks[name] then
+		return false
+	end
+	stage.marks[name] = true
+	return true
+end
+
+---------------------------------------------------------------- pieces shared by the styles
+local function shape(stage: Stage, kind: Enum.PartType, size: Vector3, cframe: CFrame, color: Color3, transparency: number?): Part
+	local part = Instance.new("Part")
+	part.Shape = kind
+	part.Size = size
+	part.CFrame = cframe
+	part.Color = color
+	part.Material = Enum.Material.Neon
+	part.Transparency = transparency or 0
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Parent = stage.folder
+	return part
+end
+
+local function tween(item: Instance, seconds: number, goal: { [string]: any }, style: Enum.EasingStyle?)
+	TweenService:Create(item, TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+	Debris:AddItem(item, seconds + 0.1)
+end
+
+local FLAT = CFrame.Angles(0, 0, math.rad(90))
+
+-- A flat ring of light running over the ground.
+local function shockwave(stage: Stage, radius: number, color: Color3, seconds: number, y: number?)
+	if Settings.effects() then
+		local at = stage.pad * CFrame.new(0, y or 0.4, 0) * FLAT
+		tween(shape(stage, Enum.PartType.Cylinder, Vector3.new(0.5, 6, 6), at, color, 0.25), seconds, { Size = Vector3.new(0.2, radius * 2, radius * 2), Transparency = 1 })
+	end
+end
+
+local function sphere(stage: Stage, from: number, to: number, color: Color3, seconds: number, y: number, transparency: number?)
+	if Settings.effects() then
+		local part = shape(stage, Enum.PartType.Ball, Vector3.one * from, stage.pad * CFrame.new(0, y, 0), color, transparency or 0.35)
+		tween(part, seconds, { Size = Vector3.one * to, Transparency = 1 })
+	end
+end
+
+local function bolt(stage: Stage, color: Color3)
+	if not Settings.effects() then
+		return
+	end
+	local rng = Random.new()
+	local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(8, 15)
+	local from = (stage.pad * CFrame.new(math.cos(angle) * distance, 70, math.sin(angle) * distance)).Position
+	local goal = (stage.pad * CFrame.new(math.cos(angle) * distance * 0.6, 0, math.sin(angle) * distance * 0.6)).Position
+	local last = from
+	for i = 1, 7 do
+		local spread = if i == 7 then Vector3.zero else Vector3.new(rng:NextNumber(-4, 4), 0, rng:NextNumber(-4, 4))
+		local point = from:Lerp(goal, i / 7) + spread
+		local length = (point - last).Magnitude
+		tween(shape(stage, Enum.PartType.Block, Vector3.new(0.6, 0.6, length), CFrame.lookAt(last:Lerp(point, 0.5), point), color), 0.3, { Transparency = 1 })
+		last = point
+	end
+end
+
+local function cubes(stage: Stage, count: number, color: Color3, inward: boolean)
+	if not Settings.effects() then
+		return
+	end
+	local rng = Random.new()
+	for _ = 1, count do
+		local far = stage.pad * CFrame.new(rng:NextNumber(-22, 22), rng:NextNumber(2, 28), rng:NextNumber(-22, 22))
+		local near = stage.pad * CFrame.new(rng:NextNumber(-3, 3), rng:NextNumber(4, 14), rng:NextNumber(-3, 3))
+		local size = Vector3.one * rng:NextNumber(0.6, 1.8)
+		local part = shape(stage, Enum.PartType.Block, size, if inward then far else near, color, 0.1)
+		tween(part, 0.6, { CFrame = (if inward then near else far) * CFrame.Angles(2, 3, 1), Transparency = 1, Size = size * 0.3 })
+	end
+end
+
+---------------------------------------------------------------- motion helpers
+local function shiver(k: number, amount: number): CFrame
+	local t = os.clock() * 47
+	return CFrame.new(math.sin(t) * amount * k, 0, math.cos(t * 1.3) * amount * k)
+end
+local function rise(t: number, start: number, acceleration: number): number
+	return start * t + acceleration * t * t
+end
+local function ramp(low: number, high: number): (number) -> number
+	return function(t)
+		return if t < -1.4 then 0 elseif t < 0 then low * (t + 1.4) / 1.4 else math.min(high, low + t * high)
+	end
+end
+local function calm(k: number): CFrame
+	return shiver(math.max(0, k - 0.6) * 2.5, 0.12)
+end
+
+local STYLES: { [string]: Style } = {
+	-- Starter Rocket: smoke, a short push, a small wobble of a beginner.
+	Classic = {
+		charge = calm,
+		path = function(t)
+			return CFrame.new(0, rise(t, 0, 16), 0) * CFrame.Angles(math.sin(t * 5) * 0.07 * math.exp(-t * 0.5), 0, math.cos(t * 4) * 0.07 * math.exp(-t * 0.5))
+		end,
+		power = ramp(0.7, 1.4),
+	},
+	-- Mini Explorer: crouches and jumps off like a ball.
+	Hop = {
+		charge = function(k)
+			return CFrame.new(0, math.abs(math.sin(k * math.pi * 5)) * 1.8 * k, 0)
+		end,
+		path = function(t, stage)
+			if t < 0.7 then
+				return CFrame.new(0, math.sin(t / 0.7 * math.pi) * 9, 0)
+			end
+			if once(stage, "bounce") then
+				shockwave(stage, 24, stage.rocket.trail[1], 0.5)
+				stage.exhaust:burst(25)
+			end
+			return CFrame.new(0, rise(t - 0.7, 14, 24), 0) * CFrame.Angles(0, t * 3, 0)
+		end,
+		power = ramp(0.5, 1.5),
+	},
+	-- Blue Comet: no warm-up, one frame of silence and it is gone.
+	Dart = {
+		charge = function(k)
+			return CFrame.new(0, -0.8 * k * k, 0)
+		end,
+		path = function(t, stage)
+			if once(stage, "dart") then
+				shockwave(stage, 34, stage.rocket.trail[2], 0.45)
+				sphere(stage, 4, 20, stage.rocket.trail[1], 0.4, 4)
+			end
+			return CFrame.new(0, rise(t, 90, 8), 0)
+		end,
+		power = function(t)
+			return if t < -0.15 then 0 else 1.9
+		end,
+	},
+	-- Thunder X: lightning strikes the pad during the countdown.
+	Thunder = {
+		charge = function(k, stage)
+			for i = 1, 5 do
+				if k > 0.35 + i * 0.12 and once(stage, "bolt" .. i) then
+					bolt(stage, stage.rocket.trail[1])
+					stage.shake = 0.6
+				end
+			end
+			return shiver(k, 0.2)
+		end,
+		path = function(t, stage)
+			if once(stage, "thunder") then
+				for _ = 1, 3 do
+					bolt(stage, stage.rocket.trail[1])
+				end
+				stage.flash = 0.7
+			end
+			return CFrame.new(0, rise(t, 12, 30), 0)
+		end,
+		power = ramp(0.9, 1.8),
+	},
+	-- Space Runner: leans like a shuttle and rolls onto its course.
+	Shuttle = {
+		charge = function(k)
+			return CFrame.Angles(math.rad(-3) * math.max(0, k - 0.8) * 5, 0, 0)
+		end,
+		path = function(t)
+			local lean = math.clamp((t - 0.6) / 1.6, 0, 1)
+			return CFrame.new(0, rise(t, 1, 15), -lean * lean * 18) * CFrame.Angles(-lean * 0.45, lean * math.pi, 0)
+		end,
+		power = ramp(1, 1.6),
+	},
+	-- Falcon Pro: hovers over the pad for a second, exactly level, then burns.
+	Precision = {
+		charge = function()
+			return CFrame.identity
+		end,
+		path = function(t, stage)
+			if t < 0.9 then
+				return CFrame.new(0, 7 * (1 - (1 - t / 0.9) ^ 3), 0)
+			end
+			if once(stage, "burn") then
+				shockwave(stage, 26, stage.rocket.trail[2], 0.5, 6)
+			end
+			return CFrame.new(0, 7 + rise(t - 0.9, 0, 34), 0)
+		end,
+		power = function(t)
+			return if t < -0.8 then 0 elseif t < 0.9 then 0.7 else 1.8
+		end,
+	},
+	-- Nebula: climbs along a spiral of stars.
+	Spiral = {
+		charge = function(k)
+			return CFrame.new(0, k * 1.6, 0) * CFrame.Angles(0, k * k * 8, 0)
+		end,
+		path = function(t)
+			local radius = math.min(t * 6, 9)
+			local angle = t * 5
+			return CFrame.new(math.cos(angle) * radius - radius, 1.6 + rise(t, 5, 15), math.sin(angle) * radius) * CFrame.Angles(0, 8 + angle, 0)
+		end,
+		power = ramp(0.8, 1.5),
+	},
+	-- Titan: the ground shakes long before it moves.
+	Heavy = {
+		charge = function(k, stage)
+			stage.shake = math.max(stage.shake, k * 0.8)
+			for i = 1, 3 do
+				if k > 0.25 * i and once(stage, "quake" .. i) then
+					shockwave(stage, 18 + i * 9, Color3.fromHex("FF8A2B"), 0.8)
+				end
+			end
+			return shiver(k, 0.35)
+		end,
+		path = function(t, stage)
+			stage.shake = math.max(stage.shake, 1.2 - t * 0.3)
+			return CFrame.new(0, rise(t, 1.5, 9), 0) * shiver(1 - t / 3, 0.3)
+		end,
+		power = ramp(1.4, 2),
+	},
+	-- Galaxy Rider: floats up on its ring and slides away.
+	Hover = {
+		charge = function(k)
+			return CFrame.new(0, 5 * k * k + math.sin(k * 20) * 0.3, 0)
+		end,
+		path = function(t, stage)
+			if once(stage, "ring") then
+				shockwave(stage, 30, stage.rocket.trail[2], 0.7, 5)
+			end
+			return CFrame.new(math.sin(t * 2) * 6, 5 + rise(t, 8, 20), 0) * CFrame.Angles(0, t * 2, math.sin(t * 2) * -0.3)
+		end,
+		power = ramp(0.6, 1.5),
+	},
+	-- Solar Flare: a small sun flares up around it.
+	Ignite = {
+		charge = function(k, stage)
+			for i = 1, 4 do
+				if k > 0.2 * i and once(stage, "flare" .. i) then
+					sphere(stage, 5, 12 + i * 4, stage.rocket.trail[2], 0.7, 9, 0.5)
+				end
+			end
+			return CFrame.new(0, k, 0) * CFrame.Angles(0, k * 3, 0)
+		end,
+		path = function(t, stage)
+			if once(stage, "sun") then
+				sphere(stage, 10, 70, stage.rocket.trail[1], 0.9, 9, 0.15)
+				shockwave(stage, 46, stage.rocket.trail[2], 0.8)
+				stage.flash = 0.9
+			end
+			return CFrame.new(0, 1 + rise(t, 18, 26), 0) * CFrame.Angles(0, 3 + t * 6, 0)
+		end,
+		power = ramp(1, 2),
+	},
+	-- Cosmic Beast: breathes, crouches and leaps after its prey.
+	Roar = {
+		charge = function(k)
+			return CFrame.new(0, math.sin(k * 25) * 0.4 - math.max(0, k - 0.8) * 8, 0) * CFrame.Angles(math.sin(k * 25) * 0.05, 0, 0)
+		end,
+		path = function(t, stage)
+			if once(stage, "roar") then
+				stage.shake = 1.4
+				for i = 1, 3 do
+					task.delay(i * 0.09, sphere, stage, 6, 24 + i * 8, stage.rocket.trail[1], 0.5, 8, 0.6)
+				end
+			end
+			return CFrame.new(math.sin(t * 6) * 3, rise(t, 26, 17), 0) * CFrame.Angles(0, math.sin(t * 6) * 0.4, math.sin(t * 6) * -0.35)
+		end,
+		power = ramp(0.8, 1.6),
+	},
+	-- Quantum X: blinks from place to place.
+	Glitch = {
+		charge = function(k, stage)
+			if k > 0.5 and math.floor(k * 24) % 4 == 0 then
+				local slot = math.floor(k * 24)
+				if once(stage, "glitch" .. slot) then
+					cubes(stage, 6, stage.rocket.trail[2], false)
+				end
+				return CFrame.new(math.sin(slot * 7) * 5, 0, math.cos(slot * 5) * 5)
+			end
+			return CFrame.identity
+		end,
+		path = function(t, stage)
+			local jump = math.floor(t * 5)
+			if once(stage, "jump" .. jump) then
+				cubes(stage, 10, stage.rocket.trail[2], false)
+			end
+			return CFrame.new(math.sin(jump * 9) * 7, jump * jump * 2.4 + jump * 6 + t * 3, math.cos(jump * 9) * 7)
+		end,
+		power = ramp(0.8, 1.5),
+	},
+	-- Dark Matter: swallows the light, then throws itself out.
+	Implode = {
+		charge = function(k, stage)
+			for i = 1, 6 do
+				if k > 0.14 * i and once(stage, "pull" .. i) then
+					cubes(stage, 8, stage.rocket.trail[1], true)
+				end
+			end
+			return CFrame.new(0, 4 * k, 0) * CFrame.Angles(0, k * k * 14, 0)
+		end,
+		path = function(t, stage)
+			if t < 0.35 then
+				return CFrame.new(0, 4 - t * 6, 0)
+			end
+			if once(stage, "implode") then
+				sphere(stage, 40, 2, Color3.fromHex("2A1458"), 0.35, 8, 0.2)
+				task.delay(0.12, sphere, stage, 3, 60, stage.rocket.trail[1], 0.8, 8, 0.3)
+				shockwave(stage, 50, stage.rocket.trail[1], 0.9)
+				stage.shake = 1.5
+			end
+			return CFrame.new(0, 2 + rise(t - 0.35, 70, 14), 0)
+		end,
+		power = function(t)
+			return if t < 0.35 then 0 else 1.8
+		end,
+	},
+	-- Infinity: draws a loop before leaving.
+	Loop = {
+		charge = function(k)
+			return CFrame.new(0, k * 2, 0) * CFrame.Angles(0, k * 6, 0)
+		end,
+		path = function(t)
+			if t < 1.5 then
+				local angle = (t / 1.5) ^ 1.3 * math.pi * 2
+				local radius = 16
+				return CFrame.new(radius * (1 - math.cos(angle)), 2 + radius * math.sin(angle) + t * 8, 0) * CFrame.Angles(0, 0, -angle)
+			end
+			return CFrame.new(0, 14 + rise(t - 1.5, 60, 24), 0)
+		end,
+		power = ramp(1, 1.8),
+	},
+	-- Universe One: everything gathers into a point and begins again.
+	BigBang = {
+		charge = function(k, stage)
+			for i = 1, 5 do
+				if k > 0.16 * i and once(stage, "gather" .. i) then
+					cubes(stage, 10, if i % 2 == 0 then stage.rocket.trail[1] else stage.rocket.trail[2], true)
+					sphere(stage, 30 - i * 4, 3, stage.rocket.trail[2], 0.6, 12, 0.6)
+				end
+			end
+			return CFrame.new(0, 3 * k, 0) * CFrame.Angles(0, k * k * 10, 0)
+		end,
+		path = function(t, stage)
+			if once(stage, "bang") then
+				stage.flash = 1
+				stage.shake = 2
+				for i, hex in { "FFFFFF", "65DFFF", "824DFF", "FFD34E" } do
+					task.delay((i - 1) * 0.1, sphere, stage, 6, 60 + i * 22, Color3.fromHex(hex), 1.1, 12, 0.45)
+					task.delay((i - 1) * 0.12, shockwave, stage, 40 + i * 12, Color3.fromHex(hex), 1, nil)
+				end
+			end
+			return CFrame.new(0, 3 + rise(t, 10, 32), 0) * CFrame.Angles(0, 10 + t * 4, 0)
+		end,
+		power = ramp(1.2, 2),
+	},
+}
+
+function LaunchFx.has(style: string): boolean
+	return STYLES[style] ~= nil
+end
+
+-- Position of the rocket relative to the pad at the given time after lift-off.
+function LaunchFx.offset(stage: Stage, t: number): CFrame
+	local style = STYLES[stage.rocket.launch] or STYLES.Classic
+	return if t < 0 then style.charge(math.clamp(1 + t / GameConfig.COUNTDOWN, 0, 1), stage) else style.path(t, stage)
+end
+
+-- Puts the rocket on the pad and plays the scene. onDone runs after the cinematic part.
+function LaunchFx.play(pad: CFrame, rocketId: string, liftoff: number, onDone: (() -> ())?): Stage
+	local rocket = Rockets.ById[rocketId] or Rockets.List[1]
+	local folder = Instance.new("Folder")
+	folder.Name = "Launch"
+	folder.Parent = container
+	local model = Models.create(rocket.id, pad, { dynamic = true, parent = folder })
+	local stage: Stage = {
+		pad = pad,
+		rocket = rocket,
+		model = model,
+		exhaust = Exhaust.attach(model.PrimaryPart :: BasePart, rocket.id, 1),
+		folder = folder,
+		liftoff = liftoff,
+		shake = 0,
+		flash = 0,
+		marks = {},
+		dead = false,
+	}
+	local style = STYLES[rocket.launch] or STYLES.Classic
+	local connection: RBXScriptConnection
+	connection = RunService.PreRender:Connect(function(dt)
+		if stage.dead then
+			connection:Disconnect()
+			return
+		end
+		local t = Workspace:GetServerTimeNow() - liftoff
+		stage.shake = math.max(0, stage.shake - dt * 1.5)
+		stage.flash = math.max(0, stage.flash - dt * 1.6)
+		Models.move(model, pad * LaunchFx.offset(stage, t))
+		stage.exhaust:set(style.power(t))
+		if t > -1.4 and once(stage, "smoke") then
+			stage.exhaust:smoke(true)
+		end
+		if t >= 0 and once(stage, "liftoff") then
+			stage.exhaust:burst(30)
+			stage.shake = math.max(stage.shake, 0.9)
+			shockwave(stage, 28, Color3.fromHex("FFFFFF"), 0.7)
+		end
+		if t > 1.2 and once(stage, "clear") then
+			stage.exhaust:smoke(false)
+		end
+		if t >= CINEMATIC and once(stage, "done") then
+			if onDone then
+				onDone()
+			else
+				LaunchFx.stop(stage)
+			end
+		end
+	end)
+	return stage
+end
+
+function LaunchFx.stop(stage: Stage)
+	if not stage.dead then
+		stage.dead = true
+		stage.folder:Destroy()
+	end
+end
+
+function LaunchFx.start()
+	container.Parent = Workspace
+end
+
+return LaunchFx
