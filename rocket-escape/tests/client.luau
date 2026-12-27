@@ -46,7 +46,24 @@ local gui = Mock.new("PlayerGui")
 gui.Parent = player
 Mock.localPlayer = player
 services.Players.LocalPlayer = player
-services.GuiService.TopbarInset = roblox.Rect.new(0, 0, 1280, 36)
+-- width, height, safe area (left, top, right, bottom), touch screen
+local PC, TABLET = { 1280, 720, { 0, 0, 0, 0 }, false }, { 1180, 820, { 0, 0, 0, 0 }, true }
+local PHONE, SMALL = { 874, 402, { 62, 0, 62, 0 }, true }, { 667, 375, { 0, 0, 0, 0 }, true }
+local device = PC
+local function screen(size)
+	device = size
+	Mock.screen = { width = size[1], height = size[2], safe = size[3] }
+	-- Buttons of Roblox in the left upper corner.
+	services.GuiService.TopbarInset = roblox.Rect.new(size[3][1] + 162, 0, size[1] - size[3][3], 58)
+	services.Workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(size[1], size[2])
+	for _, item in gui:GetChildren() do
+		local changed = rawget(item, "_changed").AbsoluteSize
+		if changed then
+			changed:Fire()
+		end
+	end
+end
+screen(PC)
 services.Lighting.Extra = {}
 Mock.side = "client"
 Mock.strict = true
@@ -101,7 +118,8 @@ local function mark(...)
 end
 
 local folder = process.env.RE_SHOTS
-local function plain(value)
+local plain
+function plain(value)
 	local kind = typeof(value)
 	if kind == "UDim2" then
 		return { value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset }
@@ -114,21 +132,28 @@ local function plain(value)
 	elseif kind == "EnumItem" then
 		return value.Name
 	elseif kind == "Font" then
-		return value.Weight.Name
+		return { family = value.Family, weight = value.Weight.Name, style = value.Style.Name }
+	elseif kind == "ColorSequence" or kind == "NumberSequence" then
+		local keys = {}
+		for i, key in value.Keypoints do
+			keys[i] = { key.Time, plain(key.Value) }
+		end
+		return keys
 	elseif kind == "string" or kind == "number" or kind == "boolean" then
 		return value
 	end
 	return nil
 end
+local pointed -- the element that the hand of the tutorial points at
 local function tree(item)
-	local node = { class = item.ClassName, props = {}, children = {} }
+	local node = { class = item.ClassName, props = {}, children = {}, point = item == pointed or nil }
 	for key, value in rawget(item, "_props") do
 		if key ~= "Parent" then
 			node.props[key] = plain(value)
 		end
 	end
 	node.model = item:GetAttribute("Model")
-	node.silhouette = item:GetAttribute("Silhouette")
+	node.look = item:GetAttribute("Look")
 	if item:IsA("ViewportFrame") then
 		for _, child in item:GetChildren() do
 			if not child:IsA("Model") and not child:IsA("Camera") then
@@ -145,51 +170,77 @@ local function tree(item)
 	end
 	return node
 end
+-- Every picture in the interface has a thick outline: it is a sticker or stands before its outline plate.
+local outlined: { [string]: boolean } = {}
+local function pictures(name)
+	for _, item in gui:GetDescendants() do
+		if item:IsA("ViewportFrame") and item:GetAttribute("Look") ~= "spin" then
+			local model = tostring(item:GetAttribute("Model"))
+			if outlined[model] == nil then
+				outlined[model] = string.sub(model, 1, 7) == "Sticker" or item:FindFirstChild("Edge" .. model) ~= nil
+				check(`outline of {item.Name} in {name}`, outlined[model], model)
+			end
+		end
+	end
+end
 local count = 0
-local function shot(name, back)
+local function shot(name, back, target)
 	count += 1
+	pointed = target and Kit.targets[target]
+	pictures(name)
 	if folder then
-		local size = services.Workspace.CurrentCamera.ViewportSize
-		local screens = {}
+		local screens, blur = {}, 0
+		for _, item in services.Lighting:GetChildren() do
+			if item:IsA("BlurEffect") then
+				blur = item.Size
+			end
+		end
 		for _, item in gui:GetChildren() do
 			if item:IsA("ScreenGui") then
 				table.insert(screens, tree(item))
 			end
 		end
-		fs.writeFile(`{folder}/{string.format("%02d", count)}_{name}.json`, serde.encode("json", { width = size.X, height = size.Y, back = back or "earth", screens = screens }))
+		local scene = {
+			width = device[1],
+			height = device[2],
+			safe = device[3],
+			topbar = { device[3][1] + 162, 58 },
+			jump = device[4] and not player:GetAttribute("Flying"),
+			back = back or "earth",
+			blur = blur,
+			screens = screens,
+		}
+		fs.writeFile(`{folder}/{string.format("%02d", count)}_{name}.json`, serde.encode("json", scene))
 	end
 end
-local function screen(width, height)
-	services.Workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(width, height)
-	Mock.run(0.5)
-end
-local PC, PHONE, TABLET = { 1280, 720 }, { 844, 390 }, { 1180, 820 }
-
 ---------------------------------------------------------------- first minutes
 section("tutorial and first flight")
+screen(PHONE)
+Mock.run(0.5)
 local tutorial = gui:FindFirstChild("Tutorial")
 check("greeting", tutorial:FindFirstChild("Tutorial", true) ~= nil)
-shot("pc_tutorial")
+shot("phone_tutorial")
 click(tutorial, "Button")
+shot("phone_tutorial_rocket")
 click(tutorial, "Button")
-check("arrow to the launch button", find(tutorial, "Pointer").Visible)
+check("hand on the launch button", find(tutorial, "Pointer").Visible)
 check("path to the pad", player.Character.HumanoidRootPart:FindFirstChildOfClass("Beam") ~= nil)
-shot("pc_tutorial_pad")
+shot("phone_tutorial_pad", nil, "Launch")
 click("Hud", "Launch", 2)
 check("countdown", Flight.phase == "countdown", Flight.phase)
 section("countdown")
 check("menu is hidden", not shown(find(gui.Hud, "Launch")))
-shot("pc_countdown", "pad")
+shot("phone_countdown", "pad")
 while services.Workspace:GetServerTimeNow() < Flight.info.liftoff - 0.03 do
 	Mock.run(0.01, 1 / 60)
 end
 click("Flight", "Start", 0.4)
 check("perfect start", Flight.quality == 1, Flight.quality)
-shot("pc_perfect", "pad")
+shot("phone_perfect", "pad")
 Mock.run(3)
 check("flight has begun", Flight.phase == "flight" and Flight.sim ~= nil, Flight.phase)
 Mock.run(6)
-shot("pc_flight", "flight")
+shot("phone_flight", "flight")
 check("distance on the screen", Flight.sim.m > 100, Flight.sim.m)
 local limit = 0
 while Flight.phase ~= "idle" and limit < 400 do
@@ -200,28 +251,34 @@ check("landed", Flight.phase == "idle" and data.stats.launches == 1, Flight.phas
 Mock.run(3)
 check("results are shown", find(gui.Flight, "Results") ~= nil)
 check("same coins as on the server", State.data.coins == data.coins, `{State.data.coins} {data.coins}`)
-shot("pc_results")
+shot("phone_results")
 click("Flight", "Close", 0.5)
 check("results are closed", gui.Flight:FindFirstChild("Results", true) == nil)
-shot("pc_hud")
-check("next step: upgrade", find(tutorial, "Pointer").Visible)
+shot("phone_hud", nil, "Upgrades")
+check("next step: upgrade", find(tutorial, "Pointer").Visible and find(tutorial, "Tutorial") ~= nil)
 
 section("upgrade")
 click("Hud", "Upgrades")
 check("window is open", Kit.openWindow() == "Upgrades")
+check("hand on the first upgrade", find(tutorial, "Pointer").Visible)
+shot("phone_tutorial_buy", nil, "BuyUpgrade")
 local before = data.coins
 click(find(gui.Windows, "power"), "Button", 0.6)
 check("bought", data.upgrades.power == 1 and data.coins < before)
-shot("pc_upgrades")
+check("hand is gone", not find(tutorial, "Pointer").Visible)
+shot("phone_upgrades")
 click("Windows", "Close")
-check("tutorial is over", tutorial:FindFirstChild("Tutorial", true) ~= nil)
-click(tutorial, "Button")
-check("tutorial is closed", tutorial:FindFirstChild("Tutorial", true) == nil)
+check("last step: fly again", tutorial.Root:FindFirstChild("Tutorial") ~= nil and find(tutorial, "Pointer").Visible)
+shot("phone_tutorial_again", nil, "Launch")
+data.stats.launches = 2
+mark("stats")
+check("tutorial is over", tutorial.Root:FindFirstChild("Tutorial") == nil and not find(tutorial, "Pointer").Visible)
 
 ---------------------------------------------------------------- a rich player sees everything
 section("windows on every screen")
 data.coins, data.gems, data.rp = 48_600_000, 730, 64
 data.stats.bestDistance = 21_000
+data.stats.launches = 64
 data.stats.totalDistance = 312_000
 data.worlds.Moon = true
 for _, id in { "MiniExplorer", "BlueComet" } do
@@ -271,15 +328,17 @@ local WINDOWS = {
 	{ "Base", { "Base", "Guests" } },
 	{ "Settings", { "Settings" } },
 }
-for _, device in { { "pc", PC }, { "phone", PHONE }, { "tablet", TABLET } } do
-	screen(device[2][1], device[2][2])
-	shot(device[1] .. "_menu")
+for _, entry in { { "pc", PC }, { "phone", PHONE }, { "small", SMALL }, { "tablet", TABLET } } do
+	local kind = entry[1]
+	screen(entry[2])
+	Mock.run(0.5)
+	shot(kind .. "_menu")
 	for _, entry in WINDOWS do
 		for _, tab in entry[2] do
 			Kit.open(entry[1], tab)
 			Mock.run(0.5)
-			check(`{device[1]} {entry[1]}/{tab}`, shown(find(window(entry[1]).Body, tab)))
-			shot(`{device[1]}_{entry[1]}_{tab}`)
+			check(`{kind} {entry[1]}/{tab}`, shown(find(window(entry[1]).Body, tab)))
+			shot(`{kind}_{entry[1]}_{tab}`)
 		end
 	end
 	Kit.close()
@@ -288,7 +347,8 @@ end
 
 ---------------------------------------------------------------- purchases through the interface
 section("buying through the interface")
-screen(PC[1], PC[2])
+screen(PC)
+Mock.run(0.5)
 data.worlds.Mars = nil
 Kit.open("Worlds")
 Mock.run(0.3)
@@ -313,6 +373,15 @@ check("capsule gives a pet", petCount() == pets + 1)
 shot("pc_hatch")
 Mock.run(4)
 check("capsule scene is over", gui.Overlay:FindFirstChild("Hatch", true) == nil)
+Kit.open("Upgrades", "Research")
+Mock.run(0.3)
+data.rp = 500
+mark("rp")
+data.tech.magnet1, data.tech.shield1 = true, nil
+mark("tech")
+click(window("Upgrades"), "shield1")
+click(find(window("Upgrades"), "Detail"), "Button")
+check("research is bought", data.tech.shield1 == true and data.rp == 455, data.rp)
 Kit.open("Daily")
 Mock.run(0.3)
 click(window("Daily"), "Button", 0.6)
@@ -345,7 +414,7 @@ rebirthPage:FindFirstChild("Button", true).Face.Activated:Fire()
 Mock.run(0.5)
 check("asks first", gui.Overlay:FindFirstChild("Confirm", true) ~= nil and data.rebirths == 0)
 shot("pc_confirm")
-for _, item in find(gui.Overlay, "Box"):GetChildren() do
+for _, item in find(gui.Overlay, "Box").Body:GetChildren() do
 	if item.Name == "Button" and item.Position.X.Scale > 0 then
 		item.Face.Activated:Fire()
 	end
@@ -360,7 +429,8 @@ section("launch scenes of all rockets")
 local Rockets = context.require(Mock.shared.Config.Rockets)
 Mock.task.spawn(State.request, "travel", "Earth")
 Mock.run(3)
-screen(PHONE[1], PHONE[2])
+screen(PHONE)
+Mock.run(0.5)
 for i, rocket in Rockets.List do
 	data.rockets[rocket.id] = true
 	mark("rockets")
@@ -378,7 +448,7 @@ for i, rocket in Rockets.List do
 	Mock.run(6)
 	check(rocket.id .. " flies", Flight.phase == "flight", Flight.phase)
 	if i == 5 then
-		shot("phone_flight", "flight")
+		shot("phone_flight", "space")
 	end
 	Mock.run(3)
 	Flight.land()

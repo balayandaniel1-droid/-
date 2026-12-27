@@ -272,7 +272,14 @@ local function hangar()
 		plate.CanTouch = false
 		plate.Parent = visuals()
 		local gui = billboard(plate, "HangarSign", 17, 6.6, 130)
-		goal = { spot = spot, title = line(gui, 0, 0.27, Theme.White), name = line(gui, 0.27, 0.42, Theme.White, true), price = line(gui, 0.7, 0.3, Theme.Gold), model = nil, id = nil }
+		goal = {
+			spot = spot,
+			title = line(gui, 0, 0.27, Theme.White),
+			name = line(gui, 0.27, 0.42, Theme.White, true),
+			price = line(gui, 0.7, 0.3, Theme.Gold),
+			model = nil,
+			id = nil,
+		}
 	end
 	local show = goal :: Goal
 	local target: Rockets.Rocket? = nil
@@ -334,11 +341,8 @@ local function statsPanel()
 		if part and part:IsA("BasePart") then
 			local frame = surface(part, "StatsPanel", 36)
 			statsGui = frame
-			statsTitle = Kit.text(
-				"",
-				34,
-				{ Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame }
-			)
+			statsTitle =
+				Kit.text("", 34, { Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame })
 			for i, key in { "launches", "best", "total", "rockets", "multiplier" } do
 				local y = 60 + (i - 1) * 42
 				statsRows[i] = {

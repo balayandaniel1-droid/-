@@ -1,5 +1,5 @@
 --!strict
--- Pieces used by several windows: rewards, prices, rarity labels.
+-- Pieces used by several windows: money, rewards, prices, rarity labels.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Format = require(Shared.Format)
@@ -27,67 +27,80 @@ function Parts.canPay(currency: string, price: number): boolean
 	return State.data ~= nil and State.data[currency] >= price
 end
 
--- Pills "+100", "+5"
+-- Money of the player: icon and number, without a panel. Returns the row and a function that updates it.
+local shown: { [string]: number } = {}
+function Parts.money(height: number, props: { [any]: any }): (Frame, () -> ())
+	props.Name = "Money"
+	props.Size = props.Size or UDim2.fromOffset(0, height)
+	props.AutomaticSize = if props.Size.X.Offset == 0 then Enum.AutomaticSize.X else Enum.AutomaticSize.None
+	local row = Kit.frame(props, { Kit.list(true, height * 0.45, "Center") })
+	local items = {}
+	for order, currency in Parts.Order do
+		local info = Parts.Currency[currency]
+		local frame, label = Kit.amount(info.icon, "0", { name = currency, height = height, color = info.color, order = order, parent = row })
+		items[currency] = { frame = frame, label = label }
+	end
+	return row,
+		function()
+			for currency, item in items do
+				local value = State.data[currency]
+				item.label.Text = Format.number(value)
+				if value > (shown[currency] or value) then
+					Kit.pop(item.frame, 1.25)
+				end
+			end
+			for currency in items do
+				shown[currency] = State.data[currency]
+			end
+		end
+end
+
+Kit.balance = function(header: Frame): () -> ()
+	local height = if Kit.compact then 25 else 34
+	local _, update = Parts.money(height, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, if Kit.compact then -48 else -64, 0.5, -1),
+		ZIndex = 4,
+		Parent = header,
+	})
+	return update
+end
+
+-- "+100", "+5" with their icons. props: height, color, and those of the row (anchor, position, size, order, align, parent)
 function Parts.rewards(reward: { [string]: number }, props: { [any]: any }): Frame
+	local height = props.height or 24
 	local row = Kit.frame(
 		{
 			Name = "Rewards",
-			Size = props.size or UDim2.fromOffset(0, 26),
+			Size = props.size or UDim2.fromOffset(0, height),
 			AutomaticSize = if props.size then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
 			Position = props.position,
 			AnchorPoint = props.anchor,
 			LayoutOrder = props.order,
+			ZIndex = 2,
 			Parent = props.parent,
 		} :: { [any]: any },
-		{ Kit.list(true, 6, props.align) }
+		{ Kit.list(true, height * 0.35, props.align) }
 	)
 	for i, currency in Parts.Order do
 		local amount = reward[currency]
 		if amount and amount > 0 then
-			Kit.pill(Parts.Currency[currency].icon, "+" .. Format.number(amount), { height = props.height, order = i, parent = row })
+			local info = Parts.Currency[currency]
+			Kit.amount(info.icon, "+" .. Format.number(amount), { height = height, color = info.color, order = i, parent = row })
 		end
 	end
 	return row
 end
 
-function Parts.rarity(rarity: string, props: { [any]: any }): TextLabel
-	local label = Kit.text(Locale.t("rarity" .. rarity), props.textSize or 14, {
-		BackgroundTransparency = 0,
-		BackgroundColor3 = Rarity.Color[rarity],
-		TextColor3 = Theme.White,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromOffset(0, props.height or 22),
-		AutomaticSize = Enum.AutomaticSize.X,
-		LayoutOrder = props.order or 0,
-		Parent = props.parent,
-	})
-	Kit.new("UICorner", { CornerRadius = UDim.new(0, 8), Parent = label })
-	Kit.new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9), Parent = label })
-	return label
+-- Bright enough to be read on a dark panel.
+function Parts.rarityColor(rarity: string): Color3
+	return if rarity == "Secret" then Theme.White else Kit.tint(Rarity.Color[rarity], 0.35)
 end
 
--- White card that can be pressed.
-function Parts.card(props: { [any]: any }): TextButton
-	return Kit.new("TextButton", {
-		Name = props.name or "Card",
-		Size = props.size or UDim2.fromScale(1, 1),
-		Position = props.position or UDim2.new(),
-		BackgroundColor3 = props.color or Theme.Card,
-		AutoButtonColor = false,
-		Text = "",
-		LayoutOrder = props.order or 0,
-		corner = props.corner or 14,
-		Parent = props.parent,
-	})
-end
-
--- Outline that shows the selected card.
-function Parts.outline(card: GuiObject): (boolean, Color3?) -> ()
-	local stroke = Kit.new("UIStroke", { Thickness = 3, Color = Theme.Blue, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = card })
-	return function(on: boolean, color: Color3?)
-		stroke.Transparency = if on then 0 else 1
-		stroke.Color = color or Theme.Blue
-	end
+function Parts.rarity(rarity: string, size: number, props: { [any]: any }): TextLabel
+	props.TextColor3 = Parts.rarityColor(rarity)
+	props.FontFace = Theme.FontNumber
+	return Kit.text(Locale.t("rarity" .. rarity), size, props)
 end
 
 local BONUS = { "coins", "fuel", "speed", "research", "magnet" }

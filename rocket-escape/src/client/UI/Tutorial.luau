@@ -1,5 +1,5 @@
 --!strict
--- First minutes: greeting, own rocket, pad, launch, first upgrade. Never blocks the controls.
+-- First minutes: greeting, own rocket, launch, first upgrade, second flight. Never blocks the controls.
 -- The step follows from the profile, so a rejoining player continues where he stopped.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -12,22 +12,23 @@ local Sound = require(Client.Core.Sound)
 local Flight = require(Client.Flight.Flight)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
-local Hud = require(script.Parent.Hud)
 local FlightHud = require(script.Parent.FlightHud)
 
 local player = Players.LocalPlayer
 local Tutorial = {}
-type Step = { text: string, icon: string, target: string?, path: boolean?, nextButton: boolean? }
+-- text: words in the bubble; target: the element the hand points at (Kit.targets); button: text of the button in the bubble
+type Step = { text: string?, icon: string?, target: string?, path: boolean?, button: string? }
 local STEPS: { [string]: Step } = {
-	hello = { text = "tutHello", icon = "MiniAstronaut", nextButton = true },
-	rocket = { text = "tutRocket", icon = "StarterRocket", nextButton = true },
-	pad = { text = "tutPad", icon = "LaunchPad", target = "Launch", path = true },
-	upgrade = { text = "tutUpgrade", icon = "IconWrench", target = "Upgrades" },
-	finish = { text = "tutFinish", icon = "IconTrophy", nextButton = true },
+	hello = { text = "tutHello", icon = "MiniAstronaut", button = "next" },
+	rocket = { text = "tutRocket", icon = "StarterRocket", button = "claim" },
+	pad = { text = "tutPad", icon = "Flame", target = "Launch", path = true },
+	upgrade = { text = "tutUpgrade", icon = "Coin", target = "Upgrades" },
+	buy = { target = "BuyUpgrade" },
+	again = { text = "tutAgain", icon = "PlanetMoon", target = "Launch" },
 }
 
 local root: Frame? = nil
-local box: Frame? = nil
+local bubble: Frame? = nil
 local current: string? = nil
 local seen: { [string]: boolean } = {}
 local finished = false
@@ -87,68 +88,67 @@ local function show(id: string?)
 		return
 	end
 	current = id
-	if box then
-		box:Destroy()
-		box = nil
+	if bubble then
+		bubble:Destroy()
+		bubble = nil
 	end
 	clearPath()
 	local parent = root
 	local info = id and STEPS[id]
-	if not parent or not info or not id then
+	if not parent or not info or not id or not info.text or not info.icon then
 		return
 	end
 	local compact = Kit.compact
-	local width = if compact then 430 else 560
-	local frame = Kit.frame({
+	local height = if compact then 58 else 84
+	local frame = Kit.plate({
+		color = Theme.Dark,
+		studs = math.ceil(height / 14),
+		columns = 44,
+		corner = 5,
 		Name = "Tutorial",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, if compact then -72 else -112),
-		Size = UDim2.fromOffset(width, if compact then 72 else 96),
-		BackgroundColor3 = Theme.White,
-		corner = 18,
-		stroke = { Theme.Blue, 4 },
+		Position = UDim2.new(0.5, 0, 1, if compact then -78 else -116),
+		Size = UDim2.fromOffset(if compact then 400 else 590, height),
 		Parent = parent,
+	}).frame
+	bubble = frame
+	local size = if compact then 70 else 102
+	Kit.icon(info.icon, { AnchorPoint = Vector2.new(0, 1), Size = UDim2.fromOffset(size, size), Position = UDim2.new(0, -8, 1, 2), ZIndex = 2, Parent = frame })
+	local right = if info.button then (if compact then 104 else 150) else (if compact then 34 else 46)
+	Kit.text(Locale.t(info.text, player.DisplayName), if compact then 17 else 25, {
+		Position = UDim2.fromOffset(size - 2, 0),
+		Size = UDim2.new(1, -size - right - 4, 1, 0),
+		TextWrapped = true,
+		Parent = frame,
 	})
-	box = frame
-	local size = if compact then 62 else 86
-	Kit.icon(info.icon, { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(6, 5), Parent = frame })
-	local right = if info.nextButton then (if compact then 104 else 130) else 44
-	Kit.text(
-		Locale.t(info.text, player.DisplayName),
-		if compact then 14 else 18,
-		{ Position = UDim2.fromOffset(size + 14, 0), Size = UDim2.new(1, -size - 24 - right, 1, 0), TextWrapped = true, Parent = frame }
-	)
-	if info.nextButton then
+	local function skip()
+		seen[id] = true
+		update()
+	end
+	if info.button then
 		Kit.button({
-			text = Locale.t("next"),
-			color = Theme.Blue,
-			textSize = if compact then 15 else 19,
+			text = Locale.t(info.button),
+			color = Theme.Lime,
+			textSize = if compact then 17 else 25,
 			anchor = Vector2.new(1, 0.5),
-			position = UDim2.new(1, -10, 0.5, 0),
-			size = UDim2.fromOffset(right - 14, if compact then 42 else 52),
+			position = UDim2.new(1, -8, 0.5, 0),
+			size = UDim2.fromOffset(right - 12, height - 18),
 			parent = frame,
-			onClick = function()
-				seen[id] = true
-				update()
-			end,
+			onClick = skip,
 		})
 	else
-		local skip = Kit.new("TextButton", {
-			Text = "X",
-			FontFace = Theme.FontHeavy,
-			TextSize = 16,
-			TextColor3 = Theme.Muted,
-			BackgroundColor3 = Theme.Panel,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -8, 0, 8),
-			Size = UDim2.fromOffset(28, 28),
-			corner = 14,
-			Parent = frame,
+		local side = if compact then 24 else 32
+		Kit.button({
+			name = "Skip",
+			text = "X",
+			color = Theme.Red,
+			textSize = side * 0.6,
+			anchor = Vector2.new(1, 0),
+			position = UDim2.new(1, -6, 0, 6),
+			size = UDim2.fromOffset(side, side),
+			parent = frame,
+			onClick = skip,
 		})
-		skip.Activated:Connect(function()
-			seen[id] = true
-			update()
-		end)
 	end
 	if info.path then
 		drawPath()
@@ -163,30 +163,29 @@ update = function()
 		show(nil)
 		return
 	end
+	local launches, bought = data.stats.launches, data.stats.upgradesBought
+	local window = Kit.openWindow()
 	local id: string? = nil
-	if Flight.phase ~= "idle" or results or Kit.openWindow() then
-		id = nil
-	elseif data.stats.launches == 0 then
-		id = if not seen.hello then "hello" elseif not seen.rocket then "rocket" elseif not seen.pad then "pad" else nil
-	elseif data.stats.upgradesBought == 0 then
-		id = if not seen.upgrade then "upgrade" else nil
-	elseif seen.started and not seen.finish then
-		id = "finish"
-	else
+	if launches >= 2 and bought > 0 then
 		finished = true
+	elseif Flight.phase ~= "idle" or results then
+		id = nil
+	elseif window then
+		id = if launches > 0 and bought == 0 and window == "Upgrades" then "buy" else nil
+	elseif launches == 0 then
+		id = if not seen.hello then "hello" elseif not seen.rocket then "rocket" else "pad"
+	else
+		id = if bought == 0 then "upgrade" else "again"
 	end
-	if data.stats.upgradesBought == 0 then
-		seen.started = true
-	end
-	show(id)
+	show(if id and seen[id] then nil else id)
 end
 
 function Tutorial.start()
-	local screen = Kit.screen("Tutorial", 12)
+	-- Above the windows: the hand also points at a button inside one of them.
+	local screen = Kit.screen("Tutorial", 25)
 	root = screen
-	local ring = Kit.frame({ Name = "Pointer", BackgroundTransparency = 1, Visible = false, Parent = root })
-	Kit.new("UICorner", { CornerRadius = UDim.new(0, 20), Parent = ring })
-	Kit.new("UIStroke", { Color = Theme.Gold, Thickness = 6, Parent = ring })
+	local ring = Kit.frame({ Name = "Pointer", Visible = false, corner = 8, stroke = { Theme.White, 4 }, Parent = screen })
+	local hand = Kit.icon("Hand", { AnchorPoint = Vector2.new(0.5, 0), ZIndex = 2, Parent = ring })
 	State.changed:connect(update)
 	Kit.windowChanged:connect(update)
 	Kit.resized:connect(function()
@@ -209,16 +208,22 @@ function Tutorial.start()
 			drawPath()
 		end
 	end)
-	-- A golden frame breathes around the button that is needed now.
+	-- A white frame breathes around the button that is needed now, a hand taps on it.
 	RunService.PreRender:Connect(function()
 		local info = current and STEPS[current]
-		local target = info and info.target and Hud.targets[info.target]
-		ring.Visible = target ~= nil and target.Parent ~= nil
-		if target then
-			local grow = 8 + math.sin(os.clock() * 6) * 4
+		local target = info and info.target and Kit.targets[info.target]
+		local visible = target ~= nil and target:IsDescendantOf(game)
+		ring.Visible = visible
+		if target and visible then
+			local wave = math.sin(os.clock() * 6)
+			local grow, size = 5 + wave * 2, if Kit.compact then 46 else 66
 			local corner = (target.AbsolutePosition - screen.AbsolutePosition) / Kit.scale
 			ring.Position = UDim2.fromOffset(corner.X - grow, corner.Y - grow)
 			ring.Size = UDim2.fromOffset(target.AbsoluteSize.X / Kit.scale + grow * 2, target.AbsoluteSize.Y / Kit.scale + grow * 2)
+			hand.Size = UDim2.fromOffset(size, size)
+			-- Next to the lower edge of the screen the hand stays higher.
+			local y = math.min(ring.Size.Y.Offset * 0.55, Kit.height - ring.Position.Y.Offset - size - 7)
+			hand.Position = UDim2.new(0.82, wave * 3, 0, y + wave * 5)
 		end
 		local body = player.Character and player.Character.PrimaryPart
 		if beam and body and #ends == 2 then

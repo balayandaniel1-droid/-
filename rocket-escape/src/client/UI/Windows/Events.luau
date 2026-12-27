@@ -9,7 +9,6 @@ local Client = script.Parent.Parent.Parent
 local Locale = require(Client.Core.Locale)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
-local Parts = require(Client.UI.Parts)
 
 local EventsWindow = { race = {} :: { { name: string, score: number, gems: number? } } }
 
@@ -26,98 +25,104 @@ end
 
 local function build(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local height = if compact then 62 else 86
-	local list = Kit.scroll({ size = UDim2.new(0.64, -8, 1, 0), gap = 9, parent = parent })
+	local gap = if compact then 9 else 14
+	local list = Kit.frame({ Name = "List", Size = UDim2.new(0.62, -gap, 1, 0), Parent = parent })
+	local count = #Events.List
 	local updates = {}
 	for order, event in Events.List do
-		local card = Kit.frame({ Name = event.id, Size = UDim2.new(1, -4, 0, height), BackgroundColor3 = Theme.Card, corner = 14, LayoutOrder = order, Parent = list })
-		local mark = Parts.outline(card)
-		Kit.icon(event.icon, { Size = UDim2.fromOffset(height - 10, height - 10), Position = UDim2.fromOffset(6, 5), Parent = card })
-		Kit.text(Locale.pick(event.name), if compact then 16 else 20, {
-			Position = UDim2.fromOffset(height + 6, if compact then 6 else 12),
-			Size = UDim2.new(1, -height - 110, 0, 24),
-			FontFace = Theme.FontHeavy,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Parent = card,
+		local card = Kit.card({
+			color = event.color,
+			at = false,
+			columns = 24,
+			Name = event.id,
+			Position = UDim2.new(0, 0, (order - 1) / count, (order - 1) * gap / count),
+			Size = UDim2.new(1, 0, 1 / count, -gap * (count - 1) / count),
+			Parent = list,
 		})
-		Kit.text(Locale.pick(event.desc), if compact then 12 else 14, {
-			Position = UDim2.fromOffset(height + 6, if compact then 28 else 38),
-			Size = UDim2.new(1, -height - 104, 0, if compact then 30 else 40),
+		local frame = card.frame
+		local size = if compact then 68 else 116
+		local picture = Kit.frame({ Name = "Picture", Size = UDim2.new(0, size, 1, 0), ClipsDescendants = true, Parent = frame })
+		Kit.rays(picture)
+		Kit.icon(event.icon, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size - 4, size - 4), Parent = picture })
+		Kit.text(Locale.pick(event.name), if compact then 18 else 26, {
+			Position = UDim2.fromOffset(size + 6, if compact then 5 else 12),
+			Size = UDim2.new(1, -size - 86, 0, if compact then 21 else 30),
+			FontFace = Theme.FontHeavy,
+			Parent = frame,
+		})
+		Kit.text(Locale.pick(event.desc), if compact then 13 else 18, {
+			Position = UDim2.fromOffset(size + 6, if compact then 27 else 44),
+			Size = UDim2.new(1, -size - 12, 1, if compact then -30 else -48),
 			TextWrapped = true,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			FontFace = Theme.FontText,
-			TextColor3 = Theme.Muted,
-			Parent = card,
+			Parent = frame,
 		})
-		local state = Kit.text("", if compact then 15 else 19, {
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -14, 0.5, 0),
-			Size = UDim2.fromOffset(84, 30),
+		local state = Kit.text("", if compact then 19 else 27, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -9, 0, if compact then 5 else 12),
+			Size = UDim2.fromOffset(90, if compact then 21 else 30),
 			TextXAlignment = Enum.TextXAlignment.Right,
-			FontFace = Theme.FontHeavy,
-			Parent = card,
+			FontFace = Theme.FontNumber,
+			TextColor3 = Theme.Yellow,
+			Parent = frame,
 		})
 		table.insert(updates, function()
 			local current, left = EventsWindow.current()
 			local on = current == event
-			card.BackgroundColor3 = if on then Kit.tint(event.color, 0.65) else Theme.Card
-			mark(on, event.color)
+			card.paint(if on or not current then event.color else event.color:Lerp(Theme.Dark, 0.65))
+			card.mark(on, Theme.Yellow)
 			state.Text = if on then Format.clock(left) else ""
 		end)
 	end
-	local side = Kit.frame({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0.36, -4, 1, 0),
-		BackgroundColor3 = Theme.Card,
-		corner = 16,
-		Parent = parent,
-	})
-	Kit.text(
-		Locale.t("raceTitle"),
-		if compact then 15 else 19,
-		{ Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 24), FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = side }
-	)
-	Kit.text(Locale.t("raceHint"), if compact then 11 else 13, {
-		Position = UDim2.fromOffset(14, 34),
-		Size = UDim2.new(1, -28, 0, if compact then 42 else 54),
+	local side = Kit.well({ Name = "Race", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.38, 0, 1, 0), Parent = parent })
+	Kit.title(Locale.t("raceTitle"), if compact then 16 else 23, { Position = UDim2.fromOffset(4, 6), Size = UDim2.new(1, -8, 0, if compact then 20 else 28), Parent = side })
+	Kit.text(Locale.t("raceHint"), if compact then 12 else 16, {
+		Position = UDim2.fromOffset(10, if compact then 28 else 40),
+		Size = UDim2.new(1, -20, 0, if compact then 62 else 84),
 		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		FontFace = Theme.FontText,
 		TextColor3 = Theme.Muted,
 		Parent = side,
 	})
-	local top = if compact then 80 else 98
-	local rows = Kit.frame({ Position = UDim2.fromOffset(10, top), Size = UDim2.new(1, -20, 1, -top - 8), ClipsDescendants = true, Parent = side }, { Kit.list(false, 5) })
+	local top = if compact then 94 else 130
+	local rows = Kit.frame({ Position = UDim2.fromOffset(8, top), Size = UDim2.new(1, -16, 1, -top - 8), Parent = side })
+	local lines = {}
+	for i = 1, 5 do
+		local row = Kit.frame({
+			Name = "Row" .. i,
+			Position = UDim2.fromScale(0, (i - 1) / 5),
+			Size = UDim2.new(1, 0, 0.2, -4),
+			BackgroundColor3 = Theme.Dark,
+			corner = 5,
+			Parent = rows,
+		})
+		local size = if compact then 14 else 20
+		local name = Kit.text("", size, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -66, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row })
+		local score = Kit.text("", size, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -8, 0, 0),
+			Size = UDim2.new(0, 60, 1, 0),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			FontFace = Theme.FontNumber,
+			TextColor3 = Theme.Yellow,
+			Parent = row,
+		})
+		lines[i] = { name = name, score = score }
+	end
 	return function()
 		for _, update in updates do
 			update()
 		end
-		for _, child in rows:GetChildren() do
-			if child:IsA("Frame") then
-				child:Destroy()
-			end
-		end
-		for i = 1, 6 do
+		for i, line in lines do
 			local entry = EventsWindow.race[i]
-			local row =
-				Kit.frame({ Name = "Row" .. i, Size = UDim2.new(1, 0, 0, if compact then 24 else 34), BackgroundColor3 = Theme.Panel, corner = 8, LayoutOrder = i, Parent = rows })
-			Kit.text(
-				`{i}. {if entry then entry.name else "—"}`,
-				if compact then 12 else 15,
-				{ Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -70, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }
-			)
-			Kit.text(if entry then `{entry.score}%` else "", if compact then 12 else 15, {
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -10, 0, 0),
-				Size = UDim2.new(0, 60, 1, 0),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextColor3 = Theme.Blue,
-				Parent = row,
-			})
+			line.name.Text = `{i}. {if entry then entry.name else "—"}`
+			line.score.Text = if entry then `{entry.score}%` else ""
 		end
 	end
 end
 
-Kit.window("Events", "winEvents", "IconStar", Theme.Violet, { { id = "Events", title = "winEvents", build = build } }, 860, 520)
+Kit.window("Events", "winEvents", Theme.Violet, { { id = "Events", title = "winEvents", icon = "Star", build = build } }, 900, 560)
 return EventsWindow

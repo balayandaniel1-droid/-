@@ -16,7 +16,7 @@ export type Node = {
 local List: { Node } = {
 	{
 		id = "magnet1",
-		icon = "IconMagnet",
+		icon = "Magnet",
 		needs = nil,
 		cost = 10,
 		column = 1,
@@ -27,7 +27,7 @@ local List: { Node } = {
 	},
 	{
 		id = "magnet2",
-		icon = "IconMagnet",
+		icon = "Magnet",
 		needs = "magnet1",
 		cost = 60,
 		column = 2,
@@ -38,7 +38,7 @@ local List: { Node } = {
 	},
 	{
 		id = "shield1",
-		icon = "HoloGlobe",
+		icon = "Shield",
 		needs = "magnet1",
 		cost = 45,
 		column = 2,
@@ -49,7 +49,7 @@ local List: { Node } = {
 	},
 	{
 		id = "shield2",
-		icon = "HoloGlobe",
+		icon = "Shield",
 		needs = "shield1",
 		cost = 220,
 		column = 3,
@@ -60,7 +60,7 @@ local List: { Node } = {
 	},
 	{
 		id = "orbs",
-		icon = "FuelOrb",
+		icon = "Fuel",
 		needs = nil,
 		cost = 25,
 		column = 1,
@@ -93,7 +93,7 @@ local List: { Node } = {
 	},
 	{
 		id = "slot",
-		icon = "IconPaw",
+		icon = "Paw",
 		needs = "magnet2",
 		cost = 180,
 		column = 3,
@@ -110,12 +110,12 @@ local List: { Node } = {
 		column = 4,
 		row = 1,
 		effect = { coins = 0.5 },
-		name = { en = "Space Trade", ru = "Космоторговля" },
+		name = { en = "Space Trade", ru = "Торговля" },
 		desc = { en = "+50% coins", ru = "+50% монет" },
 	},
 	{
 		id = "warp",
-		icon = "PortalGate",
+		icon = "Gauge",
 		needs = "gems",
 		cost = 700,
 		column = 4,

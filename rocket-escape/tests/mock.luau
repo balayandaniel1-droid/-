@@ -189,6 +189,8 @@ local ZERO = {
 	PlaybackSpeed = 1,
 	Scale = 1,
 	FieldOfView = 70,
+	C0 = roblox.CFrame.new(),
+	C1 = roblox.CFrame.new(),
 	RichText = false,
 	TextWrapped = false,
 	ClipsDescendants = false,
@@ -278,6 +280,14 @@ function Inst.__index(self, key)
 	end
 	if Mock.strict and rawget(self, "_strict") then
 		if key == "AbsoluteSize" or key == "AbsolutePosition" then
+			local screen = Mock.screen
+			if screen and rawget(self, "_class") == "ScreenGui" then
+				-- The screen without the cutout of the phone.
+				local safe = screen.safe
+				return if key == "AbsoluteSize"
+					then roblox.Vector2.new(screen.width - safe[1] - safe[3], screen.height - safe[2] - safe[4])
+					else roblox.Vector2.new(safe[1], safe[2])
+			end
 			return if key == "AbsoluteSize" then roblox.Vector2.new(100, 50) else roblox.Vector2.new(-1000, -1000)
 		elseif key == "WorldPosition" then
 			return (props.Parent.CFrame * roblox.CFrame.new(props.Position or roblox.Vector3.zero)).Position

@@ -11,54 +11,60 @@ local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
-local Parts = require(Client.UI.Parts)
 
 local player = Players.LocalPlayer
 
 local function build(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local gap = 10
+	local gap = if compact then 9 else 14
 	local updates = {}
 	for index, world in Worlds.List do
 		local column, line = (index - 1) % 3, (index - 1) // 3
-		local card = Kit.frame({
+		local size = if compact then 92 else 164
+		local card = Kit.card({
+			color = world.color,
+			at = UDim2.new(0, size * 0.52, 0.42, 0),
 			Name = world.id,
 			Position = UDim2.new(column / 3, column * gap / 3, line / 2, line * gap / 2),
 			Size = UDim2.new(1 / 3, -gap * 2 / 3, 0.5, -gap / 2),
-			BackgroundColor3 = Kit.tint(world.color, 0.72),
-			corner = 16,
 			Parent = parent,
 		})
-		local mark = Parts.outline(card)
-		local size = if compact then 66 else 94
+		local frame = card.frame
 		local planet: ViewportFrame? = nil
 		local open: boolean? = nil
-		Kit.text(Locale.pick(world.name), if compact then 15 else 16, {
-			Position = UDim2.fromOffset(size + 12, if compact then 6 else 12),
-			Size = UDim2.new(1, -size - 18, 0, 24),
+		local foot = if compact then 34 else 54
+		local x = size + (if compact then 2 else 6)
+		local name = Locale.pick(world.name)
+		-- One line on a phone; on a big screen a long name takes two.
+		local long = not compact and (utf8.len(name) or 0) > 12
+		Kit.text(name, if long then 21 else Kit.fit(name, if compact then 18 else 25, Kit.inside.X / 3 - gap - x), {
+			Position = UDim2.fromOffset(x, if compact then 6 else 8),
+			Size = UDim2.new(1, -x - 4, 0, if compact then 22 else 50),
 			FontFace = Theme.FontHeavy,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Parent = card,
+			TextWrapped = long,
+			ZIndex = 2,
+			Parent = frame,
 		})
-		Kit.text(Locale.pick(world.desc), if compact then 11 else 13, {
-			Position = UDim2.fromOffset(size + 12, if compact then 27 else 38),
-			Size = UDim2.new(1, -size - 18, 0, if compact then 28 else 36),
-			TextWrapped = true,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			FontFace = Theme.FontText,
-			TextColor3 = Kit.darker(Theme.Muted, 0.3),
-			Parent = card,
+		Kit.amount(
+			"Coin",
+			Format.multiplier(world.coins),
+			{ position = UDim2.fromOffset(x, if compact then 29 else 60), height = if compact then 25 else 36, color = Theme.Coin, parent = frame }
+		)
+		-- How far to fly to open the world.
+		local _, set = Kit.bar({
+			position = UDim2.new(0, x, 0, if compact then 62 else 106),
+			size = UDim2.new(1, -x - 10, 0, if compact then 17 else 26),
+			color = Theme.Blue,
+			textSize = if compact then 12 else 17,
+			parent = frame,
 		})
-		local bonus = Kit.pill("Coin", Format.multiplier(world.coins), { height = if compact then 20 else 26, parent = card })
-		bonus.Position = UDim2.fromOffset(size + 12, if compact then 56 else 80)
-		local footer = if compact then 38 else 50
-		local goal = Kit.frame({ Position = UDim2.new(0, 10, 1, -footer - (if compact then 24 else 42)), Size = UDim2.new(1, -20, 0, if compact then 14 else 20), Parent = card })
-		local _, set = Kit.bar({ size = UDim2.fromScale(1, 1), color = Theme.Blue, back = Theme.White, textSize = if compact then 10 else 13, parent = goal })
+		local goal = frame:FindFirstChild("Bar") :: Frame
 		local button = Kit.button({
-			position = UDim2.new(0, 10, 1, -footer - 4),
-			size = UDim2.new(1, -20, 0, footer - 4),
-			textSize = if compact then 15 else 18,
-			parent = card,
+			anchor = Vector2.new(0.5, 1),
+			position = UDim2.new(0.5, 0, 1, -6),
+			size = UDim2.new(1, -14, 0, foot),
+			textSize = if compact then 18 else 27,
+			parent = frame,
 			onClick = function()
 				if State.data.worlds[world.id] then
 					if State.request("travel", world.id) then
@@ -67,7 +73,7 @@ local function build(parent: Frame): () -> ()
 					end
 				elseif State.request("openWorld", world.id) then
 					Sound.play("rebirth")
-					Kit.pop(card, 1.06)
+					Kit.pop(frame, 1.06)
 				end
 			end,
 		})
@@ -80,22 +86,25 @@ local function build(parent: Frame): () -> ()
 				if planet then
 					planet:Destroy()
 				end
-				planet = Kit.icon(world.planet, { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(6, 6), Parent = card }, { silhouette = false });
-				(planet :: ViewportFrame).ImageTransparency = if owned then 0 else 0.45
+				planet = Kit.icon(
+					world.planet,
+					{ Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(2, if compact then 2 else 8), Parent = frame },
+					{ silhouette = not owned }
+				)
 			end
-			mark(here, Theme.Green)
+			card.mark(here, Theme.Yellow)
 			goal.Visible = not owned
 			local best = data.stats.bestDistance
 			set(best / math.max(world.distance, 1), `{Format.distance(math.min(best, world.distance))} / {Format.distance(world.distance)}`)
 			if here then
 				button:set({ text = Locale.t("youAreHere"), icon = false, enabled = false })
 			elseif owned then
-				button:set({ text = Locale.t("travel"), icon = false, color = Theme.Blue, enabled = true })
+				button:set({ text = Locale.t("travel"), icon = "Rocket", color = Theme.Blue, enabled = true })
 			else
 				button:set({
 					text = Format.number(world.price),
-					icon = if best >= world.distance then "Coin" else "IconLock",
-					color = Theme.Green,
+					icon = if best >= world.distance then "Coin" else "Lock",
+					color = Theme.Lime,
 					enabled = best >= world.distance and data.coins >= world.price,
 				})
 			end
@@ -113,5 +122,5 @@ local function build(parent: Frame): () -> ()
 	end
 end
 
-Kit.window("Worlds", "winWorlds", "PlanetEarth", Theme.Blue, { { id = "Worlds", title = "winWorlds", build = build } })
+Kit.window("Worlds", "winWorlds", Theme.Violet, { { id = "Worlds", title = "winWorlds", icon = "Planet", build = build } })
 return true

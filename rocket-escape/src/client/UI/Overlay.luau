@@ -1,6 +1,7 @@
 --!strict
 -- Full-screen moments: confirmation, capsule opening, rebirth, white flash.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Pets = require(Shared.Config.Pets)
 local Rarity = require(Shared.Config.Rarity)
@@ -12,21 +13,37 @@ local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
 local Parts = require(script.Parent.Parts)
 
+local CENTER = Enum.TextXAlignment.Center
 local Overlay = {}
 local root: Frame? = nil
 local flash: Frame? = nil
 
 local function layer(name: string, transparency: number): TextButton?
-	return root
-		and Kit.new(
-			"TextButton",
-			{ Name = name, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Ink, BackgroundTransparency = transparency, AutoButtonColor = false, Text = "", Parent = root }
-		)
+	return root and Kit.cover({ Name = name, BackgroundColor3 = Theme.Black, BackgroundTransparency = transparency, AutoButtonColor = false, Text = "", Parent = root })
+end
+
+-- Slowly turning rays behind an item in the middle of the screen.
+local function halo(parent: Instance, color: Color3)
+	local frame = Kit.frame({ Name = "Halo", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(700, 700), Parent = parent })
+	Kit.rays(frame, nil, 0.5)
+	local rays = frame:FindFirstChild("Rays")
+	local gradient = rays and rays:FindFirstChildOfClass("UIGradient")
+	if rays and rays:IsA("Frame") and gradient then
+		rays.BackgroundColor3 = color
+		local connection: RBXScriptConnection
+		connection = RunService.PreRender:Connect(function(dt)
+			if frame:IsDescendantOf(game) then
+				gradient.Rotation = (gradient.Rotation + dt * 14) % 360
+			else
+				connection:Disconnect()
+			end
+		end)
+	end
 end
 
 -- Yields until the player answers.
 function Overlay.confirm(title: string, text: string, yes: string, color: Color3): boolean
-	local shade = layer("Confirm", 0.35)
+	local shade = layer("Confirm", 0.45)
 	if not shade then
 		return false
 	end
@@ -39,52 +56,38 @@ function Overlay.confirm(title: string, text: string, yes: string, color: Color3
 			task.spawn(thread, value)
 		end
 	end
-	local box = Kit.frame({
-		Name = "Box",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(440, 230),
-		BackgroundColor3 = Theme.Panel,
-		corner = 20,
-		stroke = { Theme.Ink, 4 },
-		Parent = shade,
-	})
-	Kit.text(
-		title,
-		26,
-		{ Position = UDim2.fromOffset(20, 18), Size = UDim2.new(1, -40, 0, 34), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontHeavy, Parent = box }
-	)
-	Kit.text(text, 16, {
-		Position = UDim2.fromOffset(24, 60),
-		Size = UDim2.new(1, -48, 0, 88),
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = Theme.Muted,
-		FontFace = Theme.FontText,
-		Parent = box,
-	})
-	Kit.button({
-		text = Locale.t("cancel"),
-		color = Theme.Muted,
-		position = UDim2.new(0, 20, 1, -68),
-		size = UDim2.new(0.5, -28, 0, 52),
-		textSize = 20,
-		parent = box,
-		onClick = function()
-			answer(false)
-		end,
-	})
-	Kit.button({
-		text = yes,
+	local compact = Kit.compact
+	local box, _, body = Kit.box({
+		title = title,
 		color = color,
-		position = UDim2.new(0.5, 8, 1, -68),
-		size = UDim2.new(0.5, -28, 0, 52),
-		textSize = 20,
-		parent = box,
-		onClick = function()
-			answer(true)
-		end,
+		align = CENTER,
+		size = if compact then UDim2.fromOffset(430, 226) else UDim2.fromOffset(560, 300),
+		parent = shade,
 	})
+	local height = if compact then 50 else 68
+	Kit.text(text, if compact then 17 else 23, {
+		Size = UDim2.new(1, 0, 1, -height - 6),
+		TextWrapped = true,
+		TextXAlignment = CENTER,
+		FontFace = Theme.FontText,
+		Parent = body,
+	})
+	local function button(label: string, shade_: Color3, side: number, value: boolean)
+		Kit.button({
+			text = label,
+			color = shade_,
+			anchor = Vector2.new(side, 1),
+			position = UDim2.fromScale(side, 1),
+			size = UDim2.new(0.5, -5, 0, height),
+			textSize = if compact then 18 else 25,
+			parent = body,
+			onClick = function()
+				answer(value)
+			end,
+		})
+	end
+	button(Locale.t("cancel"), Theme.Grey, 0, false)
+	button(yes, color, 1, true)
 	Kit.pop(box, 0.8)
 	return coroutine.yield()
 end
@@ -109,14 +112,20 @@ function Overlay.hatch(capsuleId: string)
 	end
 	hatching = true
 	local ok, petId = State.request("hatch", capsuleId)
-	local shade = if ok then layer("Hatch", 0.25) else nil
+	local shade = if ok then layer("Hatch", 0.3) else nil
 	local pet = if ok then Pets.ById[petId] else nil
 	if not shade or not pet then
 		hatching = false
 		return
 	end
-	local color = Rarity.Color[pet.rarity]
-	local center = Kit.frame({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(280, 280), Parent = shade })
+	local size = if Kit.compact then 230 else 330
+	local center = Kit.frame({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.42),
+		Size = UDim2.fromOffset(size, size),
+		ZIndex = 2,
+		Parent = shade,
+	})
 	local egg = Kit.icon(capsule.model, { Size = UDim2.fromScale(1, 1), Parent = center })
 	-- The capsule shakes harder and harder.
 	for i = 1, 9 do
@@ -125,39 +134,26 @@ function Overlay.hatch(capsuleId: string)
 		task.wait(math.max(0.07, 0.22 - i * 0.016))
 	end
 	egg:Destroy()
-	Overlay.flash(0.9, color)
-	Kit.tween(flash :: Frame, 0.5, { BackgroundTransparency = 1 })
+	local color = Rarity.Color[pet.rarity]
+	Overlay.flash(0.9, color, 0.5)
 	Sound.play(if table.find(Rarity.Order, pet.rarity) :: number >= 3 then "rare" else "reward")
-	local glow = Kit.frame({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.96, 0.96),
-		BackgroundColor3 = color,
-		BackgroundTransparency = 0.35,
-		Parent = center,
-	})
-	Kit.new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = glow })
-	local icon = Kit.icon(pet.id, { Size = UDim2.fromScale(1, 1), Parent = center }, { spin = true })
-	Kit.pop(icon, 0.2)
-	local info = Kit.frame(
-		{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.42, 146), Size = UDim2.fromOffset(420, 130), Parent = shade },
-		{ Kit.list(false, 4, "Center") }
-	)
-	Kit.text(pet.name, 32, {
-		Size = UDim2.fromOffset(420, 40),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		FontFace = Theme.FontHeavy,
-		TextColor3 = Theme.White,
-		outline = 3,
-		LayoutOrder = 1,
-		Parent = info,
-	})
-	Parts.rarity(pet.rarity, { textSize = 18, height = 28, order = 2, parent = info })
-	Kit.text(
-		(string.gsub(Parts.petBonus(pet.bonus), "\n", "   ")),
-		18,
-		{ Size = UDim2.fromOffset(420, 26), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.Gold, LayoutOrder = 3, Parent = info }
-	)
+	halo(shade, Kit.tint(color, 0.3))
+	Kit.pop(Kit.icon(pet.id, { Size = UDim2.fromScale(1, 1), Parent = center }), 0.2)
+	local info = Kit.frame({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0.42, size * 0.42),
+		Size = UDim2.fromOffset(500, 130),
+		ZIndex = 3,
+		Parent = shade,
+	}, { Kit.list(false, 2, "Center") })
+	local function line(order: number, text: string, textSize: number, props: { [any]: any })
+		props.LayoutOrder = order
+		props.TextXAlignment = CENTER
+		Kit.text(text, textSize, props).Parent = info
+	end
+	line(1, pet.name, if Kit.compact then 36 else 50, { FontFace = Theme.FontHeavy })
+	line(2, Locale.t("rarity" .. pet.rarity), if Kit.compact then 22 else 30, { FontFace = Theme.FontNumber, TextColor3 = Parts.rarityColor(pet.rarity) })
+	line(3, (string.gsub(Parts.petBonus(pet.bonus), "\n", "   ")), if Kit.compact then 20 else 27, { TextColor3 = Theme.Good })
 	local closed = false
 	local function close()
 		if not closed then
@@ -176,11 +172,11 @@ function Overlay.rebirth(result: { gems: number, count: number })
 		return
 	end
 	Sound.play("rebirth")
-	Kit.tween(shade, 0.4, { BackgroundTransparency = 0.1 })
+	Kit.tween(shade, 0.4, { BackgroundTransparency = 0.15 })
 	-- Rings run into the centre, then the new number bursts out.
 	for i, color in { Theme.Violet, Theme.Sky, Theme.Gold, Theme.White } do
 		task.delay(i * 0.18, function()
-			local ring = Kit.frame({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(1100, 1100), Parent = shade })
+			local ring = Kit.frame({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(1100, 1100), Parent = shade })
 			Kit.new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
 			Kit.new("UIStroke", { Color = color, Thickness = 14, Parent = ring })
 			Kit.tween(ring, 0.6, { Size = UDim2.fromOffset(20, 20) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -190,38 +186,41 @@ function Overlay.rebirth(result: { gems: number, count: number })
 		end)
 	end
 	task.wait(1.35)
-	Overlay.flash(1)
-	Kit.tween(flash :: Frame, 0.7, { BackgroundTransparency = 1 })
+	Overlay.flash(1, Theme.White, 0.7)
 	Sound.play("rare")
-	local icon = Kit.icon(
-		"IconRebirth",
-		{ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(220, 220), Parent = shade },
-		{ spin = true }
+	halo(shade, Kit.tint(Theme.Violet, 0.3))
+	local compact = Kit.compact
+	local size = if compact then 190 else 280
+	Kit.pop(
+		Kit.icon("Rebirth", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.38), Size = UDim2.fromOffset(size, size), ZIndex = 2, Parent = shade }),
+		0.1
 	)
-	Kit.pop(icon, 0.1)
-	local title = Kit.text(Locale.t("rebirthDone", result.count), 44, {
+	local title = Kit.text(Locale.t("rebirthDone", result.count), if compact then 46 else 64, {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0.56),
-		Size = UDim2.fromOffset(700, 56),
-		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.new(0.5, 0, 0.38, size * 0.5),
+		Size = UDim2.fromOffset(800, if compact then 54 else 74),
+		TextXAlignment = CENTER,
 		FontFace = Theme.FontHeavy,
-		TextColor3 = Theme.White,
-		outline = 3,
+		TextColor3 = Theme.Yellow,
+		ZIndex = 3,
 		Parent = shade,
 	})
 	Kit.pop(title, 0.4)
-	Parts.rewards(
-		{ gems = result.gems },
-		{ anchor = Vector2.new(0.5, 0), position = UDim2.new(0.5, 0, 0.56, 66), size = UDim2.fromOffset(300, 40), height = 38, align = "Center", parent = shade }
-	)
+	Parts.rewards({ gems = result.gems }, {
+		anchor = Vector2.new(0.5, 0),
+		position = UDim2.new(0.5, 0, 0.38, size * 0.5 + (if compact then 58 else 80)),
+		size = UDim2.fromOffset(300, 46),
+		height = 46,
+		align = "Center",
+		parent = shade,
+	})
 	task.wait(2.6)
-	Kit.tween(shade, 0.3, { BackgroundTransparency = 1 })
 	shade:Destroy()
 end
 
 function Overlay.start()
 	root = Kit.screen("Overlay", 40)
-	flash = Kit.frame({ Name = "Flash", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.White, BackgroundTransparency = 1, ZIndex = 10, Parent = root })
+	flash = Kit.cover({ Name = "Flash", BackgroundColor3 = Theme.White, BackgroundTransparency = 1, ZIndex = 10, Parent = root })
 end
 
 return Overlay

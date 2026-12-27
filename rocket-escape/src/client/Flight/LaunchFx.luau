@@ -80,7 +80,12 @@ local function puff(stage: Stage, from: Vector3, to: Vector3, small: number, big
 		local turn = CFrame.Angles(math.random() * 6, math.random() * 6, 0)
 		part.Size = shape0 * small
 		part.CFrame = CFrame.new(from) * turn
-		TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = shape0 * big, CFrame = CFrame.new(to) * turn * CFrame.Angles(1, 0.6, 0) })
+		TweenService
+			:Create(
+				part,
+				TweenInfo.new(seconds, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+				{ Size = shape0 * big, CFrame = CFrame.new(to) * turn * CFrame.Angles(1, 0.6, 0) }
+			)
 			:Play()
 		TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
 		Debris:AddItem(part, seconds + 0.1)

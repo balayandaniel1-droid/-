@@ -21,7 +21,7 @@ return {
 		},
 		{
 			id = "SpaceRace",
-			icon = "IconTrophy",
+			icon = "Trophy",
 			time = 180,
 			color = Color3.fromHex("397BFF"),
 			name = { en = "Space Race", ru = "Космическая гонка" },

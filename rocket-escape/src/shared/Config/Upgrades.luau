@@ -15,7 +15,7 @@ export type Upgrade = {
 local List: { Upgrade } = {
 	{
 		id = "power",
-		icon = "IconBolt",
+		icon = "Bolt",
 		base = 120,
 		growth = 1.8,
 		max = 30,
@@ -25,7 +25,7 @@ local List: { Upgrade } = {
 	},
 	{
 		id = "fuel",
-		icon = "IconFuel",
+		icon = "Fuel",
 		base = 160,
 		growth = 1.84,
 		max = 30,
@@ -35,7 +35,7 @@ local List: { Upgrade } = {
 	},
 	{
 		id = "speed",
-		icon = "SpaceRing",
+		icon = "Gauge",
 		base = 200,
 		growth = 1.86,
 		max = 30,
@@ -45,7 +45,7 @@ local List: { Upgrade } = {
 	},
 	{
 		id = "control",
-		icon = "IconWrench",
+		icon = "Stick",
 		base = 80,
 		growth = 1.8,
 		max = 20,
@@ -65,7 +65,7 @@ local List: { Upgrade } = {
 	},
 	{
 		id = "launch",
-		icon = "Booster",
+		icon = "Flame",
 		base = 110,
 		growth = 1.85,
 		max = 20,

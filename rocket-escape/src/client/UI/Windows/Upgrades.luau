@@ -13,10 +13,10 @@ local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
-local Parts = require(Client.UI.Parts)
 local Overlay = require(Client.UI.Overlay)
 
-local COLORS = { power = Theme.Orange, fuel = Theme.Green, speed = Theme.Blue, control = Theme.Violet, coins = Theme.Coin, launch = Theme.Red } :: { [string]: Color3 }
+local CENTER = Enum.TextXAlignment.Center
+local COLORS = { power = Theme.Orange, fuel = Theme.Red, speed = Theme.Blue, control = Theme.Violet, coins = Theme.Gold, launch = Theme.Pink } :: { [string]: Color3 }
 
 ---------------------------------------------------------------- upgrades
 -- What the player really gets, taken from the same formulas as the flight.
@@ -38,68 +38,73 @@ end
 
 local function upgrades(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local height = if compact then 98 else 134
-	local columns = 2
-	local width = math.floor((math.min(Kit.width - 24, 940) - 28 - 8 - 12 - 8) / columns)
-	local grid = Kit.scroll({ grid = Vector2.new(width, height), gap = 12, parent = parent })
+	local gap = if compact then 9 else 14
 	local updates = {}
 	for order, upgrade in Upgrades.List do
+		local column, line = (order - 1) % 2, (order - 1) // 2
 		local color = COLORS[upgrade.id]
-		local card = Kit.frame({ Name = upgrade.id, BackgroundColor3 = Theme.Card, corner = 16, LayoutOrder = order, Parent = grid })
-		local box = Kit.frame({
-			Size = UDim2.fromOffset(height - 20, height - 20),
-			Position = UDim2.fromOffset(10, 10),
-			BackgroundColor3 = Kit.tint(color, 0.72),
-			corner = 14,
-			Parent = card,
+		local card = Kit.card({
+			color = color,
+			at = false,
+			Name = upgrade.id,
+			Position = UDim2.new(column / 2, column * gap / 2, line / 3, line * gap / 3),
+			Size = UDim2.new(0.5, -gap / 2, 1 / 3, -gap * 2 / 3),
+			Parent = parent,
 		})
-		local icon = Kit.icon(upgrade.icon, { Size = UDim2.fromScale(0.86, 0.86), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Parent = box })
-		local x = height + 2
-		Kit.text(
-			Locale.pick(upgrade.name),
-			if compact then 16 else 19,
-			{ Position = UDim2.fromOffset(x, 8), Size = UDim2.new(1, -x - 74, 0, 24), FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card }
-		)
-		local level = Kit.text("", 14, {
+		local size = if compact then 84 else 150
+		local picture = Kit.frame({ Name = "Picture", Size = UDim2.new(0, size, 1, 0), ClipsDescendants = true, Parent = card.frame })
+		Kit.rays(picture)
+		local icon = Kit.icon(upgrade.icon, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.86, 0.86),
+			SizeConstraint = Enum.SizeConstraint.RelativeXX,
+			Parent = picture,
+		})
+		local title = Locale.pick(upgrade.name)
+		Kit.text(title, Kit.fit(title, if compact then 18 else 25, Kit.inside.X / 2 - size - (if compact then 78 else 104)), {
+			Position = UDim2.fromOffset(size + 2, if compact then 4 else 12),
+			Size = UDim2.new(1, -size - (if compact then 70 else 96), 0, if compact then 20 else 28),
+			FontFace = Theme.FontHeavy,
+			Parent = card.frame,
+		})
+		local level = Kit.text("", if compact then 14 else 19, {
 			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -12, 0, 10),
-			Size = UDim2.fromOffset(66, 20),
+			Position = UDim2.new(1, -9, 0, if compact then 5 else 15),
+			Size = UDim2.fromOffset(90, 20),
 			TextXAlignment = Enum.TextXAlignment.Right,
-			TextColor3 = Theme.Muted,
-			Parent = card,
+			FontFace = Theme.FontNumber,
+			TextColor3 = Theme.Yellow,
+			Parent = card.frame,
 		})
-		local value = Kit.text(
-			"",
-			if compact then 13 else 15,
-			{ Position = UDim2.fromOffset(x, if compact then 30 else 34), Size = UDim2.new(1, -x - 12, 0, 20), RichText = true, TextColor3 = Theme.Muted, Parent = card }
-		)
-		-- One mark for every two levels: progress is visible at a glance.
-		local marks = {}
-		local row = Kit.frame(
-			{ Name = "Marks", Position = UDim2.fromOffset(x, if compact then 51 else 60), Size = UDim2.new(1, -x - 12, 0, 7), Parent = card },
-			{ Kit.list(true, 3) }
-		)
-		local count = upgrade.max // 2
-		for i = 1, count do
-			marks[i] = Kit.frame({ Size = UDim2.new(1 / count, -3, 1, 0), BackgroundColor3 = Theme.Line, corner = 3, LayoutOrder = i, Parent = row })
-		end
-		local shown = -1
-		local button: Kit.Button
-		button = Kit.button({
-			anchor = Vector2.new(1, 1),
-			position = UDim2.new(1, -12, 1, -8),
-			size = UDim2.new(1, -x - 12, 0, if compact then 30 else 44),
-			textSize = if compact then 15 else 18,
-			color = Theme.Green,
+		local value = Kit.text("", if compact then 14 else 19, {
+			Position = UDim2.fromOffset(size + 2, if compact then 24 else 46),
+			Size = UDim2.new(1, -size - 8, 0, if compact then 17 else 24),
+			RichText = true,
+			Parent = card.frame,
+		})
+		local _, set = Kit.bar({
+			position = UDim2.fromOffset(size + 2, if compact then 43 else 78),
+			size = UDim2.new(1, -size - 12, 0, if compact then 9 else 15),
+			color = Theme.Lime,
+			parent = card.frame,
+		})
+		local button = Kit.button({
+			anchor = Vector2.new(0, 1),
+			position = UDim2.new(0, size + 2, 1, if compact then -5 else -12),
+			size = UDim2.new(1, -size - 12, 0, if compact then 33 else 52),
+			textSize = if compact then 18 else 26,
+			color = Theme.Lime,
 			icon = "Coin",
 			always = true,
-			parent = card,
+			parent = card.frame,
 			onClick = function()
 				if State.request("buyUpgrade", upgrade.id) then
 					Sound.play("buy")
 					Kit.pop(icon, 1.35)
-					-- A ring of light runs over the card.
-					local flash = Kit.frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, BackgroundTransparency = 0.45, corner = 16, ZIndex = 5, Parent = card })
+					-- Light runs over the card.
+					local flash =
+						Kit.frame({ Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.White, BackgroundTransparency = 0.4, corner = 4, ZIndex = 5, Parent = card.frame })
 					Kit.tween(flash, 0.35, { BackgroundTransparency = 1 })
 					task.delay(0.36, function()
 						flash:Destroy()
@@ -107,28 +112,25 @@ local function upgrades(parent: Frame): () -> ()
 				end
 			end,
 		})
+		if order == 1 then
+			Kit.targets.BuyUpgrade = button.frame
+		end
 		table.insert(updates, function()
 			local data = State.data
 			local now = Stats.level(data, upgrade.id)
 			level.Text = Locale.t("level", now, upgrade.max)
+			set(now / upgrade.max)
 			local text = effect(data, upgrade.id)
 			if now < upgrade.max then
 				data.upgrades[upgrade.id] = now + 1
-				text ..= `  <font color="#1E9E45">→ {string.match(effect(data, upgrade.id), "[%d%.,x]+[KMB]?%%?") or ""}</font>`
+				text ..= `  <font color="#{Theme.Yellow:ToHex()}">→ {string.match(effect(data, upgrade.id), "[%d%.,x]+[KMB]?%%?") or ""}</font>`
 				data.upgrades[upgrade.id] = if now > 0 then now else nil
 				local price = Upgrades.price(upgrade.id, now)
 				button:set({ text = Format.number(price), icon = "Coin", enabled = data.coins >= price })
 			else
-				button:set({ text = Locale.t("max"), icon = false, enabled = false })
+				button:set({ text = Locale.t("max"), icon = "Crown", enabled = false })
 			end
 			value.Text = text
-			for i, mark in marks do
-				mark.BackgroundColor3 = if i * 2 <= now then color elseif i * 2 - 1 == now then Kit.tint(color, 0.5) else Theme.Line
-			end
-			if shown >= 0 and now > shown and marks[math.ceil(now / 2)] then
-				Kit.pop(marks[math.ceil(now / 2)], 1.8)
-			end
-			shown = now
 		end)
 	end
 	return function()
@@ -141,22 +143,56 @@ end
 ---------------------------------------------------------------- research
 local function research(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local _, balance = Kit.pill("Flask", "0", { height = if compact then 24 else 30, color = Theme.Research, parent = parent })
-	Kit.text(Locale.t("researchHint"), 14, {
-		Position = UDim2.fromOffset(130, 0),
-		Size = UDim2.new(1, -130, 0, if compact then 24 else 30),
-		TextColor3 = Theme.Muted,
-		FontFace = Theme.FontText,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = parent,
-	})
-	local top = if compact then 30 else 40
-	local field = Kit.frame({ Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top), Parent = parent })
-	local gapX, gapY = 0.045, if compact then 0.05 else 0.07
+	local foot = if compact then 60 else 92
+	local field = Kit.frame({ Name = "Tree", Size = UDim2.new(1, 0, 1, -foot - (if compact then 9 else 16)), Parent = parent })
+	local gapX, gapY = 0.035, if compact then 0.05 else 0.06
 	local w, h = (1 - gapX * 3) / 4, (1 - gapY * 2) / 3
 	local function place(node: Tech.Node): (number, number)
 		return (node.column - 1) * (w + gapX), (node.row - 1) * (h + gapY)
 	end
+	local function open(node: Tech.Node): boolean
+		return node.needs == nil or State.data.tech[node.needs] == true
+	end
+
+	-- Lower edge: what the chosen research gives and its price.
+	local selected: Tech.Node? = nil
+	local update: () -> ()
+	local detail = Kit.well({ Name = "Detail", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, foot), Parent = parent })
+	local width = if compact then 160 else 230
+	local name = Kit.text("", if compact then 18 else 26, {
+		Position = UDim2.fromOffset(foot + 6, if compact then 8 else 14),
+		Size = UDim2.new(1, -foot - width - 24, 0, if compact then 21 else 30),
+		FontFace = Theme.FontHeavy,
+		Parent = detail,
+	})
+	local desc = Kit.text("", if compact then 15 else 21, {
+		Position = UDim2.fromOffset(foot + 6, if compact then 31 else 48),
+		Size = UDim2.new(1, -foot - width - 24, 0, if compact then 18 else 26),
+		FontFace = Theme.FontText,
+		TextColor3 = Theme.Good,
+		Parent = detail,
+	})
+	local picture: ViewportFrame? = nil
+	local shown: Tech.Node? = nil
+	local button = Kit.button({
+		anchor = Vector2.new(1, 0.5),
+		position = UDim2.new(1, -8, 0.5, 0),
+		size = UDim2.fromOffset(width, foot - 14),
+		textSize = if compact then 21 else 30,
+		color = Theme.Lime,
+		always = true,
+		parent = detail,
+		onClick = function()
+			local node = selected
+			if node and not State.data.tech[node.id] and State.request("buyTech", node.id) then
+				Sound.play("rare")
+				if picture then
+					Kit.pop(picture, 1.4)
+				end
+			end
+		end,
+	})
+
 	local lines: { [string]: { Frame } } = {}
 	local function line(id: string, x1: number, y1: number, x2: number, y2: number)
 		local horizontal = math.abs(y1 - y2) < 1e-6
@@ -165,7 +201,8 @@ local function research(parent: Frame): () -> ()
 			AnchorPoint = if horizontal then Vector2.new(0, 0.5) else Vector2.new(0.5, 0),
 			Position = UDim2.fromScale(math.min(x1, x2), math.min(y1, y2)),
 			Size = if horizontal then UDim2.new(math.abs(x2 - x1), 0, 0, 5) else UDim2.new(0, 5, math.abs(y2 - y1), 0),
-			BackgroundColor3 = Theme.Line,
+			BackgroundColor3 = Theme.Grey,
+			stroke = { Theme.Black, 1.5 },
 			Parent = field,
 		})
 		lines[id] = lines[id] or {}
@@ -184,120 +221,137 @@ local function research(parent: Frame): () -> ()
 			end
 			line(node.id, middle, y + h / 2, to, y + h / 2)
 		end
-		local card = Parts.card({ name = node.id, position = UDim2.fromScale(x, y), size = UDim2.fromScale(w, h), parent = field })
-		card.ZIndex = 2
-		local mark = Parts.outline(card)
-		local size = if compact then 38 else 44
-		local icon = Kit.icon(node.icon, { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(5, 5), Parent = card })
-		Kit.text(
-			Locale.pick(node.name),
-			if compact then 12 else 13,
-			{ Position = UDim2.fromOffset(size + 9, 4), Size = UDim2.new(1, -size - 12, 0, 20), FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card }
-		)
-		Kit.text(Locale.pick(node.desc), if compact then 11 else 12, {
-			Position = UDim2.fromOffset(size + 9, if compact then 21 else 24),
-			Size = UDim2.new(1, -size - 14, 0, if compact then 28 else 48),
-			TextWrapped = true,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			FontFace = Theme.FontText,
-			TextColor3 = Theme.Muted,
-			Parent = card,
+		local card = Kit.card({
+			class = "TextButton",
+			color = Theme.Violet,
+			at = false,
+			Name = node.id,
+			Position = UDim2.fromScale(x, y),
+			Size = UDim2.fromScale(w, h),
+			ZIndex = 2,
+			Parent = field,
 		})
+		local frame = card.frame
+		local size = if compact then 50 else 84
+		Kit.icon(node.icon, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(size, size), Parent = frame })
+		local title = Locale.pick(node.name)
+		-- The longest word decides.
+		local longest = ""
+		for word in string.gmatch(title, "%S+") do
+			longest = if #word > #longest then word else longest
+		end
+		Kit.text(title, Kit.fit(longest, if compact then 14 else 21, Kit.inside.X * w - size - 14), {
+			Position = UDim2.fromOffset(size + 6, if compact then 4 else 10),
+			Size = UDim2.new(1, -size - 8, 0, if compact then 30 else 46),
+			FontFace = Theme.FontHeavy,
+			TextWrapped = true,
+			Parent = frame,
+		})
+		local height = if compact then 23 else 36
 		local state = Kit.frame({
 			Name = "State",
 			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 6, 1, -6),
-			Size = UDim2.new(1, -12, 0, if compact then 20 else 30),
-			corner = 8,
-			BackgroundColor3 = Theme.Research,
-			Parent = card,
-		}, { Kit.list(true, 4, "Center") })
-		local flask = Kit.icon("Flask", { Size = UDim2.fromOffset(20, 20), LayoutOrder = 1, Parent = state })
-		local label = Kit.text(
-			"",
-			if compact then 13 else 16,
-			{ Size = UDim2.fromOffset(0, 20), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = Theme.White, LayoutOrder = 2, Parent = state }
-		)
-		local busy = false
-		card.Activated:Connect(function()
-			if busy or State.data.tech[node.id] then
-				return
-			end
-			busy = true
-			if State.request("buyTech", node.id) then
-				Sound.play("rare")
-				Kit.pop(icon, 1.4)
-			end
-			busy = false
+			Position = UDim2.new(0, size + 4, 1, if compact then -5 else -12),
+			Size = UDim2.new(1, -size - 8, 0, height),
+			Parent = frame,
+		}, { Kit.list(true, 3) })
+		local flask = Kit.icon("Flask", { Size = UDim2.fromOffset(height, height), LayoutOrder = 1, Parent = state })
+		local label = Kit.text("", if compact then 17 else 25, {
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
+			FontFace = Theme.FontNumber,
+			LayoutOrder = 2,
+			Parent = state,
+		})
+		frame.Activated:Connect(function()
+			Sound.play("click")
+			selected = node
+			update()
 		end)
 		table.insert(updates, function()
 			local data = State.data
 			local owned = data.tech[node.id] == true
-			local open = node.needs == nil or data.tech[node.needs] == true
-			card.BackgroundColor3 = if owned then Kit.tint(Theme.Research, 0.72) elseif open then Theme.Card else Kit.tint(Theme.Grey, 0.55)
-			mark(owned, Theme.Research)
+			local can = open(node) and data.rp >= node.cost
+			card.paint(if owned then Theme.Lime elseif can then Theme.Violet elseif open(node) then Theme.Blue else Theme.Dark)
+			card.mark(selected == node, Theme.White)
 			flask.Visible = not owned
-			label.Text = if owned then Locale.t("researched") else tostring(node.cost)
-			state.BackgroundColor3 = if owned or (open and data.rp >= node.cost) then Theme.Research else Theme.Grey
+			label.Text = if owned then Locale.t("done") else tostring(node.cost)
+			label.TextColor3 = if owned then Theme.White elseif can then Theme.Yellow else Theme.Muted
 			for _, item in lines[node.id] or {} do
-				item.BackgroundColor3 = if open then Theme.Research else Theme.Line
+				item.BackgroundColor3 = if open(node) then Theme.Lime else Theme.Grey
 			end
 		end)
 	end
-	return function()
-		balance.Text = Format.number(State.data.rp)
-		for _, update in updates do
-			update()
+	update = function()
+		local data = State.data
+		if not selected then
+			-- The cheapest research that can be done next.
+			for _, node in Tech.List do
+				if not data.tech[node.id] and open(node) and (not selected or node.cost < selected.cost) then
+					selected = node
+				end
+			end
+		end
+		for _, refresh in updates do
+			refresh()
+		end
+		local node = selected or Tech.List[1]
+		if shown ~= node then
+			shown = node
+			if picture then
+				picture:Destroy()
+			end
+			picture = Kit.icon(node.icon, { Position = UDim2.fromOffset(4, 2), Size = UDim2.fromOffset(foot - 4, foot - 4), Parent = detail })
+			name.Text = Locale.pick(node.name)
+			desc.Text = Locale.pick(node.desc)
+		end
+		if data.tech[node.id] then
+			button:set({ text = Locale.t("researched"), icon = "Check", enabled = false })
+		else
+			button:set({ text = tostring(node.cost), icon = if open(node) then "Flask" else "Lock", enabled = open(node) and data.rp >= node.cost })
 		end
 	end
+	return update
 end
 
 ---------------------------------------------------------------- rebirth
 local function rebirth(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local left = Kit.frame({ Size = UDim2.new(0.36, -8, 1, 0), BackgroundColor3 = Kit.tint(Theme.Violet, 0.75), corner = 16, Parent = parent })
-	Kit.icon("IconRebirth", { Size = UDim2.new(1, -20, 1, if compact then -64 else -90), Position = UDim2.fromOffset(10, 4), Parent = left }, { spin = true })
-	local count = Kit.text("", if compact then 18 else 24, {
+	local left = Kit.card({ color = Theme.Violet, at = UDim2.fromScale(0.5, 0.42), Size = UDim2.new(0.36, -8, 1, 0), Parent = parent }).frame
+	local icon = Kit.icon("Rebirth", { Size = UDim2.new(1, -20, 1, if compact then -84 else -140), Position = UDim2.fromOffset(10, if compact then 14 else 26), Parent = left })
+	local count = Kit.text("", if compact then 20 else 28, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, if compact then -30 else -44),
-		Size = UDim2.new(1, -16, 0, 30),
-		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.new(0.5, 0, 1, if compact then -32 else -50),
+		Size = UDim2.new(1, 0, 0, 30),
+		TextXAlignment = CENTER,
 		FontFace = Theme.FontHeavy,
 		Parent = left,
 	})
-	local multiplier = Kit.text("", if compact then 14 else 17, {
+	local multiplier = Kit.text("", if compact then 20 else 28, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, if compact then -10 else -16),
-		Size = UDim2.new(1, -16, 0, 24),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextColor3 = Theme.Violet,
+		Position = UDim2.new(0.5, 0, 1, if compact then -8 else -16),
+		Size = UDim2.new(1, 0, 0, 26),
+		TextXAlignment = CENTER,
+		FontFace = Theme.FontNumber,
+		TextColor3 = Theme.Coin,
 		Parent = left,
 	})
-	local right = Kit.frame({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.64, -8, 1, 0), Parent = parent })
-	local rows = Kit.scroll({ size = UDim2.new(1, 0, 1, if compact then -54 else -70), gap = if compact then 5 else 8, padding = 0, parent = right })
+	local right = Kit.frame({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0.64, -4, 1, 0), Parent = parent })
+	local height = if compact then 31 else 48
+	local rows = Kit.frame({ Name = "Rows", Size = UDim2.new(1, 0, 1, if compact then -58 else -84), Parent = right }, { Kit.list(false, if compact then 4 else 8) })
 	local texts = {}
-	local function row(order: number, color: Color3, icon: string): TextLabel
-		local item = Kit.frame({ Size = UDim2.new(1, 0, 0, if compact then 34 else 46), BackgroundColor3 = Theme.Card, corner = 11, LayoutOrder = order, Parent = rows })
-		Kit.frame({ Size = UDim2.new(0, 6, 1, -14), Position = UDim2.fromOffset(8, 7), BackgroundColor3 = color, corner = 3, Parent = item })
-		Kit.icon(
-			icon,
-			{ Size = UDim2.fromOffset(if compact then 28 else 38, if compact then 28 else 38), Position = UDim2.fromOffset(20, if compact then 3 else 4), Parent = item }
-		)
-		return Kit.text(
-			"",
-			if compact then 13 else 16,
-			{ Position = UDim2.fromOffset(if compact then 54 else 66, 0), Size = UDim2.new(1, -72, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = item }
-		)
+	for i, name in { "Coin", "Gem", "Star", "Coin", "Up", "Rocket", "Lock" } do
+		local color = if i <= 3 then Theme.Good elseif i <= 6 then Theme.Bad else Theme.Gem
+		local item = Kit.well({ Size = UDim2.new(1, 0, 0, height), LayoutOrder = i, Parent = rows })
+		Kit.icon(name, { Size = UDim2.fromOffset(height - 3, height - 3), Position = UDim2.fromOffset(6, 1), Parent = item })
+		texts[i] =
+			Kit.text("", if compact then 15 else 21, { Position = UDim2.fromOffset(height + 12, 0), Size = UDim2.new(1, -height - 16, 1, 0), TextColor3 = color, Parent = item })
 	end
-	for i, icon in { "Coin", "Gem", "IconPaw", "Coin", "IconWrench", "BlueComet", "PlanetMars" } do
-		texts[i] = row(i, if i <= 3 then Theme.Green elseif i <= 6 then Theme.Red else Theme.Blue, icon)
-	end
-	local button: Kit.Button
-	button = Kit.button({
+	local button = Kit.button({
 		anchor = Vector2.new(0, 1),
-		position = UDim2.fromScale(0, 1),
-		size = UDim2.new(1, 0, 0, if compact then 46 else 58),
-		textSize = if compact then 18 else 22,
+		position = UDim2.new(0, 2, 1, -2),
+		size = UDim2.new(1, -4, 0, if compact then 48 else 68),
+		textSize = if compact then 22 else 32,
 		color = Theme.Violet,
 		always = true,
 		parent = right,
@@ -330,16 +384,17 @@ local function rebirth(parent: Frame): () -> ()
 		texts[6].Text = Locale.t("rebirthLoseRockets")
 		texts[7].Text = Locale.t("rebirthKeep")
 		if n >= Rebirth.MAX then
-			button:set({ text = Locale.t("max"), enabled = false })
+			button:set({ text = Locale.t("max"), icon = "Crown", enabled = false })
 		else
 			button:set({ text = `{Locale.t("rebirthButton")}  {Format.number(Rebirth.price(n))}`, icon = "Coin", enabled = data.coins >= Rebirth.price(n) })
 		end
+		Kit.pop(icon, 1.08)
 	end
 end
 
-Kit.window("Upgrades", "winUpgrades", "IconWrench", Theme.Violet, {
-	{ id = "Upgrades", title = "tabUpgrades", build = upgrades },
-	{ id = "Research", title = "tabResearch", build = research },
-	{ id = "Rebirth", title = "tabRebirth", build = rebirth },
+Kit.window("Upgrades", "winUpgrades", Theme.Orange, {
+	{ id = "Upgrades", title = "tabUpgrades", icon = "Up", build = upgrades },
+	{ id = "Research", title = "tabResearch", head = "headResearch", icon = "Flask", build = research },
+	{ id = "Rebirth", title = "tabRebirth", head = "headRebirth", icon = "Rebirth", build = rebirth },
 })
 return true

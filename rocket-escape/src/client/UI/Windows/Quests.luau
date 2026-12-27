@@ -14,47 +14,53 @@ local Kit = require(Client.UI.Kit)
 local Parts = require(Client.UI.Parts)
 local Toast = require(Client.UI.Toast)
 
-local function page(kind: string): (Frame) -> () -> ()
+local function page(kind: string, color: Color3): (Frame) -> () -> ()
 	return function(parent)
 		local compact = Kit.compact
-		local height = if compact then 62 else 80
-		local list = Kit.scroll({ gap = 9, parent = parent })
+		local height = if compact then 70 else 100
+		local list = Kit.scroll({ gap = if compact then 8 else 11, parent = parent })
 		local updates = {}
 		for order, quest in (Quests :: any)[kind] do
-			local card = Kit.frame({ Name = quest.id, Size = UDim2.new(1, -4, 0, height), BackgroundColor3 = Theme.Card, corner = 14, LayoutOrder = order, Parent = list })
-			local size = height - 14
-			local box =
-				Kit.frame({ Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(7, 7), BackgroundColor3 = Kit.tint(Theme.Blue, 0.82), corner = 11, Parent = card })
-			Kit.icon(quest.icon, { Size = UDim2.fromScale(0.9, 0.9), Position = UDim2.fromScale(0.05, 0.05), Parent = box })
-			local x, right = height + 4, if compact then 130 else 160
-			Kit.text(
-				Locale.pick(quest.name),
-				if compact then 15 else 18,
-				{ Position = UDim2.fromOffset(x, 5), Size = UDim2.new(0.42, -x + 40, 0, 22), FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card }
-			)
-			Kit.text(Locale.pick(quest.desc), if compact then 12 else 14, {
-				Position = UDim2.fromOffset(x, if compact then 23 else 29),
-				Size = UDim2.new(1, -x - right - 10, 0, 18),
-				FontFace = Theme.FontText,
-				TextColor3 = Theme.Muted,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				Parent = card,
+			local card = Kit.card({ color = color, at = false, columns = 40, Name = quest.id, Size = UDim2.new(1, -4, 0, height), LayoutOrder = order, Parent = list })
+			local frame = card.frame
+			local picture = Kit.frame({ Name = "Picture", Size = UDim2.fromOffset(height, height), ClipsDescendants = true, Parent = frame })
+			Kit.rays(picture)
+			Kit.icon(quest.icon, { Size = UDim2.fromScale(0.9, 0.9), Position = UDim2.fromScale(0.05, 0.05), Parent = picture })
+			local x, right = height + 4, if compact then 128 else 180
+			Kit.text(Locale.pick(quest.name), if compact then 17 else 24, {
+				Position = UDim2.fromOffset(x, if compact then 4 else 8),
+				Size = UDim2.new(1, -x - right - 14, 0, if compact then 20 else 28),
+				FontFace = Theme.FontHeavy,
+				Parent = frame,
 			})
-			Parts.rewards(quest.reward, { anchor = Vector2.new(1, 0), position = UDim2.new(1, -right - 8, 0, 5), height = if compact then 20 else 24, parent = card })
+			Kit.text(Locale.pick(quest.desc), if compact then 13 else 18, {
+				Position = UDim2.fromOffset(x, if compact then 24 else 38),
+				Size = UDim2.new(1, -x - right - 14, 0, if compact then 17 else 24),
+				FontFace = Theme.FontText,
+				Parent = frame,
+			})
 			local _, set = Kit.bar({
-				position = UDim2.new(0, x, 1, if compact then -19 else -26),
-				size = UDim2.new(1, -x - right - 10, 0, if compact then 13 else 17),
-				color = Theme.Blue,
-				textSize = if compact then 10 else 12,
-				parent = card,
+				position = UDim2.new(0, x, 1, if compact then -23 else -32),
+				size = UDim2.new(1, -x - right - 14, 0, if compact then 15 else 22),
+				color = Theme.Lime,
+				textSize = if compact then 13 else 18,
+				parent = frame,
+			})
+			Parts.rewards(quest.reward, {
+				anchor = Vector2.new(1, 0),
+				position = UDim2.new(1, -7, 0, if compact then 4 else 8),
+				size = UDim2.fromOffset(right, if compact then 22 else 30),
+				height = if compact then 22 else 30,
+				align = "Center",
+				parent = frame,
 			})
 			local button = Kit.button({
-				anchor = Vector2.new(1, 0.5),
-				position = UDim2.new(1, -8, 0.5, 0),
-				size = UDim2.fromOffset(right - 12, if compact then 38 else 46),
-				textSize = if compact then 14 else 17,
-				color = Theme.Green,
-				parent = card,
+				anchor = Vector2.new(1, 1),
+				position = UDim2.new(1, -7, 1, if compact then -6 else -9),
+				size = UDim2.fromOffset(right, if compact then 33 else 48),
+				textSize = if compact then 17 else 24,
+				color = Theme.Lime,
+				parent = frame,
 				onClick = function()
 					local ok, reward = State.request("claimQuest", kind, quest.id)
 					if ok then
@@ -66,19 +72,20 @@ local function page(kind: string): (Frame) -> () -> ()
 			table.insert(updates, function()
 				local progress, claimed = QuestProgress.get(State.data, kind, quest)
 				-- Only today's three daily quests are shown; future chapters of the story stay closed.
-				card.Visible = kind ~= "Daily" or progress ~= nil
+				frame.Visible = kind ~= "Daily" or progress ~= nil
 				local value = math.min(progress or 0, quest.goal)
+				card.paint(if claimed or not progress then Theme.Dark elseif value >= quest.goal then Theme.Gold else color)
 				if claimed then
 					set(1, Locale.t("done"))
 					button:set({ text = Locale.t("claimed"), enabled = false })
-					card.LayoutOrder = 100 + order
+					frame.LayoutOrder = 100 + order
 				elseif not progress then
 					set(0, "")
-					button:set({ text = Locale.t("later"), enabled = false })
+					button:set({ text = Locale.t("later"), icon = "Lock", enabled = false })
 				else
 					set(value / quest.goal, `{Format.number(value)} / {Format.number(quest.goal)}`)
-					button:set({ text = Locale.t("claim"), enabled = value >= quest.goal })
-					card.LayoutOrder = if value >= quest.goal then order - 100 else order
+					button:set({ text = Locale.t("claim"), icon = false, enabled = value >= quest.goal })
+					frame.LayoutOrder = if value >= quest.goal then order - 100 else order
 				end
 			end)
 		end
@@ -93,9 +100,9 @@ local function page(kind: string): (Frame) -> () -> ()
 	end
 end
 
-Kit.window("Quests", "winQuests", "IconScroll", Theme.Green, {
-	{ id = "Story", title = "tabStory", build = page("Story") },
-	{ id = "Daily", title = "tabDaily", build = page("Daily") },
-	{ id = "Achievements", title = "tabAchievements", build = page("Achievements") },
+Kit.window("Quests", "winQuests", Theme.Gold, {
+	{ id = "Story", title = "tabStory", icon = "Scroll", build = page("Story", Theme.Blue) },
+	{ id = "Daily", title = "tabDaily", head = "headDaily", icon = "Calendar", build = page("Daily", Theme.Orange) },
+	{ id = "Achievements", title = "tabAchievements", head = "tabAchievements", icon = "Medal", build = page("Achievements", Theme.Violet) },
 })
 return true

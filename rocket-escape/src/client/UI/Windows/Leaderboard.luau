@@ -13,9 +13,9 @@ local Leaderboard = {
 	tables = {} :: { [string]: { { user: number, name: string, value: number } } },
 	list = {
 		{ id = "Distance", text = "boardDistance", icon = "SpaceRing" },
-		{ id = "Launches", text = "boardLaunches", icon = "StarterRocket" },
+		{ id = "Launches", text = "boardLaunches", icon = "Rocket" },
 		{ id = "Coins", text = "boardCoins", icon = "Coin" },
-		{ id = "Rebirths", text = "boardRebirths", icon = "IconRebirth" },
+		{ id = "Rebirths", text = "boardRebirths", icon = "Rebirth" },
 		{ id = "RareRockets", text = "boardRareRockets", icon = "SolarFlare" },
 	},
 }
@@ -35,14 +35,16 @@ local function build(parent: Frame): () -> ()
 	local update: () -> ()
 	local chips: { Kit.Chip } = {}
 	for _, board in Leaderboard.list do
-		table.insert(chips, { id = board.id, text = Locale.t(board.text), color = Theme.Blue })
+		table.insert(chips, { id = board.id, text = Locale.t(board.text), color = Theme.Orange })
 	end
-	local _, pick = Kit.chips(chips, { parent = parent }, function(id)
+	local top = if compact then 31 else 40
+	local _, pick = Kit.chips(chips, { size = UDim2.new(1, 0, 0, top), parent = parent }, function(id)
 		current = id
 		update()
 	end)
 	pick(current)
-	local list = Kit.scroll({ position = UDim2.fromOffset(0, 42), size = UDim2.new(1, 0, 1, -42), gap = 6, parent = parent })
+	local list = Kit.scroll({ position = UDim2.fromOffset(0, top + 3), size = UDim2.new(1, 0, 1, -top - 3), gap = 6, parent = parent })
+	local height = if compact then 36 else 50
 	update = function()
 		for _, child in list:GetChildren() do
 			if child:IsA("Frame") then
@@ -51,36 +53,26 @@ local function build(parent: Frame): () -> ()
 		end
 		for place, entry in Leaderboard.tables[current] or {} do
 			local mine = entry.user == Players.LocalPlayer.UserId
-			local row = Kit.frame({
-				Name = "Row" .. place,
-				Size = UDim2.new(1, -4, 0, if compact then 36 else 46),
-				BackgroundColor3 = if mine then Kit.tint(Theme.Gold, 0.5) else Theme.Card,
-				corner = 11,
-				LayoutOrder = place,
-				Parent = list,
-			})
-			Kit.text(tostring(place), if compact then 15 else 18, {
-				Position = UDim2.new(0, 8, 0.5, 0),
-				AnchorPoint = Vector2.new(0, 0.5),
-				Size = UDim2.fromOffset(if compact then 28 else 34, if compact then 26 else 32),
-				BackgroundTransparency = 0,
-				BackgroundColor3 = Leaderboard.medal(place),
-				TextColor3 = Theme.White,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				corner = 8,
-				Parent = row,
-			})
+			local color = if mine then Theme.Lime elseif place <= 3 then Leaderboard.medal(place) else Theme.Dark
+			local row = Kit.plate({ color = color, studs = 3, columns = 60, Name = "Row" .. place, Size = UDim2.new(1, -4, 0, height), LayoutOrder = place, Parent = list }).frame
+			local size = if compact then 18 else 25
+			Kit.text(
+				tostring(place),
+				size * 1.15,
+				{ Size = UDim2.new(0, height * 1.3, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontNumber, Parent = row }
+			)
 			Kit.text(
 				entry.name,
-				if compact then 15 else 18,
-				{ Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, -220, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }
+				size,
+				{ Position = UDim2.fromOffset(height * 1.35, 0), Size = UDim2.new(1, -height - 200, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }
 			)
-			Kit.text(Leaderboard.value(current, entry.value), if compact then 15 else 18, {
+			Kit.text(Leaderboard.value(current, entry.value), size, {
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -14, 0, 0),
-				Size = UDim2.new(0, 160, 1, 0),
+				Position = UDim2.new(1, -12, 0, 0),
+				Size = UDim2.new(0, 170, 1, 0),
 				TextXAlignment = Enum.TextXAlignment.Right,
-				TextColor3 = Theme.Blue,
+				FontFace = Theme.FontNumber,
+				TextColor3 = Theme.Yellow,
 				Parent = row,
 			})
 		end
@@ -88,5 +80,5 @@ local function build(parent: Frame): () -> ()
 	return update
 end
 
-Kit.window("Leaderboard", "winLeaderboard", "IconTrophy", Theme.Coin, { { id = "Leaderboard", title = "winLeaderboard", build = build } }, 760, 560)
+Kit.window("Leaderboard", "winLeaderboard", Theme.Orange, { { id = "Leaderboard", title = "winLeaderboard", icon = "Trophy", build = build } }, 800, 580)
 return Leaderboard

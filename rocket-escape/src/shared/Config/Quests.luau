@@ -19,20 +19,10 @@ end
 return {
 	Story = {
 		q("s1", "StarterRocket", "launches", 1, { coins = 100 }, "Lift-off!", "Поехали!", "Make your first launch", "Сделай первый запуск"),
-		q(
-			"s2",
-			"IconWrench",
-			"upgradesBought",
-			1,
-			{ coins = 150 },
-			"First Upgrade",
-			"Первое улучшение",
-			"Buy any upgrade",
-			"Купи любое улучшение"
-		),
+		q("s2", "Wrench", "upgradesBought", 1, { coins = 150 }, "First Upgrade", "Первое улучшение", "Buy any upgrade", "Купи любое улучшение"),
 		q(
 			"s3",
-			"SpaceRing",
+			"Peak",
 			"bestDistance",
 			500,
 			{ coins = 250 },
@@ -63,7 +53,7 @@ return {
 			"Buy your second rocket",
 			"Купи вторую ракету"
 		),
-		q("s6", "IconPaw", "petsHatched", 1, { gems = 10 }, "Not Alone", "Больше не один", "Open a pet capsule", "Открой капсулу с питомцем"),
+		q("s6", "Paw", "petsHatched", 1, { gems = 10 }, "Not Alone", "Больше не один", "Open a pet capsule", "Открой капсулу с питомцем"),
 		q("s7", "PlanetMoon", "worldsOpen", 2, { gems = 15, rp = 10 }, "One Small Step", "Один маленький шаг", "Open the Moon", "Открой Луну"),
 		q(
 			"s8",
@@ -76,7 +66,7 @@ return {
 			"Find 5 hidden relics on planets",
 			"Найди 5 космических артефактов"
 		),
-		q("s9", "IconRebirth", "rebirths", 1, { gems = 50, rp = 50 }, "Born Again", "Второе рождение", "Make a rebirth", "Сделай Rebirth"),
+		q("s9", "Rebirth", "rebirths", 1, { gems = 50, rp = 50 }, "Born Again", "Второе рождение", "Make a rebirth", "Сделай Rebirth"),
 		q(
 			"s10",
 			"UniverseOne",
@@ -92,7 +82,7 @@ return {
 	-- Counted from the moment the quest was given.
 	Daily = {
 		q("d1", "StarterRocket", "launches", 10, { gems = 8 }, "Busy Day", "Рабочий день", "Make 10 launches", "Сделай 10 запусков"),
-		q("d2", "SpaceRing", "rings", 25, { gems = 8 }, "Through the Hoop", "В самое кольцо", "Fly through 25 rings", "Пролети через 25 колец"),
+		q("d2", "Ring", "rings", 25, { gems = 8 }, "Through the Hoop", "В самое кольцо", "Fly through 25 rings", "Пролети через 25 колец"),
 		q(
 			"d3",
 			"Coin",
@@ -108,7 +98,7 @@ return {
 		q("d5", "Booster", "boosters", 12, { rp = 15 }, "Need for Speed", "Полный вперёд", "Use 12 boosters", "Пролети 12 ускорителей"),
 		q(
 			"d6",
-			"GiftCloud",
+			"Gift",
 			"clouds",
 			8,
 			{ gems = 10 },
@@ -117,25 +107,15 @@ return {
 			"Catch 8 gift clouds",
 			"Поймай 8 призовых облаков"
 		),
-		q(
-			"d7",
-			"IconStar",
-			"perfects",
-			3,
-			{ gems = 10 },
-			"Right on Time",
-			"Точно вовремя",
-			"Make 3 perfect launches",
-			"Сделай 3 идеальных старта"
-		),
+		q("d7", "Star", "perfects", 3, { gems = 10 }, "Right on Time", "Точно вовремя", "Make 3 perfect launches", "Сделай 3 идеальных старта"),
 	} :: { Quest },
 	DAILY_COUNT = 3,
 	Achievements = {
 		q("a1", "StarterRocket", "launches", 100, { gems = 30 }, "Veteran", "Ветеран", "100 launches", "100 запусков"),
 		q("a2", "FalconPro", "launches", 1000, { gems = 150 }, "Space Legend", "Легенда космоса", "1000 launches", "1000 запусков"),
-		q("a3", "SpaceRing", "bestDistance", 100000, { gems = 40 }, "100 km Club", "Клуб 100 км", "Fly 100 km in one flight", "Пролети 100 км за полёт"),
+		q("a3", "Medal", "bestDistance", 100000, { gems = 40 }, "100 km Club", "Клуб 100 км", "Fly 100 km in one flight", "Пролети 100 км за полёт"),
 		q("a4", "SolarFlare", "bestDistance", 5000000, { gems = 150 }, "Beyond", "За гранью", "Fly 5000 km in one flight", "Пролети 5000 км за полёт"),
-		q("a5", "IconPaw", "petsHatched", 25, { gems = 40 }, "Zoo Keeper", "Хозяин зоопарка", "Open 25 capsules", "Открой 25 капсул"),
+		q("a5", "Paw", "petsHatched", 25, { gems = 40 }, "Zoo Keeper", "Хозяин зоопарка", "Open 25 capsules", "Открой 25 капсул"),
 		q("a6", "GalaxyFox", "rarePets", 1, { gems = 25 }, "Lucky One", "Счастливчик", "Get a rare pet or better", "Получи редкого питомца"),
 		q(
 			"a7",
@@ -149,7 +129,7 @@ return {
 			"Найди все 30 артефактов"
 		),
 		q("a8", "Titan", "rocketsOwned", 10, { gems = 80 }, "Collector", "Коллекционер", "Own 10 rockets", "Собери 10 ракет"),
-		q("a9", "IconTrophy", "raceWins", 3, { gems = 50 }, "Racer", "Гонщик", "Win 3 space races", "Выиграй 3 космические гонки"),
+		q("a9", "Trophy", "raceWins", 3, { gems = 50 }, "Racer", "Гонщик", "Win 3 space races", "Выиграй 3 космические гонки"),
 		q("a10", "Meteor", "meteors", 50, { gems = 40 }, "Meteor Rain", "Под метеоритами", "Collect 50 meteors", "Собери 50 метеоритов"),
 	} :: { Quest },
 }

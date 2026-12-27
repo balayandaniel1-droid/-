@@ -14,6 +14,7 @@ local Kit = require(Client.UI.Kit)
 local Parts = require(Client.UI.Parts)
 local Toast = require(Client.UI.Toast)
 
+local CENTER = Enum.TextXAlignment.Center
 local DailyWindow = {}
 
 local function today(): number
@@ -35,71 +36,77 @@ end
 
 local function build(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local hint = Kit.text("", if compact then 14 else 17, { Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.Muted, Parent = parent })
+	local hint = Kit.title("", if compact then 18 else 25, { Size = UDim2.new(1, 0, 0, if compact then 22 else 32), Parent = parent })
 	local updates = {}
-	local field = Kit.frame({ Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 1, if compact then -88 else -104), Parent = parent })
+	local gap = if compact then 8 else 12
+	local top, foot = if compact then 27 else 42, if compact then 56 else 82
+	local field = Kit.frame({ Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top - foot), Parent = parent })
 	for day, entry in Daily :: { any } do
 		-- Six small cards and a tall one for the seventh day.
 		local last = day == 7
 		local column, line = (day - 1) % 3, (day - 1) // 3
-		local card = Kit.frame({
+		local icon = amount(entry)
+		local card = Kit.card({
+			color = if last then Theme.Violet else Theme.Blue,
 			Name = "Day" .. day,
-			Position = if last then UDim2.new(0.75, 5, 0, 0) else UDim2.new(column * 0.25, 0, line * 0.5, line * 5),
-			Size = if last then UDim2.new(0.25, -5, 1, 0) else UDim2.new(0.25, -5, 0.5, -5),
-			BackgroundColor3 = Theme.Card,
-			corner = 14,
+			Position = if last then UDim2.new(0.72, gap, 0, 0) else UDim2.new(column * 0.24, 0, line * 0.5, line * gap / 2),
+			Size = if last then UDim2.new(0.28, -gap, 1, 0) else UDim2.new(0.24, -gap / 2, 0.5, -gap / 2),
 			Parent = field,
 		})
-		local mark = Parts.outline(card)
+		local frame = card.frame
+		local picture = Kit.icon(if last then "Gift" else icon, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = if last then UDim2.fromScale(0.8, 0.8) else UDim2.fromScale(0.78, 0.78),
+			SizeConstraint = if last then Enum.SizeConstraint.RelativeXX else Enum.SizeConstraint.RelativeYY,
+			Parent = frame,
+		})
 		Kit.text(
 			Locale.t("day", day),
-			if compact then 13 else 16,
-			{ Position = UDim2.fromOffset(0, 5), Size = UDim2.new(1, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontHeavy, Parent = card }
+			if compact then 15 else 21,
+			{ Position = UDim2.fromOffset(8, 3), Size = UDim2.new(1, -10, 0, if compact then 18 else 26), FontFace = Theme.FontHeavy, ZIndex = 2, Parent = frame }
 		)
-		local icon, _ = amount(entry)
-		Kit.icon(
-			if last then "IconGift" else icon,
-			{ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 25), Size = UDim2.new(1, -16, 1, if compact then -48 else -58), Parent = card }
-		)
-		local label = Kit.text("", if compact then 15 else 19, {
+		local label = Kit.text("", if compact then 18 else 26, {
 			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, if compact then -3 else -7),
-			Size = UDim2.new(1, 0, 0, 24),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Parent = card,
+			Position = UDim2.new(0, 0, 1, -3),
+			Size = UDim2.new(1, 0, 0, if compact then 21 else 30),
+			TextXAlignment = CENTER,
+			FontFace = Theme.FontNumber,
+			ZIndex = 2,
+			Parent = frame,
 		})
-		local both: Frame? = nil
-		if last then
-			both = Parts.rewards({ gems = entry.gems, rp = entry.rp }, {
+		local both = if last
+			then Parts.rewards({ gems = entry.gems, rp = entry.rp }, {
 				anchor = Vector2.new(0.5, 1),
-				position = UDim2.new(0.5, 0, 1, if compact then -5 else -9),
-				size = UDim2.new(1, 0, 0, 26),
-				height = if compact then 22 else 26,
+				position = UDim2.new(0.5, 0, 1, if compact then -8 else -14),
+				size = UDim2.new(1, 0, 0, if compact then 26 else 38),
+				height = if compact then 26 else 38,
 				align = "Center",
-				parent = card,
+				parent = frame,
 			})
-		end
+			else nil
+		local size = if compact then 34 else 50
+		local check = Kit.icon("Check", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -3, 0, 3), Size = UDim2.fromOffset(size, size), ZIndex = 3, Parent = frame })
 		table.insert(updates, function(nextDay: number, ready: boolean)
 			local _, text = amount(entry)
+			local taken, now = day < nextDay, day == nextDay and ready
 			label.Text = if last then "" else text
-			local taken = day < nextDay
-			card.BackgroundColor3 = if taken then Kit.tint(Theme.Green, 0.6) elseif day == nextDay and ready then Kit.tint(Theme.Gold, 0.45) else Theme.Card
-			label.TextColor3 = if taken then Kit.darker(Theme.Green, 0.45) else Theme.Ink
-			if taken then
-				label.Text = Locale.t("claimed")
-			end
+			label.TextColor3 = if taken then Theme.Muted else Theme.White
+			card.paint(if taken then Theme.Dark elseif now then Theme.Gold elseif last then Theme.Violet else Theme.Blue)
+			card.mark(now, Theme.White)
+			check.Visible = taken
+			picture.ImageTransparency = if taken then 0.45 else 0
 			if both then
 				both.Visible = not taken
 			end
-			mark(day == nextDay and ready, Theme.Orange)
 		end)
 	end
 	local button = Kit.button({
 		anchor = Vector2.new(0.5, 1),
 		position = UDim2.new(0.5, 0, 1, -2),
-		size = UDim2.fromOffset(280, if compact then 46 else 56),
-		textSize = 20,
-		color = Theme.Green,
+		size = UDim2.fromOffset(if compact then 260 else 360, if compact then 46 else 66),
+		textSize = if compact then 23 else 32,
+		color = Theme.Lime,
 		parent = parent,
 		onClick = function()
 			local ok, reward = State.request("claimDaily")
@@ -119,9 +126,9 @@ local function build(parent: Frame): () -> ()
 		for _, update in updates do
 			update(nextDay, ready)
 		end
-		button:set({ text = Locale.t(if ready then "claim" else "comeTomorrow"), enabled = ready })
+		button:set({ text = Locale.t(if ready then "claim" else "comeTomorrow"), icon = if ready then "Gift" else "Clock", enabled = ready })
 	end
 end
 
-Kit.window("Daily", "winDaily", "IconCalendar", Theme.Orange, { { id = "Daily", title = "winDaily", build = build } }, 760, 480)
+Kit.window("Daily", "winDaily", Theme.Red, { { id = "Daily", title = "winDaily", icon = "Gift", build = build } }, 800, 520)
 return DailyWindow

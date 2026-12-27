@@ -17,75 +17,76 @@ local Kit = require(Client.UI.Kit)
 local Parts = require(Client.UI.Parts)
 local Overlay = require(Client.UI.Overlay)
 
+local CENTER = Enum.TextXAlignment.Center
+
 local function inventory(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local side = if compact then 220 else 280
-	local bar = Kit.frame({ Size = UDim2.new(1, -side - 14, 0, 38), Parent = parent }, { Kit.list(true, 8) })
-	local slots = Kit.text("", 16, { Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 1, Parent = bar })
-	local storage = Kit.text("", 14, { Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = Theme.Muted, LayoutOrder = 2, Parent = bar })
+	local side = if compact then 214 else 290
+	local row = if compact then 34 else 48
+	local slots = Kit.text("", if compact then 17 else 23, { Position = UDim2.fromOffset(4, 0), Size = UDim2.new(0, 260, 0, row), FontFace = Theme.FontHeavy, Parent = parent })
 	Kit.button({
 		text = Locale.t("equipBest"),
-		color = Theme.Orange,
-		size = UDim2.fromOffset(170, 36),
-		textSize = 15,
-		order = 3,
-		parent = bar,
+		icon = "Crown",
+		color = Theme.Gold,
+		anchor = Vector2.new(1, 0),
+		position = UDim2.new(1, -side - 18, 0, 2),
+		size = UDim2.fromOffset(if compact then 124 else 180, row - 4),
+		textSize = if compact then 16 else 22,
+		parent = parent,
 		onClick = function()
 			if State.request("equipBest") then
 				Sound.play("reward")
 			end
 		end,
 	})
+	local cell = Kit.cell(Kit.inside.X - side - 10, if compact then 100 else 134, 9, 1.04)
 	local grid = Kit.scroll({
-		position = UDim2.fromOffset(0, 44),
-		size = UDim2.new(1, -side - 14, 1, -44),
-		grid = if compact then Vector2.new(98, 106) else Vector2.new(128, 136),
-		gap = 10,
+		position = UDim2.fromOffset(0, row + 5),
+		size = UDim2.new(1, -side - 10, 1, -row - 5),
+		grid = cell,
+		gap = 9,
 		parent = parent,
 	})
-	local empty = Kit.text(Locale.t("noPets"), 18, {
+	local empty = Kit.text(Locale.t("noPets"), if compact then 20 else 27, {
 		Position = UDim2.fromOffset(20, 110),
-		Size = UDim2.new(1, -side - 54, 0, 60),
+		Size = UDim2.new(1, -40, 0, 60),
 		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
+		TextXAlignment = CENTER,
 		TextColor3 = Theme.Muted,
 		Parent = parent,
 	})
 
-	local panel = Kit.frame({
-		Name = "Detail",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0, side, 1, 0),
-		BackgroundColor3 = Theme.Card,
-		corner = 16,
-		Parent = parent,
-	})
-	local preview =
-		Kit.frame({ Size = UDim2.new(1, -16, 1, if compact then -156 else -210), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = Theme.Panel, corner = 12, Parent = panel })
-	local name = Kit.text("", if compact then 18 else 22, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, if compact then -118 else -164),
-		Size = UDim2.new(1, -24, 0, 26),
+	local panel = Kit.well({ Name = "Detail", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, side, 1, 0), Parent = parent })
+	local lower = if compact then 150 else 224
+	local backdrop = Kit.card({ color = Theme.Blue, Position = UDim2.fromOffset(6, 6), Size = UDim2.new(1, -12, 1, -lower), Parent = panel })
+	local preview = Kit.frame({ Name = "Picture", Size = UDim2.fromScale(1, 1), Parent = backdrop.frame })
+	local rarity = Kit.text("", if compact then 14 else 19, { Position = UDim2.fromOffset(9, 4), FontFace = Theme.FontNumber, ZIndex = 3, Parent = backdrop.frame })
+	local name = Kit.text("", if compact then 19 else 26, {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 26),
+		TextXAlignment = CENTER,
 		FontFace = Theme.FontHeavy,
-		Parent = panel,
+		ZIndex = 3,
+		Parent = backdrop.frame,
 	})
-	local bonus = Kit.text("", if compact then 13 else 16, {
+	local bonus = Kit.text("", if compact then 14 else 20, {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, if compact then -58 else -112),
-		Size = UDim2.new(1, -24, 0, if compact then 58 else 52),
-		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.new(0, 8, 1, if compact then -56 else -136),
+		Size = UDim2.new(1, -16, 0, if compact then 72 else 60),
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextXAlignment = CENTER,
 		TextWrapped = true,
-		TextColor3 = Kit.darker(Theme.Green, 0.35),
+		TextColor3 = Theme.Good,
 		Parent = panel,
 	})
 	local selected: string? = nil
 	local update: () -> ()
 	local equip = Kit.button({
 		anchor = Vector2.new(0, 1),
-		position = if compact then UDim2.new(0, 10, 1, -8) else UDim2.new(0, 12, 1, -58),
-		size = if compact then UDim2.new(0.62, -14, 0, 42) else UDim2.new(1, -24, 0, 48),
-		textSize = if compact then 15 else 19,
+		position = if compact then UDim2.new(0, 8, 1, -8) else UDim2.new(0, 10, 1, -68),
+		size = if compact then UDim2.new(0.56, -11, 0, 42) else UDim2.new(1, -20, 0, 56),
+		textSize = if compact then 17 else 24,
 		parent = panel,
 		onClick = function()
 			local uid = selected
@@ -95,10 +96,11 @@ local function inventory(parent: Frame): () -> ()
 		end,
 	})
 	local release = Kit.button({
+		text = Locale.t("release"),
 		anchor = Vector2.new(1, 1),
-		position = UDim2.new(1, -10, 1, -8),
-		size = if compact then UDim2.new(0.38, -8, 0, 42) else UDim2.new(1, -22, 0, 42),
-		textSize = if compact then 13 else 16,
+		position = if compact then UDim2.new(1, -8, 1, -8) else UDim2.new(1, -10, 1, -10),
+		size = if compact then UDim2.new(0.44, -11, 0, 42) else UDim2.new(1, -20, 0, 48),
+		textSize = if compact then 13 else 21,
 		color = Theme.Red,
 		parent = panel,
 		onClick = function()
@@ -122,25 +124,30 @@ local function inventory(parent: Frame): () -> ()
 	local cards: { [string]: { frame: TextButton, badge: GuiObject, mark: (boolean, Color3?) -> () } } = {}
 	local shown: string? = nil
 	local function add(uid: string, pet: Pets.Pet)
-		local card = Parts.card({ name = uid, color = Kit.tint(Rarity.Color[pet.rarity], 0.68), parent = grid })
-		Kit.icon(pet.id, { Size = UDim2.new(1, -8, 1, -26), Position = UDim2.fromOffset(4, 3), Parent = card })
-		Kit.text(pet.name, if compact then 11 else 13, {
-			Position = UDim2.new(0, 4, 1, -23),
-			Size = UDim2.new(1, -8, 0, 18),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			Parent = card,
+		local card = Kit.card({
+			class = "TextButton",
+			color = Rarity.Color[pet.rarity],
+			at = UDim2.fromScale(0.5, 0.42),
+			studs = math.ceil(cell.Y / 21),
+			columns = math.ceil(cell.X / 21),
+			Name = uid,
+			Parent = grid,
 		})
-		local badge = Kit.frame({
-			Size = UDim2.fromOffset(22, 22),
-			Position = UDim2.fromOffset(6, 6),
-			BackgroundColor3 = Theme.Green,
-			corner = 11,
-			stroke = { Theme.White, 2 },
-			Parent = card,
+		local frame = card.frame
+		Kit.icon(pet.id, { Size = UDim2.new(1, -4, 1, -16), Position = UDim2.fromOffset(2, 2), Parent = frame })
+		Kit.text(pet.name, if compact then 12 else 16, {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, -4, 1, -3),
+			Size = UDim2.new(1, 8, 0, 18),
+			TextXAlignment = CENTER,
+			FontFace = Theme.FontHeavy,
+			ZIndex = 2,
+			Parent = frame,
 		})
-		cards[uid] = { frame = card, badge = badge, mark = Parts.outline(card) }
-		card.Activated:Connect(function()
+		local size = if compact then 27 else 36
+		local badge = Kit.icon("Check", { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(2, 2), ZIndex = 3, Parent = frame })
+		cards[uid] = { frame = frame, badge = badge, mark = card.mark }
+		frame.Activated:Connect(function()
 			Sound.play("click")
 			selected = uid
 			update()
@@ -183,8 +190,7 @@ local function inventory(parent: Frame): () -> ()
 			card.mark(entry.uid == selected)
 		end
 		empty.Visible = #list == 0
-		slots.Text = Locale.t("petSlots", #data.equipped, Stats.petSlots(data))
-		storage.Text = `{#list}/{GameConfig.MAX_PETS}`
+		slots.Text = `{Locale.t("petSlots", #data.equipped, Stats.petSlots(data))}   {#list}/{GameConfig.MAX_PETS}`
 
 		local pet = selected and Pets.ById[data.pets[selected]]
 		panel.Visible = pet ~= nil
@@ -192,16 +198,16 @@ local function inventory(parent: Frame): () -> ()
 			if shown ~= selected then
 				shown = selected
 				preview:ClearAllChildren()
-				Kit.new("UICorner", { CornerRadius = UDim.new(0, 12), Parent = preview })
-				preview.BackgroundColor3 = Kit.tint(Rarity.Color[pet.rarity], 0.75)
+				backdrop.paint(Rarity.Color[pet.rarity])
 				Kit.icon(pet.id, { Size = UDim2.fromScale(1, 1), Parent = preview }, { spin = true })
-				Parts.rarity(pet.rarity, { parent = preview }).Position = UDim2.fromOffset(8, 8)
+				rarity.Text = Locale.t("rarity" .. pet.rarity)
+				rarity.TextColor3 = Parts.rarityColor(pet.rarity)
 			end
 			local on = table.find(data.equipped, selected) ~= nil
 			name.Text = pet.name
 			bonus.Text = Parts.petBonus(pet.bonus)
-			equip:set({ text = Locale.t(if on then "unequip" else "equip"), color = if on then Theme.Muted else Theme.Blue })
-			release:set({ text = Locale.t("release"), enabled = not on })
+			equip:set({ text = Locale.t(if on then "unequip" else "equip"), color = if on then Theme.Orange else Theme.Lime })
+			release:set({ enabled = not on })
 		end
 	end
 	return update
@@ -211,74 +217,72 @@ local function capsules(parent: Frame): () -> ()
 	local compact = Kit.compact
 	Kit.text(
 		Locale.t("capsuleHint"),
-		14,
-		{ Size = UDim2.new(1, 0, 0, 20), TextColor3 = Theme.Muted, FontFace = Theme.FontText, TextXAlignment = Enum.TextXAlignment.Center, Parent = parent }
+		if compact then 14 else 19,
+		{ Size = UDim2.new(1, 0, 0, if compact then 18 else 26), TextXAlignment = CENTER, FontFace = Theme.FontText, Parent = parent }
 	)
-	local row = Kit.frame({ Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 1, -26), Parent = parent }, { Kit.list(true, 12) })
+	local top = if compact then 23 else 36
+	local gap = if compact then 9 else 14
 	local updates = {}
 	for order, capsule in Pets.Capsules do
-		local color = ({ Theme.Blue, Color3.fromHex("FF6FC1"), Theme.Coin })[order]
-		local card = Kit.frame({ Name = capsule.id, Size = UDim2.new(1 / 3, -8, 1, 0), BackgroundColor3 = Theme.Card, corner = 16, LayoutOrder = order, Parent = row })
-		local size = if compact then 62 else 92
-		local head = Kit.frame({ Size = UDim2.new(1, -16, 0, size), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = Kit.tint(color, 0.7), corner = 12, Parent = card })
-		Kit.icon(
-			capsule.model,
-			{ Size = UDim2.fromOffset(size - 6, size - 6), Position = UDim2.new(if compact then 0.2 else 0.5, 0, 0, 3), AnchorPoint = Vector2.new(0.5, 0), Parent = head }
-		)
-		if compact then
-			Kit.text(
-				Locale.pick(capsule.name),
-				14,
-				{ Position = UDim2.fromScale(0.4, 0), Size = UDim2.new(0.6, -6, 1, 0), TextWrapped = true, FontFace = Theme.FontHeavy, Parent = head }
-			)
-		else
-			Kit.text(Locale.pick(capsule.name), 19, {
-				Position = UDim2.fromOffset(8, size + 14),
-				Size = UDim2.new(1, -16, 0, 24),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = Theme.FontHeavy,
-				Parent = card,
-			})
-		end
-		-- Honest chances of every pet.
-		local top = if compact then size + 14 else size + 42
-		local list = Kit.scroll({
-			position = UDim2.fromOffset(8, top),
-			size = UDim2.new(1, -16, 1, -top - (if compact then 48 else 62)),
-			gap = if compact then 2 else 4,
-			padding = 0,
-			parent = card,
+		local card = Kit.card({
+			color = ({ Theme.Blue, Theme.Violet, Theme.Gold })[order],
+			at = UDim2.new(0.5, 0, 0, if compact then 46 else 84),
+			studs = if compact then 13 else 24,
+			Name = capsule.id,
+			Position = UDim2.new((order - 1) / 3, (order - 1) * gap / 3, 0, top),
+			Size = UDim2.new(1 / 3, -gap * 2 / 3, 1, -top),
+			Parent = parent,
+		}).frame
+		local size = if compact then 86 else 156
+		Kit.icon(capsule.model, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(size, size), Parent = card })
+		Kit.text(Locale.pick(capsule.name), if compact then 17 else 24, {
+			Position = UDim2.fromOffset(0, size - (if compact then 13 else 16)),
+			Size = UDim2.new(1, 0, 0, if compact then 20 else 28),
+			TextXAlignment = CENTER,
+			FontFace = Theme.FontHeavy,
+			ZIndex = 3,
+			Parent = card,
 		})
+		-- Honest chances of every pet.
+		local start, foot = size + (if compact then 9 else 16), if compact then 46 else 70
+		local list = Kit.scroll({ position = UDim2.fromOffset(6, start), size = UDim2.new(1, -12, 1, -start - foot), gap = 3, padding = 1, parent = card })
+		local height = if compact then 24 else 36
 		for i, entry in capsule.pets do
 			local pet = Pets.ById[entry[1]]
 			local line = Kit.frame({
-				Size = UDim2.new(1, 0, 0, if compact then 21 else 32),
-				BackgroundColor3 = Kit.tint(Rarity.Color[pet.rarity], 0.8),
-				corner = 8,
+				Name = pet.id,
+				Size = UDim2.new(1, 0, 0, height),
+				BackgroundColor3 = Theme.Black,
+				BackgroundTransparency = 0.5,
+				corner = 5,
 				LayoutOrder = i,
 				Parent = list,
 			})
-			Kit.icon(pet.id, { Size = UDim2.fromOffset(if compact then 20 else 30, if compact then 20 else 30), Position = UDim2.fromOffset(4, 1), Parent = line })
-			Kit.text(
-				pet.name,
-				if compact then 12 else 14,
-				{ Position = UDim2.fromOffset(if compact then 28 else 40, 0), Size = UDim2.new(1, -90, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = line }
-			)
-			Kit.text(`{entry[2]}%`, if compact then 12 else 14, {
+			Kit.icon(pet.id, { Size = UDim2.fromOffset(height, height), Position = UDim2.fromOffset(3, 0), Parent = line })
+			Kit.text(pet.name, if compact then 13 else 18, {
+				Position = UDim2.fromOffset(height + 6, 0),
+				Size = UDim2.new(1, -height - 54, 1, 0),
+				TextColor3 = Parts.rarityColor(pet.rarity),
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Parent = line,
+			})
+			Kit.text(`{entry[2]}%`, if compact then 14 else 19, {
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -8, 0, 0),
-				Size = UDim2.new(0, 50, 1, 0),
+				Position = UDim2.new(1, -7, 0, 0),
+				Size = UDim2.new(0, 60, 1, 0),
 				TextXAlignment = Enum.TextXAlignment.Right,
-				TextColor3 = Kit.darker(Rarity.Color[pet.rarity], 0.35),
+				FontFace = Theme.FontNumber,
+				TextColor3 = Theme.Yellow,
 				Parent = line,
 			})
 		end
 		local button = Kit.button({
-			anchor = Vector2.new(0, 1),
-			position = UDim2.new(0, 8, 1, -8),
-			size = UDim2.new(1, -16, 0, if compact then 36 else 48),
-			textSize = if compact then 15 else 17,
-			color = Theme.Green,
+			anchor = Vector2.new(0.5, 1),
+			position = UDim2.new(0.5, 0, 1, -6),
+			size = UDim2.new(1, -14, 0, if compact then 36 else 56),
+			width = Kit.inside.X / 3 - gap - 14,
+			textSize = if compact then 20 else 28,
+			color = Theme.Lime,
 			always = true,
 			parent = card,
 			onClick = function()
@@ -290,7 +294,7 @@ local function capsules(parent: Frame): () -> ()
 			if data.worlds[capsule.world] then
 				button:set({ text = Format.number(capsule.price), icon = "Coin", enabled = data.coins >= capsule.price })
 			else
-				button:set({ text = Locale.pick(Worlds.ById[capsule.world].name), icon = "IconLock", enabled = false })
+				button:set({ text = Locale.pick(Worlds.ById[capsule.world].name), icon = "Lock", enabled = false })
 			end
 		end)
 	end
@@ -301,8 +305,8 @@ local function capsules(parent: Frame): () -> ()
 	end
 end
 
-Kit.window("Pets", "winPets", "IconPaw", Theme.Orange, {
-	{ id = "Pets", title = "tabPets", build = inventory },
-	{ id = "Capsules", title = "tabCapsules", build = capsules },
+Kit.window("Pets", "winPets", Theme.Pink, {
+	{ id = "Pets", title = "tabPets", icon = "Paw", build = inventory },
+	{ id = "Capsules", title = "tabCapsules", head = "tabCapsules", icon = "CapsuleOrbit", build = capsules },
 })
 return true

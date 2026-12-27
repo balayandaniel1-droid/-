@@ -131,7 +131,15 @@ function Sights.list(world: string, seed: number, low: boolean): { Sight }
 		end
 		for i, thing in sky.things do
 			local side = if i % 2 == 1 then 1 else -1
-			put(thing, 250 + i * 110, side * rng:NextNumber(46, 62), rng:NextNumber(-16, 14), 1.4 * (if thing == "FloatingIsland" then 0.8 else 1), level(), { spin = 0.1, space = false })
+			put(
+				thing,
+				250 + i * 110,
+				side * rng:NextNumber(46, 62),
+				rng:NextNumber(-16, 14),
+				1.4 * (if thing == "FloatingIsland" then 0.8 else 1),
+				level(),
+				{ spin = 0.1, space = false }
+			)
 		end
 		if world == "Earth" then
 			put("PinkCruiser", 330, 74, 26, 0.8, CFrame.identity, { run = 46, space = false })
@@ -156,7 +164,15 @@ function Sights.list(world: string, seed: number, low: boolean): { Sight }
 		local from = Sights.SPACE + zone * Sights.ZONE
 		put("SpaceGate", from + (if zone == 0 then 170 else 60), 0, 0, 1, CFrame.identity, { spin = 0, color = stop.light })
 		local side = if zone % 2 == 0 then -1 else 1
-		put(stop.planet, from + Sights.ZONE, side * rng:NextNumber(520, 600), rng:NextNumber(-60, 200), stop.size, CFrame.Angles(0.3, rng:NextNumber(0, 6), side * 0.25), { spin = 0.05, depth = 0.3 })
+		put(
+			stop.planet,
+			from + Sights.ZONE,
+			side * rng:NextNumber(520, 600),
+			rng:NextNumber(-60, 200),
+			stop.size,
+			CFrame.Angles(0.3, rng:NextNumber(0, 6), side * 0.25),
+			{ spin = 0.05, depth = 0.3 }
+		)
 		local s = from + 60
 		while s < from + Sights.ZONE do
 			local thing = stop.things[rng:NextInteger(1, #stop.things)]
