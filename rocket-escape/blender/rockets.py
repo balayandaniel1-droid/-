@@ -1,6 +1,6 @@
 """The 15 rockets. Each one has its own silhouette, not a recolour."""
 import math
-from kit import at, rot
+from kit import at, rot, star
 
 ROCKETS = {}
 
@@ -26,14 +26,20 @@ def nozzle(a, r, h, x=0, y=0, z=0, mat="Dark", rim="Grey"):
 
 @rocket("StarterRocket", (0, 0, .6, 1.7))
 def starter(a):
-    a.lathe("White", [(1.7, 1.6), (2.6, 3.2), (3.15, 6), (3.1, 8.6), (2.55, 11.2), (1.95, 12.8)], 14)
-    a.lathe("Red", [(2.02, 12.7), (1.2, 14.6), (0, 16.4)], 14)
-    a.lathe("Red", [(2.1, .9), (2.35, 1.5), (1.85, 2.1)], 14)
+    a.lathe("White", [(1.75, 1.7), (2.7, 3.4), (3.3, 6.2), (3.3, 8.6), (2.8, 11.2), (2.1, 13)], 18)
+    a.lathe("Red", [(2.24, 12.9), (1.95, 14.2), (1.15, 16), (.3, 17.2), (0, 17.4)], 18)
+    a.cyl("Light", 2.3, .4, at(z=12.6), 18, bevel=.1)
+    a.lathe("Red", [(2.2, .9), (2.5, 1.6), (2.02, 2.4)], 18)
     nozzle(a, 1.7, 1.2, z=.3)
-    window(a, 1.35, 2.75, 8.2, "Grey")
+    window(a, 1.45, 2.92, 8.6, "Dark", "Window+")
+    with a.move(0, -3.3, 9.15, rx=90):
+        a.cyl("White", .32, .34, at(-.55, 0), 8)
+    window(a, .55, 3.02, 5.4, "Dark", "Window+")
     for i, s in a.ring(3, 0, 30):
         with s:
-            a.slab("Red", [(2.4, 5.4), (4.2, 3.2), (4.5, 0), (3.6, .2), (3, 1.6), (2.1, 2)], .7)
+            a.slab("Red", [(2.5, 6), (4.5, 3.6), (5, 0), (4, .1), (3.2, 1.6), (2.1, 2.1)], .8, bevel=.16)
+    a.cyl("Red-", .16, 1.3, at(z=17.2), 6)
+    a.ball("Yellow", .42, at(z=18.7), 2)
 
 
 @rocket("MiniExplorer", (0, 0, 1.6, 1.5))
@@ -187,23 +193,28 @@ def titan(a):
     window(a, 1.1, 3.0, 18.4, "Dark", tilt=-12)
 
 
-@rocket("GalaxyRider", (0, 0, 1.2, 1.6), (4.6, 0, 4.9, .5), (-4.6, 0, 4.9, .5))
+@rocket("GalaxyRider", (3.3, .5, .3, 1.2), (-3.3, .5, .3, 1.2))
 def rider(a):
-    # pink cruiser held inside a hyper-ring
-    a.lathe("White", [(1.2, 2.2), (2.2, 3.8), (2.5, 7), (2.2, 11), (1.4, 15), (.6, 18), (0, 19.4)], 14)
-    a.lathe("Pink", [(1.4, 2.4), (2.36, 3.9), (2.64, 6.6), (2.5, 8.6)], 14)
-    a.lathe("DeepPink", [(1.02, 16.6), (.55, 18.4), (0, 20.2)], 14)
-    a.torus("White", 5.2, .75, at(z=6.4, s=(1, 1, 1.9)), 26, 8)
-    a.torus("NeonCyan", 5.2, .8, at(z=6.4, s=(1, 1, .5)), 26, 8)
-    for i, s in a.ring(4, 0, 0):
-        with s:
-            a.slab("Pink", [(2.2, 8.2), (4.7, 7.5), (4.7, 5.4), (2.2, 4.6)], .55)
-    for sx in (1, -1):
-        a.slab("DeepPink", [(5.7 * sx, 8), (8.2 * sx, 4.2), (8.4 * sx, 1.6), (7.2 * sx, 3.2), (5.7 * sx, 4.8)], .5)
-        nozzle(a, .55, .9, 4.6 * sx, 0, 4.4)
-    a.ball("Black", 1.5, at(0, -1.45, 11.2, rx=-8, s=(.95, .75, 1.9)), 2)
-    a.ball("Window", 1.38, at(0, -1.62, 11.4, rx=-8, s=(.85, .72, 1.7)), 2)
-    nozzle(a, 1.6, 1.5, z=1)
+    # a pink star cruiser standing on its tail
+    a.lathe("White", [(1.5, 2.4), (2.3, 4.2), (2.5, 8.4), (2.1, 13), (1.3, 17.6), (.8, 19.6)], 14, at(s=(1, .82, 1)))
+    a.lathe("DeepPink", [(.84, 19.5), (.4, 21.6), (0, 23)], 14, at(s=(1, .82, 1)))
+    a.lathe("Pink", [(1.7, 2.2), (2.6, 4), (2.8, 8), (2.7, 10.6), (2.3, 12.4)], 14, at(0, .32, 0, s=(1, .82, 1)))
+    a.ball("Black", 1.55, at(0, -1.05, 13, rx=-7, s=(.95, .8, 2)), 2)
+    a.ball("Window", 1.42, at(0, -1.24, 13.1, rx=-7, s=(.84, .76, 1.8)), 2)
+    for k in (1, -1):
+        a.slab("Pink", [(2 * k, 12), (4.6 * k, 9.6), (9.6 * k, 3.4), (10.6 * k, .2), (8.4 * k, 1.8), (5.4 * k, 3), (2 * k, 3)], .55, at(0, .5, 0))
+        a.slab("White", [(2 * k, 12.9), (4.8 * k, 10.2), (10 * k, 3.7), (11.1 * k, 0), (10.3 * k, .3), (9.3 * k, 3.4), (4.4 * k, 9.2), (2 * k, 11.4)], .8, at(0, .5, 0))
+        a.slab("NeonCyan", [(4.9 * k, 7), (8.4 * k, 3.4), (8.2 * k, 2.9), (4.9 * k, 6.2)], .7, at(0, .5, 0), bevel=0)
+        with a.move(3.3 * k, .5):
+            a.lathe("White", [(1.3, 1.4), (1.7, 2.4), (1.7, 7.2), (1.2, 9.4), (.4, 10.9), (0, 11.1)], 14)
+            a.cyl("DeepPink", 1.8, .9, at(z=3), 14, bevel=.12)
+            a.cyl("NeonCyan", 1.76, .35, at(z=6.6), 14)
+            nozzle(a, 1.3, 1.5, z=.1, rim="NeonCyan")
+        with a.move(10.3 * k, .5, 0, rz=90):
+            a.slab("DeepPink", [(-1.6, 4), (0, 5.4), (1.9, 1.2), (1.5, -.6), (-1, .8)], .4)
+    with a.move(rz=90):
+        a.slab("DeepPink", [(1.6, 10.4), (4.6, 5.4), (5, 1.4), (3.6, 2.6), (1.6, 3.4)], .55)
+        a.slab("White", [(4.3, 5.9), (4.8, 5.2), (5.3, 1.2), (4.8, 1.6)], .7)
 
 
 @rocket("SolarFlare", (0, 0, 0, 1.4), (3.6, 1.2, 1.2, .8), (-3.6, 1.2, 1.2, .8), (0, -3.4, 1.2, .8))
@@ -229,34 +240,41 @@ def flare(a):
     nozzle(a, 1.5, 1.6, rim="NeonOrange")
 
 
-@rocket("CosmicBeast", (0, 0, .4, 1.5))
+@rocket("CosmicBeast", (0, 0, .4, 1.6))
 def beast(a):
-    # a hungry space dragon: jaws up
-    a.lathe("DeepGreen", [(1.4, 1.4), (2.6, 3), (3.3, 6.5), (3.3, 9.5), (2.8, 12.2)], 12)
-    a.lathe("Skin", [(1, 2), (2, 3.4), (2.6, 6.6), (2.6, 9.4), (2, 11.6)], 12, at(0, -1.05, 0, s=(.86, 1, 1)))
-    # upper and lower jaw
-    a.lathe("DeepGreen", [(2.9, 12), (3.3, 13.4), (2.7, 16.2), (1.4, 18.6), (0, 19.2)], 12, at(0, 1.0, .1, rx=-14, s=(1, .62, 1)))
-    a.lathe("DeepGreen", [(2.8, 12), (2.9, 13), (2.3, 15), (1, 16.8), (0, 17.1)], 12, at(0, -1.7, -.6, rx=17, s=(1, .45, 1)))
-    a.ball("NeonPink", 1.9, at(0, -.4, 13), 1)
+    # a hungry monster with bat wings and rocket fire for a tail
+    a.lathe("Green", [(1.7, 1.5), (3, 2.8), (4, 6), (4.2, 9.6), (3.8, 13), (2.7, 16), (1.3, 17.8), (0, 18.4)], 16)
+    a.lathe("Skin+", [(1.3, 2.2), (2.6, 3.6), (3.35, 6), (3, 8.4)], 14, at(0, -.95, 0, s=(.86, 1, 1)))
+    for z, w in ((3.9, 2.4), (5.3, 3), (6.7, 3)):
+        a.box("Green", w, .3, .3, at(0, -4.1 + abs(z - 6.4) * .18, z), .08)
+    # the mouth
+    a.ball("Black", 3, at(0, -1.7, 10.2, s=(1.08, .93, .56)), 3)
+    a.ball("DeepPink", 1.5, at(0, -3.3, 9.2, rx=16, s=(1.1, .72, .4)), 2)
     for i in range(7):
-        ang = math.radians(-20 + 220 / 6 * i)
-        a.cone("White", .36, 1.5, at(2.1 * math.cos(ang), .1 + .9 * math.sin(ang) * .6, 14.7 - abs(math.cos(ang)) * .8, rx=20), 5, 1)
-    for i in range(5):
-        ang = math.radians(200 + 35 * i)
-        a.cone("White", .34, 1.3, at(2 * math.cos(ang), -.9 + 1.2 * math.sin(ang) * .6, 14 - abs(math.cos(ang)), rx=-10), 5, 1)
-    for sx in (1, -1):
-        a.ball("NeonGold", .85, at(2.45 * sx, .2, 15.2 - .2), 2)
-        a.ball("Black", .42, at(3.05 * sx, -.15, 15.1, s=(.6, .8, 1.4)), 1)
-        a.tube("Cream", [(1.7 * sx, 2, 15.5), (3 * sx, 3, 17), (3.2 * sx, 2.9, 19.4), (2.6 * sx, 2.4, 21)], [.62, .5, .3, .05], 7)
-        a.slab("Skin", [(3 * sx, 9.8), (5.6 * sx, 11.8), (8 * sx, 9), (7.2 * sx, 7), (6.4 * sx, 7.8), (5.6 * sx, 5.2), (4.7 * sx, 6.6), (3 * sx, 4.6)], .4)
-        a.tube("DeepGreen", [(3 * sx, -.25, 9.6), (5.6 * sx, -.25, 11.7), (8 * sx, -.25, 9)], [.4, .32, .1], 6)
-    for k in range(6):
-        a.cone("Orange", .75 - .06 * k, 1.9, at(0, 2.7 - abs(k - 2) * .16, 3.4 + 1.6 * k, rx=-62), 4, 1)
-    with a.move(rz=90):
-        a.slab("Orange", [(1.6, 4), (4.2, 3.2), (5.2, .2), (3.6, 1), (1.6, 1.8)], .5)
-    for sx in (1, -1):
-        a.slab("Orange", [(1.7 * sx, 4.4), (4 * sx, 3), (4.8 * sx, 0), (3.2 * sx, 1), (1.7 * sx, 2)], .5)
-    nozzle(a, 1.5, 1.4, z=.2)
+        t = math.radians((i - 3) * 19)
+        a.cone("White", .5, 1.25 - .06 * abs(i - 3), at(3.15 * math.sin(t), -1.75 - 2.72 * math.cos(t), 11.5 - .07 * (i - 3) ** 2, rx=180), 5, 1)
+    for i in range(6):
+        t = math.radians((i - 2.5) * 19)
+        a.cone("White", .46, 1.05, at(3.1 * math.sin(t), -1.75 - 2.66 * math.cos(t), 8.75 + .07 * (i - 2.5) ** 2), 5, 1)
+    for k in (1, -1):
+        a.ball("White", 1.35, at(1.45 * k, -2.55, 14), 2)
+        a.ball("Black", .66, at(1.22 * k, -3.62, 14, s=(.9, .6, 1.2)), 2)
+        a.ball("White", .2, at(1.42 * k, -4.0, 14.4), 1)
+        a.box("DeepGreen", 2.7, .9, .75, at(1.5 * k, -3.05, 15, ry=-20 * k, rx=-10), .2)
+        a.tube("Cream", [(1.9 * k, .2, 15.6), (3.5 * k, .3, 17.1), (4.1 * k, .2, 19.2), (3.5 * k, -.2, 21.2)], [.85, .7, .45, .06], 8)
+        a.slab("Violet", [(3.6 * k, 12.4), (6.6 * k, 15.6), (11 * k, 12.4), (9.8 * k, 9.6), (8.6 * k, 10.4), (7.4 * k, 6.8), (5.9 * k, 8.2), (3.6 * k, 5.6)], .4, at(0, .8, 0))
+        a.tube("DeepViolet", [(3.4 * k, .8, 11.6), (6.6 * k, .7, 15.6), (11.2 * k, .8, 12.3)], [.5, .42, .12], 7)
+        a.tube("DeepViolet", [(6.6 * k, .7, 15.4), (7.4 * k, .7, 6.9)], [.3, .08], 6)
+        a.tube("DeepViolet", [(6.6 * k, .7, 15.4), (9.8 * k, .7, 9.7)], [.3, .08], 6)
+    for z, y, h in ((15.4, 2.9, 2), (12.8, 3.7, 2.7), (9.8, 4.1, 3), (6.8, 4.05, 2.6), (4.2, 3.4, 2)):
+        a.cone("Orange", .95, h, at(0, y - .3, z, rx=-68, s=(.55, 1, 1)), 4, 1)
+    for i, s in a.ring(3, 0, 30):
+        with s:
+            a.tube("Green", [(2.7, 0, 4.2), (4.6, 0, 3), (5, 0, 1)], [1.15, .95, .85], 9)
+            a.ball("DeepGreen", 1.3, at(5.4, 0, .6, s=(1.3, 1.15, .55)), 2)
+            for t in (-32, 0, 32):
+                a.cone("Cream", .36, 1.1, rot(z=0) @ at(5.4 + 1.25 * math.cos(math.radians(t)), 1.25 * math.sin(math.radians(t)), .45, rz=t, ry=98), 5, 1)
+    nozzle(a, 1.7, 1.6, z=.2)
 
 
 @rocket("QuantumX", (0, 0, .6, 1.6))
@@ -284,49 +302,58 @@ def quantum(a):
     nozzle(a, 1.7, 1.6, z=.4, mat="Navy", rim="NeonCyan")
 
 
-@rocket("DarkMatter", (0, 0, 1.4, 1.4))
+@rocket("DarkMatter", (0, 0, .5, 1.9))
 def dark(a):
-    a.ball("NeonViolet", 2.3, at(z=9.6), 2)
-    a.torus("NeonPink", 4.2, .16, at(z=9.6, rx=24, ry=12), 30, 6)
-    a.torus("NeonViolet", 5, .13, at(z=9.6, rx=-28, ry=18), 30, 6)
-    # shards orbiting the core form the hull
-    for i, s in a.ring(6, 0):
+    # a black hole caught between two halves of an obsidian ship
+    a.lathe("Black", [(1.9, 1.6), (3.1, 3.2), (3.4, 5.2), (2.3, 7)], 6, rot(z=30), angle=1)
+    a.lathe("Black", [(1.9, 13.4), (2.9, 15), (2.4, 18.4), (1.1, 23.2), (0, 27)], 6, rot(z=30), angle=1)
+    a.lathe("NeonViolet", [(1.7, 6.9), (1.9, 7.3), (1, 7.7)], 6, rot(z=30), angle=1)
+    a.lathe("NeonViolet", [(1, 12.7), (1.9, 13.1), (1.7, 13.5)], 6, rot(z=30), angle=1)
+    a.ball("Black", 2.15, at(z=10.2), 3)
+    a.torus("NeonWhite", 2.2, .16, at(z=10.2, rx=17, ry=10), 28, 6)
+    a.revolve("NeonPink", [(2.6, -.1), (3.9, -.13), (3.9, .13), (2.6, .1)], 32, at(z=10.2, rx=17, ry=10), 1)
+    a.revolve("NeonViolet", [(4.15, -.13), (6.1, -.06), (6.1, .06), (4.15, .13)], 32, at(z=10.2, rx=17, ry=10), 1)
+    a.revolve("Violet", [(6.35, -.05), (7.1, -.03), (7.1, .03), (6.35, .05)], 32, at(z=10.2, rx=17, ry=10), 1)
+    for i, s in a.ring(3, 0, 90):
         with s:
-            a.slab("Black", [(2.1, 14.8), (.5, 21 - (i % 2) * 2.2), (1.7, 13.8), (3.3, 9.8), (2.6, 5.4), (1.4, 2.4), (2.6, 3.4), (4, 7.6), (4.1, 11.2)], .9, bevel=.18)
+            a.slab("DeepViolet", [(2.4, 4.6), (4.6, 6.4), (5.5, 10.2), (4.6, 14), (2.2, 16.2), (2, 14.6), (3.7, 12.9), (4.4, 10.2), (3.7, 7.6), (2, 6)], .95, bevel=.2)
+            a.slab("NeonViolet", [(4.62, 6.3), (5.66, 10.2), (4.62, 14.1), (4.4, 14.1), (5.4, 10.2), (4.4, 6.3)], .3, bevel=0)
     for i, s in a.ring(3, 0, 30):
         with s:
-            a.slab("Black", [(3.4, 7.8), (6.4, 5.4), (7.4, -.4), (5.8, 2.6), (4.6, 3.4), (3, 4)], .6, bevel=.15)
-            a.slab("NeonViolet", [(6.5, 5.3), (6.8, 5), (7.7, -.6), (7.4, -.5)], .34, bevel=0)
-            a.crystal("Black", .55, 2.6, at(5.2, 0, 12.4, ry=14), 5)
-    a.crystal("Black", 1.5, 5.6, at(z=6.6, rx=180), 6)
-    a.lathe("DeepViolet", [(1.4, 1), (.9, 2.4), (.7, 3.4)], 6, angle=1)
-    a.crystal("NeonViolet", .55, 4.2, at(z=17.8), 6)
+            a.slab("Black", [(2.9, 6), (5.6, 4.8), (8, -.6), (6.4, 1), (4.6, 2), (2.6, 2.2)], .7, bevel=.18)
+            a.slab("NeonViolet", [(5.6, 4.9), (5.95, 4.7), (8.35, -.8), (7.95, -.6)], .36, bevel=0)
+            a.slab("NeonViolet", [(2.92, 15), (3.1, 15), (2.55, 18.5), (1.2, 23.3), (1.02, 23.3), (2.38, 18.5)], .26, bevel=0)
+            a.crystal("DeepViolet", .6, 3, at(4.5, 0, 17.4, ry=10), 5)
+            a.crystal("NeonPink", .34, 1.7, at(4.4, 0, 21.4, ry=14), 5)
+    nozzle(a, 1.9, 1.6, z=.3, mat="DeepViolet", rim="NeonViolet")
 
 
-@rocket("Infinity", (2.9, 0, .4, 1.1), (-2.9, 0, .4, 1.1))
+@rocket("Infinity", (0, 0, .3, 1.7), (5.5, 0, 1, .8), (-5.5, 0, 1, .8))
 def infinity(a):
-    # twin hulls tied by a vertical infinity loop
-    for sx in (1, -1):
-        with a.move(2.9 * sx):
-            a.lathe("White", [(1, 1.4), (1.5, 2.6), (1.6, 6), (1.3, 10), (.7, 13), (0, 15)], 12)
-            a.cyl("Gold", 1.68, .6, at(z=4), 12, bevel=.1)
-            a.lathe("Gold", [(.78, 12.7), (.4, 14.3), (0, 15.8)], 12)
-            nozzle(a, 1.15, 1.4, mat="DeepGold", rim="NeonGold")
-        a.slab("Gold", [(4.2 * sx, 6.4), (6.6 * sx, 3.4), (7 * sx, -.2), (5.6 * sx, 1.2), (4.2 * sx, 2)], .5)
-    pts, rad = [], []
-    for i in range(65):
-        t = 2 * math.pi * i / 64
-        d = 1 + math.sin(t) ** 2
-        # lemniscate standing upright, the crossing passes front-to-back
-        pts.append((4.3 * math.sin(t) * math.cos(t) / d * 1.5, -1.0 * math.sin(t) * (1 if True else 0), 13.2 + 8.6 * math.cos(t) / d))
-        rad.append(.62)
-    a.tube("NeonGold", pts, rad, 8)
-    a.ball("White", 1.75, at(z=9.4), 2)
-    a.ball("Window", 1.3, at(0, -.75, 9.7), 2)
-    a.torus("Gold", 1.85, .3, at(z=9.4), 20, 6)
-    for z in (4.3, 7.6):
-        a.box("Gold", 3.4, .8, .7, at(0, 0, z), .15)
-    a.crystal("NeonWhite", .6, 2.6, at(z=21.6), 6)
+    # two golden rings make the sign of infinity around the hull
+    a.lathe("White", [(1.7, 1.8), (2.4, 3.6), (2.55, 8.6), (2.2, 13.6), (1.45, 18)], 18)
+    a.lathe("Gold", [(1.52, 17.9), (.9, 21), (.25, 23.8), (0, 24.6)], 18)
+    a.cyl("Gold", 2.56, .7, at(z=3.4), 18, bevel=.12)
+    a.cyl("Gold", 2.3, .6, at(z=13.4), 18, bevel=.12)
+    a.cyl("NeonGold", 2.3, .25, at(z=14.4), 18)
+    for k in (1, -1):
+        with a.move(5.5 * k, 0, 8.6, rx=90):
+            a.torus("Gold", 3.9, .72, None, 32, 8)
+            a.torus("NeonGold", 3.18, .16, None, 32, 5)
+            a.cyl("Glass", 3.1, .16, at(z=-.08), 24)
+            a.slab("NeonWhite", star(4, .8, .24), .34, at(rx=90, y=.17), bevel=0)
+        with a.move(5.5 * k):
+            a.lathe("White", [(.8, 1.8), (1.15, 2.6), (1.1, 4.2), (.6, 5.2)], 12)
+            a.cyl("Gold", 1.2, .4, at(z=2.6), 12)
+            nozzle(a, .85, 1.2, z=.8, mat="DeepGold", rim="NeonGold")
+        a.slab("White", [(8.3 * k, 6.4), (10.6 * k, 4), (11.4 * k, -.4), (9.4 * k, 1.8), (6.6 * k, 4.2)], .6)
+        a.slab("Gold", [(10.5 * k, 4.1), (10.9 * k, 3.8), (11.8 * k, -.7), (11.3 * k, -.3)], .8, bevel=0)
+        a.torus("Gold", .5, .1, at(5.5 * k, 0, 13.3, rx=90), 12, 5)
+    with a.move(rz=90):
+        for k in (1, -1):
+            a.slab("Gold", [(2.2 * k, 6), (4.4 * k, 3.4), (4.9 * k, 0), (3.5 * k, .8), (2.2 * k, 2.4)], .6)
+    window(a, 1.05, 2.12, 11, "Gold", "Window+")
+    nozzle(a, 1.8, 1.7, z=.2, mat="DeepGold", rim="NeonGold")
 
 
 @rocket("UniverseOne", (0, 0, .2, 2), (4.6, 0, 1.4, 1), (-4.6, 0, 1.4, 1), (0, 4.6, 1.4, 1), (0, -4.6, 1.4, 1))
@@ -342,9 +369,9 @@ def universe(a):
     a.cyl("NeonCyan", 3.56, .35, at(z=12.4), 16)
     a.torus("Gold", 7, .34, at(z=11.4, rx=16, ry=8), 36, 6)
     a.torus("NeonCyan", 8.4, .16, at(z=11.4, rx=-14, ry=-10), 36, 6)
-    for (x, y, z, r, m) in ((6.7, 1.5, 10.8, 1.15, "Blue"), (-6.4, 2.6, 13.1, .9, "Orange"), (-2.6, -7.8, 13.4, .75, "Pink"), (4.4, 7, 9, .65, "NeonGreen")):
+    for (x, y, z, r, m) in ((6.6, -1.6, 9.9, 1.5, "Blue"), (-6.4, 2.6, 13.1, 1.25, "Orange"), (-2.6, -7.8, 13.4, 1, "Pink"), (4.4, 7, 9, .9, "Green")):
         a.ball(m, r, at(x, y, z), 2)
-    a.torus("Cream", 1.55, .16, at(-6.4, 2.6, 13.1, rx=24), 20, 5, squash=.4)
+    a.torus("Cream", 2.1, .24, at(-6.4, 2.6, 13.1, rx=24), 20, 5, squash=.4)
     for i, s in a.ring(4, 4.6):
         with s:
             a.lathe("White", [(1, 2.4), (1.3, 3.4), (1.2, 7), (.6, 9.4), (0, 10.8)], 12)
@@ -353,4 +380,5 @@ def universe(a):
             a.slab("White", [(1.1, 7), (4, 5), (5.8, 0), (4, 1.6), (1.1, 2.6)], .6)
             a.slab("Gold", [(3.9, 5.2), (4.3, 5), (6.2, -.2), (5.7, 0)], .74, bevel=0)
     nozzle(a, 2.2, 2.2, mat="DeepGold", rim="NeonGold")
-    a.cyl("Gold", 1.9, .4, at(0, -3.15, 15.2, rx=84), 5, angle=1)
+    a.slab("Gold", star(5, 1.7, .72), .5, at(0, -3.35, 15.4, rx=-7), bevel=.1)
+    a.slab("NeonWhite", star(5, .85, .36), .6, at(0, -3.4, 15.4, rx=-7), bevel=0)

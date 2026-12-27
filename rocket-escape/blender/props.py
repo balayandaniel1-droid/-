@@ -5,9 +5,8 @@ solid: collision boxes for the server map: (x, y, z of the bottom centre, sx, sy
 import math
 import random
 import bpy  # noqa: must come before mathutils
-from mathutils import noise, Vector
-import bmesh
-from kit import at, rot
+from mathutils import Vector
+from kit import at, rot, star
 
 PROPS = {}
 
@@ -20,29 +19,40 @@ def prop(*solid):
 
 
 def cap(a, mat, under, r, h, z, seg=11, m=None, spots=None, seed=0):
-    """Faceted mushroom cap like on the art reference."""
+    """Faceted mushroom cap like on the art reference: every facet has its own tint."""
     m = m or at(z=z)
-    a.lathe(mat, [(r * .97, 0), (r, h * .16), (r * .9, h * .48), (r * .62, h * .8), (r * .26, h * .97), (0, h)], seg, m, 1)
-    a.lathe(under, [(r * .2, -h * .1), (r * .95, -.02)], seg, m, 1)
+    a.facets([mat, mat + "+", mat + "-", mat], [(r * .97, 0), (r, h * .16), (r * .9, h * .48), (r * .62, h * .8), (0, h)], seg, m, seed)
+    a.facets([under, under + "-"], [(r * .2, -h * .12), (r * .95, 0), (r * .6, h * .12)], seg, m, seed)
     if spots:
         rnd = random.Random(seed)
         for i in range(7):
-            t, u = rnd.uniform(0, 360), rnd.uniform(.3, .72)
+            t, u = 360 / 7 * i + rnd.uniform(-16, 16), rnd.uniform(.3, .74)
             zz = h * math.sqrt(max(0, 1 - u * u)) * .93
-            a.lathe(spots, [(r * rnd.uniform(.06, .11), 0), (r * .05, r * .025)], 6, m @ rot(z=t) @ at(r * u, 0, zz, ry=math.degrees(math.atan2(u * h, r * .85))), 1)
+            q = r * rnd.uniform(.07, .13)
+            a.lathe(spots, [(q, -q * .4), (q * .7, q * .34)], 7, m @ rot(z=t) @ at(r * u, 0, zz, ry=math.degrees(math.atan2(u * h, r * .85))), 1)
 
 
 def stem(a, mat, r, h, bend=0, seg=8, foot=1.7):
-    a.lathe(mat, [(r * foot, 0), (r * 1.15, h * .12), (r * .8, h * .5), (r * .95, h * .85), (r * 1.3, h)], seg, at(), 1)
+    a.facets([mat, mat + "+", mat + "-"], [(r * foot, 0), (r * 1.15, h * .12), (r * .8, h * .5), (r * .95, h * .85), (r * 1.3, h)], seg, None, 5)
 
 
 # ------------------------------------------------------------------ EARTH
 @prop((0, 0, 0, 9, 9, 34))
 def MushroomGiant(a):
-    stem(a, "Stem", 4.2, 34)
-    a.rock("MoonDark", 6, at(3, -2, 1), 3, 1, .2, (1.3, 1, .7))
-    a.rock("Stem", 4.5, at(-5, 1, 1), 8, 1, .2, (1, 1.2, .6))
-    cap(a, "CapOrange", "DeepPink", 24, 13, 31, 12, spots="CapLight", seed=2)
+    stem(a, "Stem", 4.2, 34, seg=9)
+    for k, (x, y, r) in enumerate(((6, -2, 4), (-5, 3, 5), (1, 6, 3.4), (-2, -6, 3))):
+        a.rock("Stem-" if k % 2 else "Stem", r, at(x, y, 0), k + 3, 1, .2, (1.2, 1, .7))
+    cap(a, "CapOrange", "DeepPink", 24, 13, 31, 13, spots="CapLight+", seed=2)
+    cap(a, "CapOrange", "DeepPink", 8, 5, 13, 9, at(9.5, -5, 14, ry=10), spots="CapLight+", seed=4)
+    a.tube("Stem", [(3, -1.5, 8), (7, -3.6, 10), (9.4, -5, 15)], [1.8, 1.4, 1.2], 7, 1)
+
+
+@prop((0, 0, 0, 8, 8, 40))
+def MushroomPink(a):
+    stem(a, "Stem", 3.6, 44, seg=9)
+    a.rock("Stem", 5.4, at(-4, 2, 0), 4, 1, .2, (1.2, 1, .6))
+    cap(a, "CapPink", "Violet", 19, 14, 40, 12, spots="Pink+", seed=5)
+    cap(a, "CapPink", "Violet", 11, 6, 24, 10, at(-5, 2, 25, ry=-9), seed=8)
 
 
 @prop((0, 0, 0, 6, 6, 30))
@@ -65,21 +75,50 @@ def MushroomSmall(a):
 @prop()
 def GrassTuft(a):
     rnd = random.Random(4)
-    for i in range(9):
-        t, l = rnd.uniform(0, 360), rnd.uniform(1.6, 3)
-        a.lathe("Violet" if i % 3 else "NeonViolet", [(.2, 0), (.16, l * .5), (0, l)], 3, rot(z=t) @ at(rnd.uniform(.1, .9), 0, 0, ry=rnd.uniform(8, 34)), 1)
+    for i in range(8):
+        t, l = rnd.uniform(0, 360), rnd.uniform(1.2, 2.3)
+        a.lathe(("Grass-", "Grass", "DeepGreen+")[i % 3], [(.22, 0), (.18, l * .5), (0, l)], 3, rot(z=t) @ at(rnd.uniform(.1, .9), 0, 0, ry=rnd.uniform(8, 34)), 1)
+
+
+@prop()
+def Flowers(a):
+    rnd = random.Random(9)
+    for i, m in enumerate(("Pink", "Yellow", "White", "Pink+", "CapOrange", "White", "Violet+")):
+        x, y, h = rnd.uniform(-2.4, 2.4), rnd.uniform(-2.4, 2.4), rnd.uniform(.9, 1.7)
+        a.cyl("Grass--", .1, h, at(x, y), 4)
+        with a.move(x, y, h, rx=rnd.uniform(-20, 20), ry=rnd.uniform(-20, 20), rz=i * 30):
+            for k in range(5):
+                a.hull(m, [(.1, 0, -.08), (.1, 0, .1), (.5, .3, .1), (.5, -.3, .1), (.88, 0, .2), (.5, 0, 0)], rot(z=72 * k))
+            a.cone("Orange" if m == "Yellow" else "Yellow", .28, .24, at(z=.02), 6, 1)
+    for i in range(5):
+        a.cone("Grass-", .3, 1, at(rnd.uniform(-2, 2), rnd.uniform(-2, 2), 0, ry=rnd.uniform(-25, 25)), 3, 1)
+
+
+@prop()
+def Bush(a):
+    for k, (x, y, r) in enumerate(((0, 0, 2.6), (2.4, .6, 1.9), (-2.2, -.4, 2), (.4, -2, 1.7))):
+        a.facets(["DeepGreen+", "Grass-", "DeepGreen++", "Grass--"], [(r * .8, 0), (r, r * .5), (r * .74, r * 1.15), (0, r * 1.5)], 7, at(x, y, -.2, rz=k * 25), k, .08)
+    for x, y, z in ((1.2, -2.2, 2), (-1.7, -1.8, 1.9), (2.9, -.8, 1.9), (.1, -.9, 3.4)):
+        a.ball("Pink", .34, at(x, y, z), 1, 1)
+
+
+@prop((0, 0, 0, 2.4, 2.4, 14))
+def Tree(a):
+    a.facets(["Brown", "Brown-"], [(1.5, 0), (.9, 2.4), (.8, 9)], 6, None, 1)
+    for k, (x, y, z, r) in enumerate(((0, 0, 7.4, 6), (3.6, 1, 6.6, 3.8), (-3.4, -1.2, 7, 4), (.4, 0, 12, 4.4))):
+        a.facets(["Green", "Grass", "Green-", "Grass+"], [(r * .5, 0), (r, r * .42), (r * .92, r * .9), (r * .5, r * 1.35), (0, r * 1.5)], 8, at(x, y, z, rz=k * 20), k + 3, .07)
 
 
 @prop((0, 0, 0, 10, 10, 6))
 def RockBig(a):
-    a.rock("MoonDark", 6.4, at(z=1.4), 11, 2, .16, (1.15, 1, .85))
-    a.rock("Grey", 3.4, at(6, -3, .6), 12, 1, .2)
+    a.facets(["Rock", "Rock-", "Rock+"], [(6.6, -1), (7, 1.6), (5.2, 5), (2.4, 6.6), (0, 7)], 8, at(s=(1.15, 1, 1)), 11, .12)
+    a.facets(["Rock-", "Rock"], [(3.4, -1), (3.6, 1), (2.2, 3), (0, 3.8)], 7, at(6.6, -3, 0), 12, .12)
 
 
 @prop()
 def RockSmall(a):
-    a.rock("MoonDark", 1.7, at(z=.3), 21, 1, .2)
-    a.rock("Grey", 1, at(1.9, -.8, .2), 22, 1, .2)
+    a.facets(["Rock", "Rock-", "Rock+"], [(1.8, -.4), (1.9, .5), (1.2, 1.5), (0, 1.9)], 7, None, 21, .12)
+    a.facets(["Rock-", "Rock"], [(1, -.3), (1.1, .3), (.6, .9), (0, 1.1)], 6, at(2.1, -.8, 0), 22, .12)
 
 
 @prop()
@@ -92,26 +131,39 @@ def FloatingIsland(a):
             cap(a, "CapOrange", "DeepPink", 18, 10, 22, 10)
 
 
+@prop((0, 0, 0, 13, 13, 9))
+def DomeRib(a):
+    """One white rib of the open dome over the plaza: the foot stands at the origin, the top hangs over the centre (-Y)."""
+    n, R, H = 13, 100, 112
+    path = []
+    for i in range(n + 1):
+        t = math.pi / 2 * i / n
+        path.append((-R * (1 - math.cos(t)), H * math.sin(t)))
+    with a.move(rz=90):
+        for i in range(n):
+            (x0, z0), (x1, z1) = path[i], path[i + 1]
+            w0, w1 = 4.6 - 2.4 * i / n, 4.6 - 2.4 * (i + 1) / n
+            d = math.atan2(z1 - z0, x1 - x0)
+            nx, nz = math.sin(d), -math.cos(d)
+            for mat, k0, k1, t in (("White", -1, 1, 3.2), ("Light", 1, 1.35, 1.9), ("NeonCyan", 1.35, 1.6, 1)):
+                pts = [(x0 + nx * w0 * k0, z0 + nz * w0 * k0), (x0 + nx * w0 * k1, z0 + nz * w0 * k1), (x1 + nx * w1 * k1, z1 + nz * w1 * k1), (x1 + nx * w1 * k0, z1 + nz * w1 * k0)]
+                a.hull(mat, [(x, y * t, z) for x, z in pts for y in (1, -1)])
+            if i % 2 == 1:
+                a.box("Blue", 9 - 4 * i / n, 7.6, 1.6, at(x0, 0, z0, ry=90 - math.degrees(d)), .2)
+    a.lathe("Light", [(8.6, 0), (8.6, 2.4), (6.6, 3.6)], 8, rot(z=22.5), 1)
+    a.lathe("Blue", [(6.8, 3.4), (6.2, 8), (5, 9.4)], 8, rot(z=22.5), 1)
+    a.cyl("NeonCyan", 8.7, .5, at(z=1.4) @ rot(z=22.5), 8, angle=1)
+
+
 @prop()
-def SkyArch(a):
-    """One white rib of the spaceport's open dome: a quarter of a big hoop."""
-    R = 330
-    for off, w, m in ((0, 9, "White"), (0, 9.5, "NeonCyan")):
-        pts = []
-        for i in range(19):
-            t = math.radians(-2 + 94 * i / 18)
-            pts.append((R * math.cos(t), R * .62 * math.sin(t)))
-        k = .5 if m == "White" else .1
-        outer = [(x * (1 + 7 / R), z * (1 + 9 / R)) for x, z in pts]
-        inner = [(x * (1 - 7 / R), z * (1 - 9 / R)) for x, z in reversed(pts)]
-        if m == "White":
-            a.slab(m, outer + inner, 11, bevel=0, angle=1)
-        else:
-            i2 = [(x * (1 - 8.5 / R), z * (1 - 11 / R)) for x, z in reversed(pts)]
-            a.slab(m, [(x * (1 - 7 / R), z * (1 - 9 / R)) for x, z in pts] + i2, 5, bevel=0, angle=1)
-    for i in range(1, 9):
-        t = math.radians(94 * i / 9)
-        a.box("Navy", 4, 14, 16, at(R * math.cos(t), 0, R * .62 * math.sin(t) - 6, ry=-math.degrees(t)), 1)
+def DomeRing(a):
+    """The ring at the top of the dome."""
+    a.revolve("White", [(39, -2.4), (46, -2.4), (46, 2.4), (39, 2.4)], 32, None, 1)
+    a.revolve("Blue", [(45.8, -1.2), (47.4, -1.2), (47.4, 1.2), (45.8, 1.2)], 32, None, 1)
+    a.revolve("NeonCyan", [(39.6, -3.2), (43, -3.2), (43, -2.3), (39.6, -2.3)], 32, None, 1)
+    for i, s_ in a.ring(16, 47.4):
+        with s_:
+            a.ball("NeonGold", .9, None, 1)
 
 
 @prop((0, 0, 0, 26, 26, 14), (0, 0, 14, 12, 12, 64))
@@ -153,18 +205,38 @@ def Hangar(a):
     a.box("Yellow", 30, 1.4, .3, at(0, -21.4, 0), 0)
 
 
+def tank(a, main, trim):
+    a.lathe(main, [(1.4, 1.4), (2.8, 2.4), (3.1, 4), (3.1, 9.4), (2.7, 11.4), (1.4, 12.8), (0, 13.2)], 14)
+    for z in (4.2, 8.8):
+        a.cyl(trim, 3.22, .9, at(z=z), 14, bevel=.12)
+    for i, s in a.ring(4, 2.5, 45):
+        with s:
+            a.box("Dark", .7, .7, 4, bevel=.05)
+    a.cyl("Metal", .8, .8, at(z=12.8), 8)
+    a.tube("Metal", [(2.8, 0, 10), (4, 0, 10), (4, 0, .4)], .36, 6)
+    a.slab(trim, star(4, 1.1, .4), .3, at(0, -3.1, 6.9), bevel=0)
+
+
 def shop_base(a, main, accent, neon):
-    a.box("Light", 30, 24, 2, bevel=.4)
-    a.lathe(main, [(11, 2), (12, 4), (12, 12), (10.5, 14)], 8, rot(z=22.5), 1)
-    a.lathe(accent, [(14.5, 13.4), (15, 15), (11, 17.5), (6, 18.4)], 8, rot(z=22.5), 1)
-    a.cyl(neon, 14.7, .6, at(z=13.2) @ rot(z=22.5), 8, angle=1)
-    a.box("Navy", 11, 2, 8.4, at(0, -10.6, 2), .3)
-    a.box("Window", 9, 2.4, 5, at(0, -10.6, 5), .2)
-    a.box(accent, 13, 5, 3.4, at(0, -13, 2), .4)
-    a.box("White", 13.8, 5.8, .7, at(0, -13, 5.4), .2)
-    for sx in (1, -1):
-        a.cyl("White", .8, 11.4, at(11 * sx, -9.5, 2), 8)
-        a.ball(neon, 1.2, at(11 * sx, -9.5, 14), 1)
+    a.box("Light", 31, 25, 1.4, bevel=.3)
+    a.box(accent, 29, 23, 2, bevel=.3)
+    a.lathe(main, [(11.6, 2), (12.4, 4), (12.4, 11.4), (11.4, 13.6)], 8, rot(z=22.5), 1)
+    a.cyl(accent + "-", 12.7, 1.6, at(z=2) @ rot(z=22.5), 8, angle=1)
+    a.facets([accent, accent + "+", accent, accent + "-"], [(15, 13.2), (15.4, 14.8), (11, 17.4), (5.6, 18.6)], 16, None, 3)
+    a.cyl(neon, 14.9, .6, at(z=13) @ rot(z=11.25), 16, angle=1)
+    # counter with a striped awning
+    a.box("Navy", 12, 2, 8, at(0, -11, 2), .3)
+    a.box("Window", 10, 2.4, 4.6, at(0, -11, 5), .2)
+    a.box(accent, 14, 5, 3.2, at(0, -13.6, 1.6), .4)
+    a.box("White", 15, 5.8, .8, at(0, -13.6, 4.7), .2)
+    for i in range(9):
+        a.hull("White" if i % 2 else accent, [(-9 + 2 * i + dx, y, z + dz) for dx in (0, 2) for y, z in ((-10.6, 13.2), (-18.4, 10)) for dz in (0, .5)])
+        a.lathe("White" if i % 2 else accent, [(0, -1), (1, 0)], 8, at(-8 + 2 * i, -18.35, 10.1, s=(1, .16, 1)), 1)
+    for k in (1, -1):
+        a.cyl("White", .5, 9, at(8.4 * k, -17.6, 1), 8)
+        a.box("White", 1.4, 1.4, 1, at(8.4 * k, -17.6, .6), .1)
+        a.box("Window", .6, 6, 4.4, at(12 * k, 0, 6), .2)
+        a.box("White", .5, 7, .6, at(12.1 * k, 0, 5.4), .1)
 
 
 @prop((0, 1, 0, 24, 22, 16), (0, -13, 0, 13, 5, 6))
@@ -208,53 +280,123 @@ def gear(a, mat, hub, r, t):
     a.cyl("NeonCyan", r * .2, t * 1.3, at(z=-t * .65), 10)
 
 
-@prop((0, 0, 0, 5, 4, 5.5))
+def kiosk(a, main):
+    a.box("Dark", 6.4, 5.4, .9, bevel=.25)
+    a.box(main, 5.6, 4.6, 1.2, bevel=.2)
+    a.slab("White", [(-1.8, 1), (2, 1), (2, 5.4), (-.2, 6.4), (-1.8, 4)], 4.6, at(rz=90), bevel=.25)
+    for k in (1, -1):
+        a.slab(main, [(-2.1, 1), (2.2, 1), (2.2, 5.6), (-.2, 6.8), (-2.1, 4.2)], .6, at(2.5 * k, 0, 0, rz=90), bevel=.12)
+    with a.move(0, -1.02, 5.12, rx=36.5):
+        a.box("Navy", 4.1, 2.8, .3, None, .1)
+        a.box("NeonCyan", 3.6, 2.2, .14, at(z=.24), 0)
+        a.box("White", 2, .3, .06, at(0, .5, .37), 0)
+        a.box("White", 2.8, .3, .06, at(0, -.1, .37), 0)
+    a.box("Dark", 4, .6, 1.4, at(0, -2, 2), .15)
+    for x, m in ((-1.2, "NeonGreen"), (0, "NeonGold"), (1.2, "NeonRed")):
+        a.cyl(m, .42, .3, at(x, -2.2, 2.7, rx=90), 10)
+    a.cyl("Metal", .5, 2.4, at(0, 1, 5.6), 8)
+    a.cyl(main, 1.6, .5, at(0, 1, 7.9), 12, bevel=.1)
+    a.cyl("NeonCyan", 1.3, .16, at(0, 1, 8.36), 12)
+
+
+@prop((0, 0, 0, 6, 5, 7))
 def Terminal(a):
-    a.box("Dark", 5, 4, .8, bevel=.2)
-    a.slab("White", [(-1.6, .8), (1.8, .8), (1.8, 4.6), (-.4, 5.2), (-1.6, 3.4)], 3.6, at(rz=90), bevel=.2)
-    a.box("Navy", 3.2, 2.1, .24, at(0, -.72, 4.05, rx=30), .08)
-    a.box("NeonCyan", 2.7, 1.6, .1, at(0, -.78, 4.27, rx=30), 0)
-    a.box("Blue", 3.8, .5, 1, at(0, -1.7, 1.2), .1)
-    for x, m in ((-1.1, "NeonGreen"), (0, "NeonGold"), (1.1, "NeonRed")):
-        a.cyl(m, .3, .2, at(x, -1.9, 1.7, rx=90), 8)
-    for sx in (1, -1):
-        a.tube("Metal", [(sx * 1.7, 1.2, 4), (sx * 1.7, 1.3, 7)], .14, 6)
-    a.box("Glass", 4.4, .16, 2.4, at(0, 1.3, 6.6), 0)
+    kiosk(a, "Violet")
+    with a.move(0, 1, 11.4, rx=90):
+        a.torus("White", 1.5, .3, at(-1, 0, 0), 14, 6)
+        a.torus("White", 1.5, .3, at(1, 0, 0), 14, 6)
 
 
-@prop()
+@prop((0, 0, 0, 6, 5, 7))
+def TerminalRockets(a):
+    kiosk(a, "Red")
+    with a.move(0, 1, 8.6, s=.34):
+        a.lathe("White", [(1.75, 1.7), (2.7, 3.4), (3.3, 6.2), (3.3, 8.6), (2.8, 11.2), (2.1, 13)], 14)
+        a.lathe("Red", [(2.24, 12.9), (1.95, 14.2), (1.15, 16), (0, 17.4)], 14)
+        a.ball("Window", 1.5, at(0, -2.7, 8.6, s=(1, .5, 1)), 2)
+        for i, s in a.ring(3, 0, 30):
+            with s:
+                a.slab("Red", [(2.5, 6), (4.5, 3.6), (5, 0), (4, .1), (3.2, 1.6), (2.1, 2.1)], 1)
+
+
+@prop((0, 0, 0, 6, 5, 7))
+def TerminalUpgrades(a):
+    kiosk(a, "Blue")
+    with a.move(0, 1.5, 11.8, rx=90):
+        gear(a, "Yellow", "Dark", 2.9, 1.1)
+
+
+@prop((0, 0, 0, 6, 5, 7))
+def TerminalBase(a):
+    kiosk(a, "Green")
+    with a.move(0, 1, 9):
+        a.box("White", 3.4, 2.4, 2.4, None, .12)
+        a.slab("Red", [(-2.4, 2.2), (2.4, 2.2), (0, 4.6)], 3, bevel=.12)
+        a.box("Blue", 1, .4, 1.6, at(0, -1.2, 0), .05)
+
+
+@prop((0, 0, 0, 25, 25, 2.2), (0, 0, 0, 33, 14, 2.2), (0, 0, 0, 14, 33, 2.2))
 def LaunchPad(a):
-    a.cyl("Dark", 17, 1.2, at(), 16, bevel=.3, angle=1)
-    a.cyl("Light", 15, 1.6, at(), 16, bevel=.3, angle=1)
-    a.cyl("Navy", 9, 1.8, at(), 16, angle=1)
-    a.torus("NeonCyan", 9.3, .35, at(z=1.7), 24, 5)
-    for i, s in a.ring(8, 12.2):
+    """Studded platform with a flame pit, steps on four sides."""
+    turn = rot(z=22.5)
+    a.cyl("Dark", 18, 1.5, turn, 8, bevel=.3, angle=1)
+    a.cyl("Metal", 16.8, 2.2, turn, 8, bevel=.35, angle=1)
+    a.cyl("Dark-", 8.6, 2.32, None, 20, angle=1)
+    a.revolve("NeonCyan", [(8.6, 1.9), (9.2, 1.9), (9.2, 2.42), (8.6, 2.42)], 24, None, 1)
+    for i in range(16):
+        a.wedge("Yellow" if i % 2 else "Black", 9.6, 11.2, i * 22.5, i * 22.5 + 22.5, 2, 2.34)
+    for x in range(-5, 6):
+        for y in range(-5, 6):
+            px, py = x * 2.8, y * 2.8
+            if 12.2 < math.hypot(px, py) < 15.6 and max(abs(px), abs(py)) < 15 and abs(px) + abs(py) < 20.6:
+                a.cyl("Metal+", .72, .4, at(px, py, 2.1), 8)
+    for i, s in a.ring(4, 0, 0):
         with s:
-            a.box("Yellow" if i % 2 else "Dark", 3.6, 2.2, .14, at(0, 0, 1.6), 0)
-    for i, s in a.ring(4, 15.8, 45):
+            a.box("Light", 3, 9, .8, at(18.4), .1)
+            a.box("Light", 2.6, 9, 1.5, at(17), .1)
+            a.box("Yellow", .5, 9, .1, at(19.6, 0, .78), 0)
+    for i, s in a.ring(4, 16.4, 45):
         with s:
-            a.box("Grey", 3.4, 3.4, 2.6, bevel=.3)
-            a.ball("NeonOrange", .8, at(z=3), 1)
+            a.box("Dark", 3.2, 3.2, 3, bevel=.3)
+            a.box("Yellow", 3.4, 3.4, .7, at(z=1.6), .1)
+            a.cyl("NeonOrange", .9, 1, at(z=3), 8, .7)
+    for i, s in a.ring(4, 6.6, 45):
+        with s:
+            a.slab("Orange", [(-1.6, 2.2), (1.4, 2.2), (1, 4.2), (-.6, 5)], 1.4, bevel=.12)
 
 
-@prop((0, 0, 0, 7, 7, 34))
+@prop((0, 0, 0, 10, 10, 46))
 def Gantry(a):
-    for x in (-3, 3):
-        for y in (-3, 3):
-            a.box("Red", .8, .8, 32, at(x, y, 0), .1)
-    for k in range(5):
-        z = 1 + k * 6.4
-        for sx, sy, w, d in ((0, 3, 6, .5), (0, -3, 6, .5), (3, 0, .5, 6), (-3, 0, .5, 6)):
-            a.box("White", w, d, .5, at(sx, sy, z), 0)
-        for y in (3, -3):
-            a.tube("White", [(-3, y, z), (3, y, z + 6.4)], .24, 4, 1)
-    a.box("Red", 7.6, 7.6, 1, at(z=32), .2)
-    a.box("Grey", 12, 2, 1.2, at(-6.5, 0, 14), .2)
-    a.box("Yellow", 1.4, 2.8, 2, at(-12.4, 0, 13.6), .2)
-    a.box("Grey", 10, 2, 1.2, at(-6, 0, 24), .2)
-    a.tube("Dark", [(-1, -3.6, 30), (-6, -3.6, 21), (-11, -2, 15)], .35, 6)
-    a.cyl("Metal", .3, 7, at(z=33), 6)
-    a.ball("NeonRed", .9, at(z=40.4), 1)
+    """Service tower; the arms reach out along +X."""
+    a.box("Dark", 12, 12, 1.6, bevel=.3)
+    for x in (-4, 4):
+        for y in (-4, 4):
+            a.box("Red", 1.1, 1.1, 43, at(x, y, 1), .12)
+    for k in range(6):
+        z = 1.6 + k * 7
+        for sx, sy, w, d in ((0, 4, 8, .6), (0, -4, 8, .6), (4, 0, .6, 8), (-4, 0, .6, 8)):
+            a.box("White", w, d, .7, at(sx, sy, z + 6), 0)
+        for y in (4, -4):
+            a.tube("White", [(-4, y, z), (4, y, z + 6.4)], .3, 4, 1)
+        for x in (4, -4):
+            a.tube("White", [(x, 4, z), (x, -4, z + 6.4)], .3, 4, 1)
+    for z in (15, 29, 43.4):
+        a.box("Metal", 10.4, 10.4, .8, at(z=z), .1)
+        for sx, sy, w, d in ((0, 5, 10.4, .3), (0, -5, 10.4, .3), (-5, 0, .3, 10.4)):
+            a.box("Yellow", w, d, .4, at(sx, sy, z + 3), 0)
+            a.box("Yellow", .4, .4, 3, at(sx + (w > d) * 4.8, sy + (d > w) * 4.8, z + .4), 0)
+    for z, l in ((16, 8.5), (30, 7.5)):
+        a.box("Light", l, 2.6, .8, at(4.6 + l / 2, 0, z), .1)
+        for y in (1.2, -1.2):
+            a.box("Yellow", l, .3, .4, at(4.6 + l / 2, y, z + 2.6), 0)
+        a.box("Orange", 1.6, 3.6, 3, at(4.8 + l, 0, z - .6), .25)
+    a.tube("Dark", [(4, 3, 40), (8, 3, 33), (11, 1.6, 31.6)], .42, 6)
+    a.tube("Dark", [(4, -3, 26), (8, -3, 20), (12, -1.6, 17.8)], .42, 6)
+    a.box("Red", 15, 1.6, 1.6, at(4.5, 0, 45), .15)
+    a.cyl("Dark", .2, 4, at(11, 0, 41.2), 5)
+    a.box("Yellow", 1.4, 1.4, 1.2, at(11, 0, 40), .15)
+    a.cyl("Metal", .3, 6, at(-3.4, 0, 44), 6)
+    a.ball("NeonRed", 1, at(-3.4, 0, 50.6), 1)
 
 
 @prop((0, 0, 0, 8, 8, 10))
@@ -285,14 +427,47 @@ def Crate(a):
     a.box("White", 2, 4.16, 1.6, at(z=1.2), .05)
 
 
-@prop((0, 0, 0, 5, 5, 12))
+@prop((0, 0, 0, 6, 6, 13))
 def FuelTank(a):
-    a.lathe("White", [(1, 1.4), (2.4, 2.2), (2.6, 4), (2.6, 8.4), (2.2, 10.6), (0, 11.8)], 12)
-    a.cyl("Orange", 2.7, 1, at(z=4.4), 12)
-    a.cyl("Orange", 2.7, .5, at(z=7.6), 12)
-    for i, s in a.ring(3, 2, 30):
-        with s:
-            a.box("Dark", .6, .6, 3, bevel=.05)
+    tank(a, "Orange", "White")
+
+
+@prop((0, 0, 0, 6, 6, 13))
+def FuelTankGrey(a):
+    tank(a, "Metal", "Yellow")
+
+
+@prop((0, 0, 0, 7, 5, 4))
+def Tyres(a):
+    """Two stacks of tyres and a pair of barrels."""
+    for x, y, n in ((-1.8, 0, 3), (1.9, .5, 2)):
+        for k in range(n):
+            a.torus("Black" if k % 2 else "Dark", 1.25, .62, at(x + k * .1, y, .6 + 1.15 * k), 12, 6, 1)
+    a.torus("Black", 1.25, .62, at(.3, -2.4, 1.2, rx=62), 12, 6, 1)
+
+
+@prop((0, 0, 0, 5, 3, 4))
+def Barrels(a):
+    for x, y, m in ((-1.5, 0, "Red"), (1.5, .3, "Blue"), (0, -2.3, "Yellow")):
+        with a.move(x, y):
+            a.cyl(m, 1.3, 3.6, None, 10, bevel=.15, angle=1)
+            for z in (.9, 2.3):
+                a.cyl("White", 1.38, .35, at(z=z), 10, angle=1)
+            a.cyl("Dark", 1, .2, at(z=3.5), 10, angle=1)
+
+
+@prop((0, 0, 0, 9, 6, 8))
+def Crates(a):
+    for x, y, z, r, m in ((-2.2, 0, 0, 4, "Orange"), (2.4, .4, 8, 4, "Blue"), (-1.6, .2, -6, 3.4, "Yellow")):
+        zz = 4.05 if m == "Yellow" else 0
+        with a.move(x, y, zz, rz=z):
+            a.box(m, r, r, r, None, .15)
+            for k in (1, -1):
+                a.box("White", r + .24, .6, r * .16, at(0, k * (r / 2 - .2), r * .42), 0)
+                a.box("White", .6, r + .24, r * .16, at(k * (r / 2 - .2), 0, r * .42), 0)
+            for i, s in a.ring(4, r / 2 * 1.414 - .3, 45):
+                with s:
+                    a.box("Dark", .7, .7, r + .1, rot(z=45), 0)
 
 
 @prop((0, 0, 0, 24, 3, 19))
@@ -374,6 +549,86 @@ def Fence(a):
         a.box("Blue", 10.6, .4, .5, at(0, 0, z), .08)
 
 
+@prop()
+def BaseFloor(a):
+    """Site of a personal base, 96 x 96. The rocket stands at y = -6, players appear at y = 36 and look along -Y."""
+    c = 48
+    edge = [(-c + 10, -c), (c - 10, -c), (c, -c + 10), (c, c - 10), (c - 10, c), (-c + 10, c), (-c, c - 10), (-c, -c + 10)]
+    k = .955
+    a.plate("Blue", edge, -5, .34)
+    a.plate("NeonCyan", [(x * 1.006, y * 1.006) for x, y in edge], -1.2, -.6)
+    rnd = random.Random(2)
+    size = 9.17
+    lim = c * k
+    for i in range(-5, 5):
+        for j in range(-5, 5):
+            x0, x1, y0, y1 = i * size, i * size + size, j * size, j * size + size
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            mat = rnd.choice(("Light", "Light+", "Light", "Light-"))
+            pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            if i in (-5, 4) and j in (-5, 4):
+                fx, fy = (x0 if i < 0 else x1), (y0 if j < 0 else y1)
+                pts = [p for p in pts if p != (fx, fy)]
+                pts = [pts[0], pts[1], pts[2]]
+            a.plate(mat, pts, -.4, .5)
+    # yellow way from the player to the rocket
+    a.box("Yellow", 13, 25, .62, at(0, 24.4), 0)
+    for y in (16, 23, 30):
+        a.plate("White", [(-4.4, y + 2.4), (0, y - 1.8), (4.4, y + 2.4), (4.4, y + 4.4), (0, y + .2), (-4.4, y + 4.4)], .3, .7)
+    a.cyl("Blue", 7.4, .74, at(0, 36), 24, angle=1)
+    a.cyl("White", 6.4, .8, at(0, 36), 24, angle=1)
+    a.plate("Blue", [(x, y + 36) for x, y in star(5, 4.6, 2)], .3, .88)
+    # danger zone around the pad
+    for i in range(28):
+        a.wedge("Yellow" if i % 2 else "Black", 21.6, 24, i * 360 / 28, (i + 1) * 360 / 28, 0, .66, at(0, -6))
+    a.cyl("Grey", 21.8, .6, at(0, -6), 28, angle=1)
+    # way out to the plaza
+    a.box("Yellow", 13, 17, .6, at(0, -38.6), 0)
+    for y in (-34, -41):
+        a.plate("White", [(-4.4, y + 2), (0, y - 2.2), (4.4, y + 2), (4.4, y + 4), (0, y - .2), (-4.4, y + 4)], .3, .68)
+
+
+@prop()
+def RoadTile(a):
+    """Sixteen studs of the road between the plaza and a base."""
+    a.box("Blue", 18, 16, 1.4, at(z=-1), 0)
+    for i in range(4):
+        for j, x in enumerate((-5.4, 0, 5.4)):
+            a.box(("White", "Light+", "Sky+")[(i + j) % 3], 5, 3.6, .5, at(x, -6 + 4 * i), 0)
+    for x in (-8.5, 8.5):
+        a.box("NeonCyan", .5, 16, .6, at(x), 0)
+
+
+@prop()
+def GuideArrow(a):
+    a.slab("NeonGold", [(-1.4, 7), (1.4, 7), (1.4, 3.4), (3.4, 3.4), (0, 0), (-3.4, 3.4), (-1.4, 3.4)], 1.3, bevel=0)
+    a.slab("White", [(-1.9, 7.5), (1.9, 7.5), (1.9, 3.9), (4.5, 3.9), (0, -.7), (-4.5, 3.9), (-1.9, 3.9)], .8, bevel=0)
+
+
+@prop((0, 0, 0, 16, 16, 40))
+def Lighthouse(a):
+    a.rock("Rock", 17, at(z=-1), 3, 1, .16, (1.2, 1.1, .5))
+    a.rock("Rock-", 11, at(11, -5, -2), 8, 1, .2, (1.1, 1, .5))
+    for k in range(5):
+        r0, r1 = 7 - k * .7, 6.3 - k * .7
+        a.lathe("White" if k % 2 else "Red", [(r0, 6 + k * 7), (r1, 13 + k * 7)], 12, None, 1)
+    a.cyl("Dark", 5.2, 1.4, at(z=41), 12, bevel=.2, angle=1)
+    a.cyl("NeonGold", 2.6, 5, at(z=42.4), 8, angle=1)
+    a.cyl("Glass", 3.4, 5, at(z=42.4), 12, angle=1)
+    a.cone("Red", 5, 5, at(z=47.4), 12, 1)
+    a.box("Brown", 3, 1, 5.4, at(0, -6.6, 6), .1)
+
+
+@prop()
+def SailBoat(a):
+    for sign, mat in ((1, "Orange"),):
+        a.hull(mat, [(0, -9, 3.4), (-3.4, -2, 3.2), (3.4, -2, 3.2), (-3, 6, 3), (3, 6, 3), (0, -6, -.4), (-1.6, 0, -.8), (1.6, 0, -.8), (-1.6, 5, -.6), (1.6, 5, -.6)])
+    a.hull("White", [(0, -9.4, 3.9), (-3.7, -2, 3.7), (3.7, -2, 3.7), (-3.3, 6.2, 3.5), (3.3, 6.2, 3.5), (0, -9.4, 3.3), (-3.7, -2, 3.1), (3.7, -2, 3.1), (-3.3, 6.2, 2.9), (3.3, 6.2, 2.9)])
+    a.cyl("Brown", .3, 18, at(0, -.6, 3), 6)
+    a.slab("White", [(-.6, 5), (-6.6, 5.6), (-.6, 20)], .3, at(0, -.4, 0, rz=-70), bevel=0)
+    a.slab("Sky", [(.6, 5.6), (6, 6), (.6, 18)], .3, at(0, -.8, 0, rz=-70), bevel=0)
+
+
 # ------------------------------------------------------------------ MOON
 @prop((0, 0, 0, 25, 25, 12))
 def MoonDome(a):
@@ -433,9 +688,8 @@ def SolarPanel(a):
 def CraterRim(a):
     rnd = random.Random(8)
     n = 18
-    a.lathe("MoonDark", [(12, .25), (9, .3), (0, .32)], n, at(), 1, caps=False)
-    prof = [(12, .2), (15, 3.2), (17.4, 3.6), (22, .6), (24, -.6)]
-    a.lathe("Moon", prof, n, at(), 1, caps=False)
+    a.cyl("MoonDark", 12.4, .35, at(z=-.05), n, angle=1)
+    a.revolve("Moon", [(12, 0), (15, 3.2), (17.4, 3.6), (22, .6), (24, 0)], n, angle=1)
     for i in range(9):
         a.rock("Moon", rnd.uniform(1, 2.6), rot(z=40 * i + rnd.uniform(0, 20)) @ at(rnd.uniform(15, 19), 0, 2.4), i, 1, .2)
 
@@ -464,21 +718,14 @@ def mesa(a, r, h, seed, mats=("MarsDark", "Mars", "MarsLight", "Mars")):
     layers = [(1.25, .22), (1.02, .3), (.92, .16), (.98, .32)]
     for (k, dh), m in zip(layers, mats):
         zz = z + dh * h
-        bm = bmesh.new()
-        lo, hi = [], []
+        pts = []
         for i in range(n):
             t = 2 * math.pi * i / n
             q = r * k * ang[i] * rnd.uniform(.95, 1.05)
-            lo.append(bm.verts.new((q * math.cos(t), q * math.sin(t), z)))
+            pts.append((q * math.cos(t), q * math.sin(t), z))
             q *= .9
-            hi.append(bm.verts.new((q * math.cos(t), q * math.sin(t), zz + rnd.uniform(-.03, .03) * h)))
-        for i in range(n):
-            j = (i + 1) % n
-            bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
-        c = bm.verts.new((0, 0, zz + .02 * h))
-        for i in range(n):
-            bm.faces.new((hi[i], hi[(i + 1) % n], c))
-        a._add(bm, m, None, 1)
+            pts.append((q * math.cos(t), q * math.sin(t), zz + rnd.uniform(-.03, .03) * h))
+        a.hull(m, pts)
         z = zz
 
 
@@ -850,73 +1097,6 @@ def Satellite(a):
 
 
 # ------------------------------------------------------------------ PLANETS (radius 10)
-def planet(a, mats, seed, scale=.16, levels=(.05,), amp=.5, sub=4):
-    """Low-poly sphere split into colour bands by noise height."""
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=10)
-    off = Vector((seed * 13.1, seed * 7.7, seed * 3.3))
-    h = {}
-    for v in bm.verts:
-        n = noise.fractal(v.co * scale + off, .7, 2.1, 4)
-        h[v] = n
-    bands = [bmesh.new() for _ in mats]
-    for f in bm.faces:
-        n = sum(h[v] for v in f.verts) / 3
-        k = sum(n > l for l in levels)
-        k = min(k, len(mats) - 1)
-        vs = []
-        for v in f.verts:
-            c = v.co.normalized() * (10 + (amp * max(0, h[v] - levels[0] + .1) if k else 0))
-            vs.append(bands[k].verts.new(c))
-        bands[k].faces.new(vs)
-    bm.free()
-    for b, m in zip(bands, mats):
-        bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=1e-4)
-        if b.faces:
-            a._add(b, m, None, 1)
-
-
-@prop()
-def PlanetEarth(a):
-    planet(a, ("Blue", "Green", "DeepGreen"), 1, levels=(.08, .42), amp=.9)
-    for x, y, z, rz in ((3, -9.8, 4, 0), (-6, -8.4, -3, 30), (7, -7, -5, -40), (-4, -7.4, 7.4, 20), (0, 10.4, 2, 0), (9, 5, 3, 60)):
-        d = Vector((x, y, z)).normalized()
-        a.ball("White", 1.7, at(*(d * 10.7), rz=math.degrees(math.atan2(y, x)), s=(.4, 1.5, .55)), 1, 1)
-
-
-@prop()
-def PlanetMoon(a):
-    planet(a, ("MoonDark", "Moon", "Light"), 4, .2, (-.12, .4), .5)
-
-
-@prop()
-def PlanetMars(a):
-    planet(a, ("MarsDark", "Mars", "MarsLight"), 6, .17, (-.1, .32), .7)
-    for z in (9.6, -9.6):
-        a.ball("Cream", 2.6, at(0, 0, z, s=(1, 1, .3)), 1, 1)
-
-
-@prop()
-def PlanetCrystal(a):
-    planet(a, ("DeepViolet", "Violet", "CapPink"), 8, .2, (0, .36), .8)
-    rnd = random.Random(3)
-    for i in range(16):
-        a.crystal("NeonCyan" if i % 2 else "NeonPink", .7, rnd.uniform(2, 3.8), rot(x=rnd.uniform(0, 360), z=rnd.uniform(0, 360)) @ at(z=9.4), 5)
-
-
-@prop()
-def PlanetIce(a):
-    planet(a, ("IceDeep", "Ice", "Snow"), 9, .19, (-.08, .2), .8)
-    a.torus("Ice", 14.6, 1.3, at(rx=16, ry=10, s=(1, 1, .12)), 34, 6, 1)
-
-
-@prop()
-def PlanetGolden(a):
-    planet(a, ("DeepGold", "Gold", "White"), 12, .21, (-.05, .42), .8)
-    a.torus("NeonGold", 14, .35, at(rx=20), 40, 6)
-    a.torus("White", 16, .7, at(rx=20, s=(1, 1, .2)), 40, 6, 1)
-
-
 @prop()
 def Sun(a):
     a.ball("NeonGold", 10, sub=3, angle=1)

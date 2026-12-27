@@ -2,7 +2,7 @@
 import math
 import bpy
 from mathutils import Vector
-from kit import PALETTE
+from kit import look
 
 
 def srgb(h):
@@ -14,7 +14,7 @@ def material(name, color=None, mat=None, alpha=None):
     key = f"{name}_{color}_{mat}_{alpha}"
     if key in bpy.data.materials:
         return bpy.data.materials[key]
-    hx, rm, tr = PALETTE.get(name, ("FFFFFF", "SmoothPlastic", 0))
+    hx, rm, tr = ("FFFFFF", "SmoothPlastic", 0) if name in ("part", "vertex") else look(name)
     hx, rm, tr = color or hx, mat or rm, tr if alpha is None else alpha
     m = bpy.data.materials.new(key)
     m.use_nodes = True
@@ -25,7 +25,13 @@ def material(name, color=None, mat=None, alpha=None):
     b.inputs["Specular IOR Level"].default_value = .25
     if rm == "Neon":
         b.inputs["Emission Color"].default_value = c
-        b.inputs["Emission Strength"].default_value = 1.6
+        b.inputs["Emission Strength"].default_value = 1.6 if name != "vertex" else 1
+    if name == "vertex":  # colours are painted on the mesh
+        a = m.node_tree.nodes.new("ShaderNodeVertexColor")
+        a.layer_name = "Paint"
+        m.node_tree.links.new(a.outputs[0], b.inputs["Emission Color" if rm == "Neon" else "Base Color"])
+        if rm == "Neon":
+            b.inputs["Base Color"].default_value = (0, 0, 0, 1)
     if tr > 0:
         b.inputs["Alpha"].default_value = 1 - tr
         b.inputs["Roughness"].default_value = .1
