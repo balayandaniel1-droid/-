@@ -55,7 +55,7 @@ local function build(parent: Frame): () -> ()
 			position = UDim2.new(0, x, 0, if compact then 62 else 106),
 			size = UDim2.new(1, -x - 10, 0, if compact then 17 else 26),
 			color = Theme.Blue,
-			textSize = if compact then 12 else 17,
+			textSize = if compact then 12 else 15,
 			parent = frame,
 		})
 		local goal = frame:FindFirstChild("Bar") :: Frame

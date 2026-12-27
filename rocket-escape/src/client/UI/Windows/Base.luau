@@ -157,7 +157,7 @@ local function site(parent: Frame): () -> ()
 				local base = State.data.base
 				if base.owned[decor.id] then
 					if State.request("placeDecor", slot, if base.slots[slot] == decor.id then "" else decor.id) then
-						Sound.play("buy")
+						Sound.play("equip")
 					end
 				elseif State.request("buyDecor", decor.id) then
 					Sound.play("reward")

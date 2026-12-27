@@ -35,7 +35,7 @@ local function inventory(parent: Frame): () -> ()
 		parent = parent,
 		onClick = function()
 			if State.request("equipBest") then
-				Sound.play("reward")
+				Sound.play("equip")
 			end
 		end,
 	})
@@ -91,7 +91,7 @@ local function inventory(parent: Frame): () -> ()
 		onClick = function()
 			local uid = selected
 			if uid and State.request("equipPet", uid, table.find(State.data.equipped, uid) == nil) then
-				Sound.play("buy")
+				Sound.play("equip")
 			end
 		end,
 	})

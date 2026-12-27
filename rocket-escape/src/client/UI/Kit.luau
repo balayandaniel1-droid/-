@@ -960,7 +960,7 @@ local function create(window: Window, parent: Frame)
 			})
 			local icon = Kit.icon(tab.icon, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(size, size), Parent = button })
 			local text = Locale.t(tab.title)
-			local label = Kit.text(text, Kit.fit(text, if compact then 14 else 19, side + 2), {
+			local label = Kit.text(text, Kit.fit(text, if compact then 14 else 19, side - 8), {
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.fromScale(0.5, 1),
 				Size = UDim2.new(1, 16, 0, if compact then 17 else 23),

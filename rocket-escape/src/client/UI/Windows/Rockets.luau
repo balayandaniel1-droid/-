@@ -86,7 +86,7 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 		end
 		if data.rockets[id] then
 			if State.request("equipRocket", id) then
-				Sound.play("buy")
+				Sound.play("equip")
 			end
 		elseif State.request("buyRocket", id) then
 			Sound.play("rare")
