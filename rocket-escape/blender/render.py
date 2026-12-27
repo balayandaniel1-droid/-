@@ -10,6 +10,9 @@ def srgb(h):
     return [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
 
 
+AIR = None  # (colour, distance at which it hides 63 percent), see sky()
+
+
 def material(name, color=None, mat=None, alpha=None):
     key = f"{name}_{color}_{mat}_{alpha}"
     if key in bpy.data.materials:
@@ -35,7 +38,41 @@ def material(name, color=None, mat=None, alpha=None):
     if tr > 0:
         b.inputs["Alpha"].default_value = 1 - tr
         b.inputs["Roughness"].default_value = .1
+    if AIR:  # haze, like Lighting.Atmosphere
+        t = m.node_tree
+        far, power, mix, glow = (t.nodes.new(k) for k in ("ShaderNodeCameraData", "ShaderNodeMath", "ShaderNodeMixShader", "ShaderNodeEmission"))
+        power.operation, power.use_clamp = "MULTIPLY_ADD", True
+        power.inputs[1].default_value, power.inputs[2].default_value = 1 / AIR[1], -AIR[2] / AIR[1]
+        curve = t.nodes.new("ShaderNodeMath")
+        curve.operation = "POWER"
+        curve.inputs[1].default_value = .8
+        glow.inputs[0].default_value = (*srgb(AIR[0]), 1)
+        t.links.new(far.outputs["View Distance"], power.inputs[0])
+        t.links.new(power.outputs[0], curve.inputs[0])
+        limit = t.nodes.new("ShaderNodeMath")
+        limit.operation = "MULTIPLY"
+        limit.inputs[1].default_value = AIR[3]
+        t.links.new(curve.outputs[0], limit.inputs[0])
+        t.links.new(limit.outputs[0], mix.inputs[0])
+        t.links.new(b.outputs[0], mix.inputs[1])
+        t.links.new(glow.outputs[0], mix.inputs[2])
+        t.links.new(mix.outputs[0], t.nodes["Material Output"].inputs[0])
     return m
+
+
+def sky(top, horizon, haze=2600, near=250, most=.9, strength=1):
+    """A sky that is lighter at the horizon; call it after setup() and before the materials are made."""
+    global AIR
+    AIR = (horizon, haze, near, most) if haze else None
+    t = bpy.context.scene.world.node_tree
+    bg = t.nodes["Background"]
+    co, split, ramp = t.nodes.new("ShaderNodeTexCoord"), t.nodes.new("ShaderNodeSeparateXYZ"), t.nodes.new("ShaderNodeValToRGB")
+    t.links.new(co.outputs["Generated"], split.inputs[0])
+    t.links.new(split.outputs["Z"], ramp.inputs[0])
+    t.links.new(ramp.outputs[0], bg.inputs[0])
+    ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[0].position = (*srgb(horizon), 1), .0
+    ramp.color_ramp.elements[1].color, ramp.color_ramp.elements[1].position = (*srgb(top), 1), .42
+    bg.inputs[1].default_value = strength
 
 
 def reset():

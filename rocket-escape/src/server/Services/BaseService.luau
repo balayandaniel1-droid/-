@@ -1,13 +1,12 @@
 --!strict
 -- Personal bases: Workspace.Map.PersonalBases.Base1..Base8. Spawning, decorations, levels, visitors.
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local Base = require(Shared.Config.Base)
-local MeshIndex = require(Shared.MeshIndex)
+local ModelLibrary = require(Shared.ModelLibrary)
 local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -25,11 +24,11 @@ for _, decor in Base.Decor do
 	DecorById[decor.id] = decor
 end
 
--- Bigger levels add buildings of their own around the site.
-local LEVEL_PROPS = {
-	[2] = { { "FuelTank", 1, -44, 14, 0 }, { "FuelTank", 1, -44, 22, 0 }, { "Lamp", 1, 24, -44, 90 } },
-	[3] = { { "Gantry", 0.9, 21, 8, 180 }, { "Dish", 1, 44, 30, 0 }, { "Lamp", 1, -24, -44, 90 } },
-	[4] = { { "Obelisk", 0.35, -46, -46, 0 }, { "Obelisk", 0.35, 46, -46, 0 }, { "HoloGlobe", 0.5, 44, 6, 0 } },
+-- Bigger levels add buildings of their own around the site: model, scale, x, y, z, turn.
+local LEVEL_PROPS: { [number]: { { any } } } = {
+	[2] = { { "Dish", 1.3, -54, 0, -36, 20 }, { "SolarPanel", 1.1, 55, 0, -26, 90 }, { "SolarPanel", 1.1, 55, 0, 4, 90 } },
+	[3] = { { "ControlTower", 0.4, -56, 0, 26, 0 }, { "FuelTank", 1.4, 53, 0, -44, 0 }, { "FuelTankGrey", 1.4, 53, 0, 24, 0 } },
+	[4] = { { "PinkCruiser", 0.6, -44, 52, -6, 60 }, { "Obelisk", 0.45, -25, 0, -46, 0 }, { "Obelisk", 0.45, 25, 0, -46, 0 } },
 }
 
 function BaseService.of(player: Player): Model?
@@ -42,33 +41,11 @@ function BaseService.part(player: Player, name: string): BasePart?
 	return if part and part:IsA("BasePart") then part else nil
 end
 
--- An invisible marker: clients draw the model (see client/Visuals.luau).
-local function marker(parent: Instance, model: string, scale: number, cframe: CFrame)
-	local info = MeshIndex.Assets[model]
-	if not info then
-		return
-	end
-	local part = Instance.new("Part")
-	part.Name = model
-	part.Size = Vector3.new(1, 1, 1)
-	part.Transparency = 1
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CFrame = cframe
-	part:SetAttribute("Model", model)
-	part:SetAttribute("Scale", scale)
-	CollectionService:AddTag(part, "Visual")
-	part.Parent = parent
-	for _, solid in info.solid or {} do
-		local box = Instance.new("Part")
-		box.Name = "Hitbox"
-		box.Size = Vector3.new(solid[2][1], solid[2][2], solid[2][3]) * scale
-		box.CFrame = cframe * CFrame.new(Vector3.new(solid[1][1], solid[1][2], solid[1][3]) * scale)
-		box.Transparency = 1
-		box.Anchored = true
-		box.Parent = part
+local function put(parent: Instance, name: string, scale: number, cframe: CFrame)
+	local model = ModelLibrary.clone(name, cframe, scale)
+	if model then
+		ModelLibrary.addHitboxes(model, name, cframe, scale)
+		model.Parent = parent
 	end
 end
 
@@ -86,7 +63,7 @@ local function rebuild(player: Player)
 	built.Name = "Built"
 	for level = 2, data.base.level do
 		for _, item in LEVEL_PROPS[level] or {} do
-			marker(built, item[1], item[2], center.CFrame * CFrame.new(item[3], 0, item[4]) * CFrame.Angles(0, math.rad(item[5]), 0))
+			put(built, item[1], item[2], center.CFrame * CFrame.new(item[3], item[4], item[5]) * CFrame.Angles(0, math.rad(item[6]), 0))
 		end
 	end
 	local slots = base:FindFirstChild("Slots")
@@ -94,7 +71,7 @@ local function rebuild(player: Player)
 		local decor = DecorById[id]
 		local part = slots and slots:FindFirstChild(slot)
 		if decor and part and part:IsA("BasePart") then
-			marker(built, decor.model, decor.scale, part.CFrame)
+			put(built, decor.model, decor.scale, part.CFrame)
 		end
 	end
 	built.Parent = base

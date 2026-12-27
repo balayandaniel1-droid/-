@@ -2,7 +2,10 @@
   "name": "RocketEscape",
   "tree": {
     "$className": "DataModel",
-    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Models": { "$path": "assets/models" }
+    },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": {
       "$properties": {

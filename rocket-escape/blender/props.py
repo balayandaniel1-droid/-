@@ -83,23 +83,22 @@ def GrassTuft(a):
 @prop()
 def Flowers(a):
     rnd = random.Random(9)
-    for i, m in enumerate(("Pink", "Yellow", "White", "Pink+", "CapOrange", "White", "Violet+")):
-        x, y, h = rnd.uniform(-2.4, 2.4), rnd.uniform(-2.4, 2.4), rnd.uniform(.9, 1.7)
-        a.cyl("Grass--", .1, h, at(x, y), 4)
+    for i, m in enumerate(("Pink", "Yellow", "White", "CapOrange", "Violet+")):
+        x, y, h = 1.7 * math.cos(i * 1.3), 1.7 * math.sin(i * 1.3), rnd.uniform(1, 1.8)
+        a.cyl("Grass--", .11, h, at(x, y), 3)
         with a.move(x, y, h, rx=rnd.uniform(-20, 20), ry=rnd.uniform(-20, 20), rz=i * 30):
-            for k in range(5):
-                a.hull(m, [(.1, 0, -.08), (.1, 0, .1), (.5, .3, .1), (.5, -.3, .1), (.88, 0, .2), (.5, 0, 0)], rot(z=72 * k))
-            a.cone("Orange" if m == "Yellow" else "Yellow", .28, .24, at(z=.02), 6, 1)
-    for i in range(5):
-        a.cone("Grass-", .3, 1, at(rnd.uniform(-2, 2), rnd.uniform(-2, 2), 0, ry=rnd.uniform(-25, 25)), 3, 1)
+            a.slab(m, star(5, .95, .42), .16, rot(x=90), bevel=0)
+            a.cone("Orange" if m == "Yellow" else "Yellow", .32, .3, at(z=.04), 5, 1)
+    for i in range(4):
+        a.cone("Grass-", .3, 1, at(rnd.uniform(-1.2, 1.2), rnd.uniform(-1.2, 1.2), 0, ry=rnd.uniform(-25, 25)), 3, 1)
 
 
 @prop()
 def Bush(a):
-    for k, (x, y, r) in enumerate(((0, 0, 2.6), (2.4, .6, 1.9), (-2.2, -.4, 2), (.4, -2, 1.7))):
-        a.facets(["DeepGreen+", "Grass-", "DeepGreen++", "Grass--"], [(r * .8, 0), (r, r * .5), (r * .74, r * 1.15), (0, r * 1.5)], 7, at(x, y, -.2, rz=k * 25), k, .08)
-    for x, y, z in ((1.2, -2.2, 2), (-1.7, -1.8, 1.9), (2.9, -.8, 1.9), (.1, -.9, 3.4)):
-        a.ball("Pink", .34, at(x, y, z), 1, 1)
+    for k, (x, y, r, m) in enumerate(((0, 0, 2.6, "DeepGreen+"), (2.4, .6, 1.9, "Grass-"), (-2.2, -.4, 2, "DeepGreen++"), (.4, -2, 1.7, "Grass--"))):
+        a.lathe(m, [(r * .8, 0), (r, r * .5), (r * .74, r * 1.15), (0, r * 1.5)], 7, at(x, y, -.2, rz=k * 25), 1)
+    for x, y, z in ((1.2, -2.4, 2), (-1.7, -2, 1.9), (2.9, -.9, 1.9), (.1, -1.1, 3.4)):
+        a.ball("Pink", .4, at(x, y, z), 1, 1)
 
 
 @prop((0, 0, 0, 2.4, 2.4, 14))
@@ -335,7 +334,7 @@ def TerminalBase(a):
         a.box("Blue", 1, .4, 1.6, at(0, -1.2, 0), .05)
 
 
-@prop((0, 0, 0, 25, 25, 2.2), (0, 0, 0, 33, 14, 2.2), (0, 0, 0, 14, 33, 2.2))
+@prop((0, 0, 0, 25, 25, 2.2), (0, 0, 0, 33, 14, 2.2), (0, 0, 0, 14, 33, 2.2), (0, 0, 0, 37, 9, 1.5), (0, 0, 0, 9, 37, 1.5), (0, 0, 0, 40, 9, .8), (0, 0, 0, 9, 40, .8))
 def LaunchPad(a):
     """Studded platform with a flame pit, steps on four sides."""
     turn = rot(z=22.5)

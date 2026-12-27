@@ -1,64 +1,126 @@
-"""python blender/scene.py scene.json out.png [w h]
-Draws the world as the game's camera sees it. The scenes come from `RE_SCENE=<dir> lune run tests/client`.
-Particles, beams and trails are not drawn."""
-import sys, os, json, math
+"""python scene.py map.json out.png|out_dir w h scene.json ...
+Draws scenes written by tests/film.luau as the camera of the game sees them.
+map.json: RE_DUMP=map.json lune run map/build. Particles are painted over the picture as soft spots."""
+import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import bpy, bmesh
+import bpy  # noqa: must come before mathutils
+import numpy as np
 from mathutils import Matrix, Vector
-from kit import Asset
 import render as R
-from assets import PACKS
+import map_preview as Map
 
-SKY = {"Earth": ("5BA8FF", "FFF3DC", 3.0, 1.0), "Sky": ("6FB6FF", "FFF3DC", 3.0, 1.0), "Space": ("141A3E", "FFFFFF", 3.2, 1.6)}
-M = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-MI = M.inverted()
+CENTERS = {k: Vector((v, 0, 0)) for k, v in Map.CENTER.items()} | {"Galaxy": Vector((0, 0, 6000))}
 
 
-def cf(c):
-    x, y, z, a, b, cc, d, e, f, g, h, i = c
-    return Matrix(((a, b, cc, x), (d, e, f, y), (g, h, i, z), (0, 0, 0, 1)))
+def paint(path, particles, camera, fov, hidden):
+    """Puts the particles into the picture, far ones first."""
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    back = camera.inverted()
+    scale = h / 2 / math.tan(math.radians(fov) / 2)
+    order = []
+    for p in particles:
+        at = back @ Vector(p["at"])
+        if at.z < -.5 and p["alpha"] > .01 and p["size"] > .02:
+            order.append((at.z, at, p))
+    order.sort(key=lambda e: e[0])
+    for z, at, p in order:
+        r = p["size"] / 2 * scale / -z
+        cx, cy = w / 2 + at.x * scale / -z, h / 2 + at.y * scale / -z
+        if r < .4 or cx + r < 0 or cy + r < 0 or cx - r > w or cy - r > h:
+            continue
+        seen = hidden(Vector(p["at"]))
+        if not seen:
+            continue
+        x0, x1, y0, y1 = max(0, int(cx - r)), min(w, int(cx + r) + 2), max(0, int(cy - r)), min(h, int(cy + r) + 2)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        dx, dy = (xx - cx) / r, (yy - cy) / r
+        d = np.sqrt(dx * dx + dy * dy)
+        if p["image"].startswith("sparkles"):
+            a = np.clip(1 - d, 0, 1) ** 3 + np.clip(1 - np.abs(dx) * 9 - np.abs(dy), 0, 1) + np.clip(1 - np.abs(dy) * 9 - np.abs(dx), 0, 1)
+            a = np.clip(a, 0, 1)
+        elif p["image"].startswith("smoke"):
+            a = np.clip(1.15 - d, 0, 1) ** 1.3 * .8
+        else:
+            a = np.clip(1 - d, 0, 1) ** 1.1
+        a = (a * p["alpha"])[..., None]
+        c = np.array(p["color"], np.float32)
+        spot = px[y0:y1, x0:x1, :3]
+        glow = p["glow"]
+        spot[...] = spot * (1 - a * (1 - glow)) + c * a
+    np.clip(px, 0, 1, out=px)
+    img.pixels.foreach_set(px.ravel())
+    img.save()
+
+
+def air(data, world):
+    """Sky and haze of a scene; the haze is a part of the materials."""
+    dense = data.get("density", 0)
+    if world:
+        top, horizon, haze, ambient, sun, power = Map.SKY[world]
+        if dense > .4:  # inside a cloud
+            return (data["air"], data["air"], 520 * (1 - dense) + 40, 60, 1, ambient, sun, power)
+        return (top, horizon, haze, 250, .9, ambient, sun, power)
+    if dense > .05:
+        return (data["air"], data["air"], 520 * (1 - dense) + 40, 60, min(1, dense * 2), 1.2, "FFF6E8", 3.2)
+    return ("0B1030", "0B1030", 0, 0, 0, 1.5, "FFF6E8", 3.2)
+
+
+class Stage:
+    """Keeps the map between the pictures of one world."""
+    def __init__(self, dump, w, h):
+        self.dump, self.w, self.h, self.key, self.extra, self.cache = dump, w, h, None, [], {}
+
+    def prepare(self, data):
+        world = data.get("world")
+        sky = air(data, world)
+        key = (world, sky)
+        if key == self.key:
+            return
+        self.key, self.extra, self.cache = key, [], {}
+        R.reset()
+        R.setup(self.w, self.h, 8, sun_dir=(46, 0, 150), sun=sky[7], sun_color=sky[6])
+        R.sky(sky[0], sky[1], sky[2], near=sky[3], most=sky[4], strength=sky[5])
+        if world:
+            order = sorted(self.dump["marks"].items(), key=lambda kv: kv[1])
+            i = [k for k, _ in order].index(world)
+            hi = order[i + 1][1] - 1 if i + 1 < len(order) else len(self.dump["items"])
+            items = [it for it in self.dump["items"][order[i][1] - 1:hi] if not it.get("example")]
+            Map.build(items, Matrix.Translation(-CENTERS[world]), cache=self.cache)
+
+    def draw(self, data, out):
+        self.prepare(data)
+        for ob in self.extra:
+            bpy.data.objects.remove(ob)
+        camera, world = Map.cf(data["camera"]), data.get("world")
+        # the open space is far away from everything, so its middle is the camera
+        middle = CENTERS[world] if world else camera.translation.copy()
+        shift = Matrix.Translation(-middle)
+        self.extra = Map.build(data["items"], shift, cache=self.cache)
+        if not bpy.context.scene.camera:
+            R.camera(Vector((0, 0, 0)), Vector((0, 1, 0)), 60)
+        cam = bpy.context.scene.camera
+        cam.matrix_world = Map.MI @ (shift @ camera)
+        cam.data.sensor_fit, cam.data.angle_y, cam.data.clip_end = "VERTICAL", math.radians(data["fov"]), 20000
+        R.shoot(out)
+        depsgraph, eye = bpy.context.evaluated_depsgraph_get(), Map.MI @ (camera.translation - middle)
+
+        def visible(point):
+            to = Map.MI @ (point - middle) - eye
+            return not bpy.context.scene.ray_cast(depsgraph, eye, to.normalized(), distance=to.length)[0]
+
+        paint(out, data.get("particles", []), camera, data["fov"], visible)
 
 
 def main():
-    data = json.load(open(sys.argv[1])); out = sys.argv[2]
-    w, h = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (960, 540)
-    sky, sun, power, amb = SKY[data["look"]]
-    R.reset(); R.setup(w, h, 12, sky=(sky, amb), sun_dir=(48, 0, 150), sun=power, sun_color=sun)
-    everything = {k: v for p in PACKS.values() for k, v in p.items()}
-    camera = cf(data["camera"]); origin = camera.translation.copy(); shift = Matrix.Translation(-origin)
-    look = -(camera.to_3x3() @ Vector((0, 0, 1)))
-    col = bpy.context.scene.collection
-    shapes, cache = {}, {}
-    def base(shape):
-        bm = bmesh.new()
-        if shape == "Ball": bmesh.ops.create_icosphere(bm, subdivisions=4, radius=.5)
-        elif shape == "Cylinder": bmesh.ops.create_cone(bm, cap_ends=True, segments=48, radius1=.5, radius2=.5, depth=1); bm.transform(Matrix.Rotation(math.pi / 2, 4, "Y"))
-        else: bmesh.ops.create_cube(bm, size=1)
-        me = bpy.data.meshes.new(shape); bm.to_mesh(me); bm.free(); return me
-    drawn = 0
-    for it in data["items"]:
-        m = shift @ cf(it["cf"]); far = m.translation.length
-        if far > 40 and m.translation.normalized().dot(look) < 0.2 and far > 260: continue
-        if it["k"] == "prop":
-            n = it["model"]
-            if n not in cache:
-                a = Asset(n); everything[n][0](a); cache[n] = a.finish()
-                for k, me in cache[n].items(): me.materials.append(R.material(k))
-            for me in cache[n].values():
-                ob = bpy.data.objects.new("o", me); ob.matrix_world = MI @ m @ Matrix.Scale(it["scale"], 4) @ M; col.objects.link(ob)
-        else:
-            key = (it["shape"], it["color"], it["mat"], round(it["tr"], 1))
-            if key not in shapes:
-                me = base(it["shape"]); me.materials.append(R.material("part", it["color"].upper(), "Neon" if it["mat"] == "Neon" else "SmoothPlastic", it["tr"])); shapes[key] = me
-            ob = bpy.data.objects.new("o", shapes[key]); ob.matrix_world = MI @ m @ Matrix.Diagonal((*it["size"], 1)); col.objects.link(ob)
-        drawn += 1
-    R.camera(Vector((0, 0, 0)), MI @ (look * 10), data["fov"])
-    cam = bpy.context.scene.camera
-    # Roblox cameras look along -Z with Y up, and so do Blender's.
-    cam.matrix_world = MI @ (shift @ camera)
-    cam.data.sensor_fit = "VERTICAL"; cam.data.angle_y = math.radians(data["fov"]); cam.data.clip_end = 20000
-    print("drawn", drawn)
-    R.shoot(out)
+    dump_path, out, w, h, *scenes = sys.argv[1:]
+    stage = Stage(json.load(open(dump_path)), int(w), int(h))
+    for path in scenes:
+        target = out if out.endswith(".png") else os.path.join(out, os.path.basename(path)[:-5] + ".png")
+        stage.draw(json.load(open(path)), target)
 
 
 main()

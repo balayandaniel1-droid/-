@@ -1,12 +1,15 @@
 --!strict
--- Screens and signs of the map: leaderboards, base signs, stats panel, rockets on the pads, portal.
+-- Screens and signs of the map: leaderboards, base signs, stats panel, rockets on the pads and in the hangar, portal.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Format = require(ReplicatedStorage.Shared.Format)
+local Shared = ReplicatedStorage.Shared
+local Format = require(Shared.Format)
+local Rockets = require(Shared.Config.Rockets)
+local Stats = require(Shared.Stats)
 local Client = script.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -19,13 +22,13 @@ local player = Players.LocalPlayer
 local Boards = {}
 local CENTER = Enum.TextXAlignment.Center
 
-local function surface(part: BasePart, name: string): Frame
+local function surface(part: BasePart, name: string, density: number): Frame
 	local gui = Kit.new("SurfaceGui", {
 		Name = name,
 		Adornee = part,
 		Face = Enum.NormalId.Front,
 		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
-		PixelsPerStud = 32,
+		PixelsPerStud = density,
 		LightInfluence = 0,
 		ResetOnSpawn = false,
 		MaxDistance = 220,
@@ -82,7 +85,7 @@ local function leaderboards()
 	for _, part in CollectionService:GetTagged("Leaderboard") do
 		for _, board in Leaderboard.list do
 			if part:IsA("BasePart") and part:GetAttribute("Board") == board.id then
-				local frame = surface(part, "Board" .. board.id)
+				local frame = surface(part, "Board" .. board.id, 38)
 				local head = Kit.frame({ Size = UDim2.new(1, 0, 0, 70), BackgroundColor3 = Theme.Blue, Parent = frame })
 				Kit.icon(board.icon, { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(12, 3), Parent = head })
 				local title =
@@ -108,9 +111,40 @@ local function leaderboards()
 	end)
 end
 
+---------------------------------------------------------------- signs in the air
+local function billboard(part: BasePart, name: string, width: number, height: number, distance: number): BillboardGui
+	return Kit.new("BillboardGui", {
+		Name = name,
+		Adornee = part,
+		Size = UDim2.new(width, 0, height, 0),
+		MaxDistance = distance,
+		LightInfluence = 0,
+		ResetOnSpawn = false,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+end
+
+-- One line of a sign; top and height are shares of the sign.
+local function line(parent: Instance, top: number, height: number, color: Color3, heavy: boolean?): TextLabel
+	return Kit.text("", 10, {
+		Position = UDim2.fromScale(0, top),
+		Size = UDim2.fromScale(1, height),
+		TextScaled = true,
+		TextXAlignment = CENTER,
+		FontFace = if heavy then Theme.FontHeavy else nil,
+		TextColor3 = color,
+		outline = if heavy then 2 else 1.5,
+		Parent = parent,
+	})
+end
+
 ---------------------------------------------------------------- bases
 type Site = { base: Instance, title: TextLabel, sub: TextLabel, rocket: Model?, rocketId: string? }
 local sites: { Site } = {}
+
+local function visuals(): Instance
+	return Workspace:FindFirstChild("Visuals") or Workspace
+end
 
 local function ownerOf(base: Instance): Player?
 	local id = base:GetAttribute("Owner")
@@ -134,7 +168,32 @@ local function refreshSite(site: Site)
 		site.rocketId = rocket :: any
 		local pad = base:FindFirstChild("Pad")
 		if type(rocket) == "string" and Models.exists(rocket) and pad and pad:IsA("BasePart") then
-			site.rocket = Models.create(rocket, pad.CFrame, { parent = Workspace:FindFirstChild("Visuals") or Workspace })
+			site.rocket = Models.create(rocket, pad.CFrame, { parent = visuals() })
+		end
+	end
+end
+
+-- On other planets the own rocket waits on the landing pad.
+local parked: Model? = nil
+local parkedKey = ""
+local function park()
+	local world = tostring(player:GetAttribute("World") or "Earth")
+	local rocket = player:GetAttribute("Rocket")
+	local map = Workspace:FindFirstChild("Map")
+	local worlds = map and map:FindFirstChild("Worlds")
+	local place = worlds and worlds:FindFirstChild(world)
+	local pads = place and place:FindFirstChild("Pads")
+	local pad = pads and pads:FindFirstChild("Pad1")
+	local visible = pad ~= nil and type(rocket) == "string" and Models.exists(rocket) and not player:GetAttribute("Flying")
+	local key = if visible then `{world} {rocket}` else ""
+	if key ~= parkedKey then
+		parkedKey = key
+		if parked then
+			parked:Destroy()
+			parked = nil
+		end
+		if visible and pad and pad:IsA("BasePart") then
+			parked = Models.create(rocket :: string, pad.CFrame, { parent = visuals() })
 		end
 	end
 end
@@ -143,6 +202,7 @@ local function refreshSites()
 	for _, site in sites do
 		refreshSite(site)
 	end
+	park()
 end
 
 local function bases()
@@ -150,30 +210,8 @@ local function bases()
 	for _, base in map:WaitForChild("PersonalBases"):GetChildren() do
 		local sign = base:FindFirstChild("Sign")
 		if sign and sign:IsA("BasePart") then
-			local gui = Kit.new("BillboardGui", {
-				Name = "Sign" .. base.Name,
-				Adornee = sign,
-				Size = UDim2.new(26, 0, 7, 0),
-				MaxDistance = 520,
-				LightInfluence = 0,
-				ResetOnSpawn = false,
-				Parent = player:WaitForChild("PlayerGui"),
-			})
-			local title = Kit.text(
-				"",
-				10,
-				{ Size = UDim2.fromScale(1, 0.62), TextScaled = true, TextXAlignment = CENTER, FontFace = Theme.FontHeavy, TextColor3 = Theme.White, outline = 2, Parent = gui }
-			)
-			local sub = Kit.text("", 10, {
-				Position = UDim2.fromScale(0, 0.62),
-				Size = UDim2.fromScale(1, 0.38),
-				TextScaled = true,
-				TextXAlignment = CENTER,
-				TextColor3 = Theme.Sky,
-				outline = 1.5,
-				Parent = gui,
-			})
-			local site: Site = { base = base, title = title, sub = sub, rocket = nil, rocketId = nil }
+			local gui = billboard(sign, "Sign" .. base.Name, 26, 7, 520)
+			local site: Site = { base = base, title = line(gui, 0, 0.62, Theme.White, true), sub = line(gui, 0.62, 0.38, Theme.Sky), rocket = nil, rocketId = nil }
 			table.insert(sites, site)
 			for _, name in { "Owner", "OwnerName", "Level" } do
 				base:GetAttributeChangedSignal(name):Connect(function()
@@ -187,6 +225,7 @@ local function bases()
 		owner:GetAttributeChangedSignal("Flying"):Connect(refreshSites)
 		refreshSites()
 	end
+	player:GetAttributeChangedSignal("World"):Connect(park)
 	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(function()
 		task.wait()
@@ -194,6 +233,89 @@ local function bases()
 	end)
 	for _, owner in Players:GetPlayers() do
 		watch(owner)
+	end
+end
+
+local function ownBase(): Instance?
+	for _, site in sites do
+		if ownerOf(site.base) == player then
+			return site.base
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------- hangar: the rocket the player saves for
+local GOAL_HEIGHT, GOAL_WIDTH = 13, 15 -- what fits into the hangar
+type Goal = { spot: BasePart, title: TextLabel, name: TextLabel, price: TextLabel, model: Model?, id: string? }
+local goal: Goal? = nil
+
+local function hangar()
+	local data = State.data
+	local base = ownBase()
+	if not data or not base then
+		return
+	end
+	if not goal then
+		local spot = base:FindFirstChild("HangarRocket")
+		if not spot or not spot:IsA("BasePart") then
+			return
+		end
+		local plate = Instance.new("Part")
+		plate.Name = "HangarSign"
+		plate.Size = Vector3.one
+		plate.CFrame = spot.CFrame * CFrame.new(0, 15.5, -17)
+		plate.Transparency = 1
+		plate.Anchored = true
+		plate.CanCollide = false
+		plate.CanQuery = false
+		plate.CanTouch = false
+		plate.Parent = visuals()
+		local gui = billboard(plate, "HangarSign", 17, 6.6, 130)
+		goal = { spot = spot, title = line(gui, 0, 0.27, Theme.White), name = line(gui, 0.27, 0.42, Theme.White, true), price = line(gui, 0.7, 0.3, Theme.Gold), model = nil, id = nil }
+	end
+	local show = goal :: Goal
+	local target: Rockets.Rocket? = nil
+	for _, rocket in Rockets.List do
+		if not data.rockets[rocket.id] then
+			target = rocket
+			break
+		end
+	end
+	local rocket = target or Rockets.List[#Rockets.List]
+	show.title.Text = Locale.t(if target then "nextRocket" else "allRockets")
+	show.name.Text = rocket.name
+	show.price.Text = if target then Locale.t(if rocket.currency == "gems" then "priceGems" else "priceCoins", Format.number(rocket.price)) else ""
+	if show.id ~= rocket.id then
+		show.id = rocket.id
+		if show.model then
+			show.model:Destroy()
+		end
+		local info = Models.info(rocket.id)
+		local size = if info then info.size else Vector3.new(10, 20, 10)
+		show.model = Models.create(rocket.id, show.spot.CFrame, { scale = math.min(GOAL_HEIGHT / size.Y, GOAL_WIDTH / size.X), parent = visuals() })
+	end
+end
+
+-- The big rocket of the spaceport: what the whole game leads to.
+local function dream()
+	local map = Workspace:WaitForChild("Map")
+	local port = map:FindFirstChild("SharedSpaceport")
+	local spot = port and port:FindFirstChild("DreamSign")
+	if spot and spot:IsA("BasePart") then
+		local rocket = Rockets.List[#Rockets.List]
+		local gui = billboard(spot, "DreamSign", 30, 8, 420)
+		line(gui, 0, 0.6, Theme.Gold, true).Text = rocket.name
+		local sub = line(gui, 0.62, 0.36, Theme.White)
+		local function refresh()
+			sub.Text = Locale.t("dreamRocket")
+		end
+		refresh()
+		State.changed:connect(function(fields)
+			if fields.settings then
+				refresh()
+			end
+		end)
 	end
 end
 
@@ -207,33 +329,30 @@ local function statsPanel()
 		return
 	end
 	if not statsGui then
-		for _, site in sites do
-			if ownerOf(site.base) == player then
-				local part = site.base:FindFirstChild("StatsSurface")
-				if part and part:IsA("BasePart") then
-					local frame = surface(part, "StatsPanel")
-					statsGui = frame
-					statsTitle = Kit.text(
-						"",
-						34,
-						{ Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame }
-					)
-					for i, key in { "launches", "best", "total", "rockets", "multiplier" } do
-						local y = 60 + (i - 1) * 42
-						statsRows[i] = {
-							key = key,
-							label = Kit.text("", 24, { Position = UDim2.fromOffset(18, y), Size = UDim2.new(0.6, -18, 0, 36), TextColor3 = Theme.White, Parent = frame }),
-							value = Kit.text("", 24, {
-								AnchorPoint = Vector2.new(1, 0),
-								Position = UDim2.new(1, -18, 0, y),
-								Size = UDim2.new(0.4, 0, 0, 36),
-								TextXAlignment = Enum.TextXAlignment.Right,
-								TextColor3 = Theme.Sky,
-								Parent = frame,
-							}),
-						}
-					end
-				end
+		local base = ownBase()
+		local part = base and base:FindFirstChild("StatsSurface")
+		if part and part:IsA("BasePart") then
+			local frame = surface(part, "StatsPanel", 36)
+			statsGui = frame
+			statsTitle = Kit.text(
+				"",
+				34,
+				{ Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame }
+			)
+			for i, key in { "launches", "best", "total", "rockets", "multiplier" } do
+				local y = 60 + (i - 1) * 42
+				statsRows[i] = {
+					key = key,
+					label = Kit.text("", 24, { Position = UDim2.fromOffset(18, y), Size = UDim2.new(0.6, -18, 0, 36), TextColor3 = Theme.White, Parent = frame }),
+					value = Kit.text("", 24, {
+						AnchorPoint = Vector2.new(1, 0),
+						Position = UDim2.new(1, -18, 0, y),
+						Size = UDim2.new(0.4, 0, 0, 36),
+						TextXAlignment = Enum.TextXAlignment.Right,
+						TextColor3 = Theme.Sky,
+						Parent = frame,
+					}),
+				}
 			end
 		end
 	end
@@ -244,7 +363,6 @@ local function statsPanel()
 	for _ in data.rockets do
 		rockets += 1
 	end
-	local Stats = require(ReplicatedStorage.Shared.Stats)
 	local values: { [string]: string } = {
 		launches = Format.number(data.stats.launches),
 		best = Format.distance(data.stats.bestDistance),
@@ -259,6 +377,7 @@ local function statsPanel()
 end
 
 ---------------------------------------------------------------- portal
+local PORTAL = 22 -- the ring of the gate is 19 studs wide inside
 local function portal()
 	local discs: { Part } = {}
 	for _, spot in CollectionService:GetTagged("PortalSurface") do
@@ -267,8 +386,8 @@ local function portal()
 				local disc = Instance.new("Part")
 				disc.Name = "PortalDisc"
 				disc.Shape = Enum.PartType.Cylinder
-				disc.Size = Vector3.new(0.3, 21 - i * 5, 21 - i * 5)
-				disc.CFrame = spot.CFrame * CFrame.new(0, -0.6, -0.25 * i) * CFrame.Angles(0, math.rad(90), 0)
+				disc.Size = Vector3.new(0.3, PORTAL - i * 4, PORTAL - i * 4)
+				disc.CFrame = spot.CFrame * CFrame.new(0, 0, 0.6 - 0.3 * i) * CFrame.Angles(0, math.rad(90), 0)
 				disc.Color = ({ Theme.Violet, Color3.fromHex("FF6FD0"), Theme.Sky })[i]
 				disc.Material = Enum.Material.Neon
 				disc.Anchored = true
@@ -294,7 +413,7 @@ local function portal()
 	RunService.PreRender:Connect(function()
 		for i, disc in discs do
 			if disc.Parent then
-				local size = 21 - i * 5 + math.sin(os.clock() * 3 + i) * 1.2
+				local size = PORTAL - i * 4 + math.sin(os.clock() * 3 + i) * 1.2
 				disc.Size = Vector3.new(0.3, size, size)
 			end
 		end
@@ -305,9 +424,12 @@ function Boards.start()
 	leaderboards()
 	bases()
 	portal()
+	dream()
 	statsPanel()
+	hangar()
 	State.changed:connect(function(fields)
 		statsPanel()
+		hangar()
 		if fields.settings then
 			fillBoards()
 			refreshSites()

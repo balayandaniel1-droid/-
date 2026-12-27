@@ -4,7 +4,7 @@ Every primitive is stored as convex pieces. Blender draws the pieces for preview
 tools/models.py sends them to a Roblox server, which joins them into solid models (PartOperation).
 Those live inside the place file, so the game needs no uploaded meshes and no extra permissions.
 Units: 1 Blender unit = 1 stud, Z is up and -Y is the front.
-A colour is a name of PALETTE or "#RRGGBB"; it may end with + (lighter) or - (darker), several times: "Green--".
+A colour is a name of PALETTE, "#RRGGBB" or "*RRGGBB" (glowing); it may end with + (lighter) or - (darker): "Green--".
 """
 import math
 import random
@@ -51,7 +51,7 @@ def look(name):
     """(hex colour, Roblox material, transparency) of a colour name."""
     base = name.rstrip("+-")
     n = name.count("+") - name.count("-")
-    hx, mat, tr = PALETTE[base] if base[0] != "#" else (base[1:], "SmoothPlastic", 0)
+    hx, mat, tr = (base[1:], "Neon" if base[0] == "*" else "SmoothPlastic", 0) if base[0] in "#*" else PALETTE[base]
     c = [int(hx[i:i + 2], 16) / 255 for i in (0, 2, 4)]
     for _ in range(abs(n)):
         c = [x + (1 - x) * .16 for x in c] if n > 0 else [x * .85 for x in c]

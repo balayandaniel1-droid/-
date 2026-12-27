@@ -1,4 +1,11 @@
 -- lune run map/build : creates assets/Map.rbxm (Workspace.Map) and a dump for the Blender preview.
+--
+-- Every place has the same parts:
+--   Ground   what the players stand on, always there
+--   Scenery  models; the client hides those of the worlds it is not in (client/World/Scenery)
+--   Deco     small things without collision, also hidden on low graphics
+--   named points: Arrival, Pads, Relics, Trial ... (used by the server)
+-- Angles are counted from +Z; a CFrame made by polar() looks at the centre of its world.
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local process = require("@lune/process")
@@ -7,522 +14,518 @@ local Instance, CFrame, Vector3 = roblox.Instance, roblox.CFrame, roblox.Vector3
 local Kit = require("./kit")
 local Loader = require("../tests/loader")
 local ctx = Loader.context()
-local shared = Loader.tree("src/shared", "Shared")
-local Worlds = ctx.require(shared.Config.Worlds)
-local part, disc, prop, point, prompt, polar = Kit.part, Kit.disc, Kit.prop, Kit.point, Kit.prompt, Kit.polar
+local Worlds = ctx.require(Loader.tree("src/shared", "Shared").Config.Worlds)
+local part, disc, floor, prop, point, prompt, polar = Kit.part, Kit.disc, Kit.floor, Kit.prop, Kit.point, Kit.prompt, Kit.polar
 
 local V = Vector3.new
 local map = Instance.new("Folder")
 map.Name = "Map"
 local marks = {} -- index of the first dump entry of every world
 
-local function pad(folder, name, cframe, body)
-	disc(folder.Parent, cframe.Position, 27, 0.6, 1.6, body or "C9D3E8")
-	disc(folder.Parent, cframe.Position, 27.6, 0.4, 1, "65DFFF", { material = "Neon", shadow = false })
-	prop(folder.Parent, "LaunchPad", cframe * CFrame.new(0, 0.6, 0), 1)
-	disc(folder.Parent, cframe.Position, 16.5, 2.2, 1.6, "2B3350", { transparency = 1, name = "PadFloor" })
-	local p = point(folder, name, cframe * CFrame.new(0, 2.4, 0), V(4, 1, 4), nil, "LaunchPad")
-	prompt(p, "Launch", "Launch", "Запуск", "", 34)
-	return p
+local function turn(deg)
+	return CFrame.Angles(0, math.rad(deg), 0)
 end
 
-local function terminal(parent, name, cframe, window, en, ru)
-	local t = prop(parent, "Terminal", cframe, 1, { name = name })
-	prompt(t, "Open", en, ru, window)
-	return t
+-- Rotation of a thing at (x, z) that faces (tx, tz).
+local function facing(x, z, tx, tz)
+	return math.deg(math.atan2(x - tx, z - tz))
+end
+
+local function terminal(place, scenery, name, model, cframe, window, en, ru)
+	prop(scenery, model, cframe, 1)
+	local spot = point(place, name, cframe * CFrame.new(0, 5, -3), V(6, 6, 1))
+	prompt(spot, "Open", en, ru, window, 13)
+end
+
+-- The rocket stands on the point, its window looks along -Z of the pad.
+local PAD_TOP = 2.4
+local rockets = 0
+local PARKED = { "StarterRocket", "MiniExplorer", "BlueComet", "ThunderX", "SpaceRunner", "FalconPro", "Nebula", "Titan" }
+local function launchPad(holder, scenery, name, cframe)
+	-- the client puts the rockets there, this one is only for the preview
+	table.insert(Kit.dump, { k = "prop", example = true, model = PARKED[rockets % #PARKED + 1], scale = 1, cf = { (cframe * CFrame.new(0, PAD_TOP, 0)):GetComponents() } })
+	rockets += 1
+	prop(scenery, "LaunchPad", cframe, 1)
+	local spot = point(holder, name, cframe * CFrame.new(0, PAD_TOP, 0), V(4, 1, 4), nil, "LaunchPad")
+	prompt(spot, "Launch", "Launch", "Запуск", "", 34)
+end
+
+-- A landing site: players appear at (0, 36) and see the rocket at (0, -6) right in front of them.
+local SITE_TOP = 0.6
+local function site(place, holder, ground, scenery, cframe, padName)
+	local at = function(x, z, deg)
+		return cframe * CFrame.new(x, SITE_TOP, z) * turn(deg or 0)
+	end
+	prop(ground, "BaseFloor", cframe, 1)
+	floor(ground, V(95, 4, 95), cframe * CFrame.new(0, 0.5 - 2, 0))
+	launchPad(holder, scenery, padName, at(0, -6, 180))
+	prop(scenery, "Gantry", at(27, -6), 1)
+	terminal(place, scenery, "RocketTerminal", "TerminalRockets", at(-15, 19, facing(-15, 19, 0, 38)), "Rockets", "Rockets", "Ракеты")
+	terminal(place, scenery, "UpgradeTerminal", "TerminalUpgrades", at(15, 19, facing(15, 19, 0, 38)), "Upgrades", "Upgrades", "Улучшения")
+	return at
 end
 
 local function relics(folder, id, list)
 	local holder = Kit.folder(folder, "Relics")
 	for i, pos in list do
-		local r = prop(holder, "Artifact", CFrame.new(pos + V(0, 3.6, 0)), 1, { name = tostring(i), solid = false, attributes = { RelicId = id .. "_" .. i } })
-		r:AddTag("Relic")
+		Kit.marker(holder, tostring(i), "Artifact", pos + V(0, 3.6, 0), { RelicId = id .. "_" .. i }):AddTag("Relic")
 	end
 end
 
-local function trial(folder, id, points, en, ru)
+local function trial(folder, id, points)
 	local holder = Kit.folder(folder, "Trial")
 	for i, pos in points do
 		local index = i - 1
-		local p = point(holder, tostring(index), CFrame.new(pos + V(0, 4, 0)), V(2, 2, 2), { World = id, Index = index }, "TrialPoint")
+		local spot = point(holder, tostring(index), CFrame.new(pos + V(0, 4, 0)), V(2, 2, 2), { World = id, Index = index }, "TrialPoint")
 		if index == 0 then
-			prompt(p, "Trial", en, ru, id, 14)
+			prompt(spot, "Trial", "Start the trial", "Начать испытание", id, 14)
 		end
 	end
 end
 
------------------------------------------------------------------- EARTH: SharedSpaceport
+local function capsule(place, scenery, model, cframe, id)
+	disc(scenery, cframe.Position, 8, 1, 6, "824DFF")
+	disc(scenery, cframe.Position, 6.6, 1.3, 1, "FFD34E")
+	prop(scenery, model, cframe * CFrame.new(0, 1.3, 0), 1.4, { spin = 20 })
+	prompt(point(place, model, cframe * CFrame.new(0, 6, 0), V(6, 8, 6)), "Hatch", "Open capsule", "Открыть капсулу", id, 16)
+end
+
+------------------------------------------------------------------ EARTH
 marks.Earth = #Kit.dump + 1
 do
 	local O = V(0, 0, 0)
 	local port = Kit.folder(map, "SharedSpaceport")
-	local ground = Kit.folder(port, "Ground")
-	disc(ground, O, 640, -1.2, 30, "57C46A")
-	disc(ground, O, 652, -2.2, 24, "3E9E58")
-	disc(ground, O, 600, -26, 60, "6A4A63")
-	-- soft patches of grass
-	local rng = Kit.rng(77)
-	for i = 1, 46 do
-		local cf = polar(O, rng:NextNumber(0, 360), rng:NextNumber(190, 600))
-		disc(ground, cf.Position, rng:NextNumber(14, 42), -1.15 + i * 0.004, 0.5, if i % 3 == 0 then "7A6CF0" elseif i % 3 == 1 then "4AB45F" else "6BD67C", { shadow = false })
+	local ground, scenery, deco = Kit.folder(port, "Ground"), Kit.folder(port, "Scenery"), Kit.folder(port, "Deco")
+	local height = Kit.land(ground, O, { "EarthGround" })
+	Kit.slices(ground, O, { "EarthPlaza" }, 45)
+	prop(ground, "EarthCentre", CFrame.new(O))
+	Kit.disc(ground, O, 114, 0.4, 6, "FFFFFF", { transparency = 1, name = "Floor" })
+	Kit.disc(ground, O, 20, 2.2, 3, "FFFFFF", { transparency = 1, name = "Floor" })
+	Kit.border(ground, O, 318)
+	-- a place on the ground; turned to the centre of the plaza
+	local function on(angle, radius, deg, sink)
+		local cf = polar(O, angle, radius)
+		return CFrame.new(cf.X, (if radius < 114 then 0.4 else height(cf.X, cf.Z)) - (sink or 0), cf.Z) * turn(angle + (deg or 0))
 	end
 
-	-- plaza
-	disc(ground, O, 178, -0.3, 3, "2B3350")
-	disc(ground, O, 176, -0.15, 3, "65DFFF", { material = "Neon", shadow = false })
-	disc(ground, O, 172, 0, 3, "DCE5F7")
-	disc(ground, O, 118, 0.12, 3, "2350C9")
-	disc(ground, O, 116.6, 0.2, 3, "C9D6F2")
-	-- golden ring road, like on the reference
-	for i = 1, 60 do
-		local cf = polar(O, i * 6, 104, 0.24)
-		part(ground, V(10.4, 0.4, 13), cf, if i % 2 == 0 then "FFC93A" else "F0B52A")
-		if i % 2 == 0 then
-			part(ground, V(2.4, 0.42, 5), cf * CFrame.new(0, 0.03, 0), "FFE9A8", { shadow = false })
+	---------------------------------------------------------------- sea and horizon
+	Kit.slices(scenery, V(0, -3.3, 0), { "EarthSea" }, 45)
+	for x = -1, 1 do
+		for z = -1, 1 do
+			part(scenery, V(2048, 2, 2048), CFrame.new(x * 2048, -5.4, z * 2048), "35A9F0", { collide = false, shadow = false })
 		end
 	end
-	disc(ground, O, 94, 0.3, 3, "65DFFF", { material = "Neon", shadow = false })
-	disc(ground, O, 93, 0.4, 3, "EDF2FF")
-	for i = 1, 16 do
-		part(ground, V(1.2, 0.3, 60), polar(O, i * 22.5, 62, 0.34), "B7C6EA", { shadow = false })
-	end
-	disc(ground, O, 34, 0.7, 3, "397BFF")
-	disc(ground, O, 32.6, 0.85, 3, "F4F7FF")
-	disc(ground, O, 22, 1.1, 3, "2B3350")
-	prop(port, "HoloGlobe", Kit.at(0, 1.1, 0), 1.5)
-
-	point(port, "Arrival", polar(O, 180, 58, 0.5) * CFrame.Angles(0, 0, 0), V(6, 1, 6))
-
-	-- shops: angle 0 is +Z, players arrive at -Z
-	for _, s in
-		{
-			{ "ShopRockets", -42, "Rockets", "Rockets", "Ракеты" },
-			{ "ShopUpgrades", 0, "Upgrades", "Upgrades", "Улучшения" },
-			{ "ShopPets", 42, "Pets", "Pets", "Питомцы" },
-		}
+	for i, h in
+		{ { 14, 800, 1.9 }, { 58, 640, 1.3 }, { 101, 760, 1.7 }, { 148, 690, 1.4 }, { 190, 820, 2 }, { 236, 660, 1.3 }, { 279, 780, 1.8 }, { 326, 700, 1.4 } }
 	do
-		local cf = polar(O, s[2], 138, 0)
-		prop(port, s[1], cf, 1.25)
-		local desk = point(port, s[1] .. "Desk", cf * CFrame.new(0, 5, -22), V(12, 4, 6))
-		prompt(desk, "Open", s[4], s[5], s[3], 22)
+		prop(scenery, if i % 2 == 1 then "EarthPeaks" else "EarthHills", polar(O, h[1], h[2], -4) * turn(i * 37 % 40 - 20), h[3])
 	end
-	local capsule = polar(O, 62, 128, 0)
-	disc(ground, capsule.Position, 9, 1, 2, "824DFF")
-	local c1 = prop(port, "CapsuleOrbit", capsule * CFrame.new(0, 1, 0), 1.3, { attributes = { Spin = 20 } })
-	prompt(c1, "Hatch", "Open capsule", "Открыть капсулу", "Orbit", 18)
-
-	-- leaderboards
-	for i, board in { "Distance", "Launches", "Coins", "Rebirths", "RareRockets" } do
-		local cf = polar(O, 98 + i * 14 - 14, 150, 0)
-		prop(port, "Board", cf, 1.1, { name = "Board" .. board })
-		-- surface for the client list, front looks at the plaza
-		point(port, "Surface" .. board, cf * CFrame.new(0, 11.9, -0.95), V(24.6, 15.4, 0.2), { Board = board }, "Leaderboard")
+	for i, c in
+		{ { 20, 420, 150, 4 }, { 52, 560, 210, 5.5 }, { 83, 380, 130, 3.4 }, { 118, 520, 190, 5 }, { 160, 430, 160, 4.2 }, { 201, 600, 230, 6 }, { 228, 400, 140, 3.6 }, { 263, 540, 200, 5.2 }, { 300, 410, 150, 4 }, { 338, 590, 220, 5.6 }, { 5, 250, 190, 3 }, { 140, 240, 200, 3 }, { 250, 230, 185, 2.8 } }
+	do
+		prop(deco, "CloudPuff", polar(O, c[1], c[2], c[3]) * turn(i * 25), c[4], { float = 5 })
+	end
+	for i, f in { { 34, 330, 105, 1.4 }, { 122, 380, 140, 1.8 }, { 211, 350, 120, 1.5 }, { 283, 400, 155, 2 } } do
+		prop(scenery, "FloatingIsland", polar(O, f[1], f[2], f[3]) * turn(i * 50), f[4], { float = 3 })
+	end
+	prop(scenery, "PinkCruiser", polar(O, 70, 175, 128) * turn(100), 1.1, { float = 3 })
+	prop(scenery, "PinkCruiser", polar(O, 255, 250, 165) * turn(-60), 0.8, { float = 4 })
+	prop(scenery, "Lighthouse", on(157.5, 299, 0, 0), 1)
+	for _, b in { { 28, 372, 40 }, { 104, 350, 130 }, { 196, 380, 200 }, { 318, 356, -30 } } do
+		prop(scenery, "SailBoat", polar(O, b[1], b[2], -3.2) * turn(b[3]), 1, { float = 0.5 })
 	end
 
-	-- group launch pads
+	---------------------------------------------------------------- plaza
+	for i = 0, 7 do
+		prop(scenery, "DomeRib", on(22.5 + i * 45, 143))
+	end
+	prop(scenery, "DomeRing", CFrame.new(0, 112, 0))
+	prop(scenery, "HoloGlobe", CFrame.new(0, 2.6, 0), 1.7, { spin = 5 })
+	point(port, "Arrival", polar(O, 0, 52, 0.4) * turn(0), V(6, 1, 6))
+	for i = 0, 7 do
+		local bed = 22.5 + i * 45
+		if i % 2 == 0 then
+			prop(scenery, ({ "MushroomGiant", "MushroomFlat", "MushroomPink", "MushroomFlat" })[i / 2 + 1], polar(O, bed, 36.5, 1.4) * turn(i * 70), 0.72)
+			prop(deco, "Flowers", polar(O, bed - 7, 33, 1.5), 1.2)
+			prop(deco, "Flowers", polar(O, bed + 7, 40, 1.5) * turn(80), 1.2)
+		else
+			prop(scenery, "MushroomSmall", polar(O, bed, 37, 1.4) * turn(i * 40), 1.1)
+			prop(deco, "Bush", polar(O, bed - 9, 40, 1.4) * turn(i * 40), 1)
+			prop(deco, "Bush", polar(O, bed + 9, 40, 1.4) * turn(i * 90), 0.9)
+			prop(deco, "Flowers", polar(O, bed, 31, 1.5), 1.2)
+		end
+		prop(scenery, "Bench", polar(O, bed, 53.5, 0.4) * turn(180), 1.2)
+		prop(scenery, "Lamp", polar(O, bed + 22.5 - 8.5, 60, 0.4) * turn(90), 1)
+		prop(scenery, "Lamp", polar(O, bed + 22.5 + 4.5, 150, height(polar(O, bed + 27, 150).X, polar(O, bed + 27, 150).Z)) * turn(90), 1)
+	end
+	-- road to every base
+	for i = 0, 7 do
+		for k = 0, 3 do
+			prop(ground, "RoadTile", polar(O, i * 45, 122.5 + k * 17), 1.0625)
+		end
+		floor(ground, V(19, 4, 70), polar(O, i * 45, 148, 0.5 - 2))
+	end
+
+	-- What stands on a podium: a rocket or a pet as an example of what can be bought here.
+	local function show(angle, radius, model, scale, deg)
+		local cf = polar(O, angle, radius, if radius < 114 then 0.4 else 0)
+		disc(scenery, cf.Position, 7.5, 1.1, 3, "397BFF")
+		disc(scenery, cf.Position, 6.7, 1.4, 3, "FFD34E")
+		disc(scenery, cf.Position, 6, 1.6, 3, "FFFFFF")
+		prop(scenery, model, cf * CFrame.new(0, 1.6, 0) * turn(deg or 0), scale, { spin = 14 })
+	end
+	local function shop(angle, model, window, en, ru)
+		prop(scenery, model, polar(O, angle, 124, -0.3), 1)
+		prompt(point(port, model .. "Desk", polar(O, angle, 103, 5), V(12, 6, 4)), "Open", en, ru, window, 18)
+	end
+	shop(22.5, "ShopRockets", "Rockets", "Rockets", "Ракеты")
+	show(10.5, 112, "BlueComet", 0.75)
+	show(34.5, 112, "ThunderX", 0.8)
+	shop(67.5, "ShopUpgrades", "Upgrades", "Upgrades", "Улучшения")
+	show(55.5, 112, "IconGear", 2.2)
+	show(79.5, 112, "IconBolt", 2.2)
+	shop(112.5, "ShopPets", "Pets", "Pets", "Питомцы")
+	show(100.5, 112, "SpaceCat", 2.2)
+	capsule(port, scenery, "CapsuleOrbit", polar(O, 125, 110, 0), "Orbit")
+	for i, board in { "Distance", "RareRockets", "Coins" } do
+		local cf = on(157.5 + (i - 2) * 11.4, 126, 0, 0.1)
+		prop(scenery, "Board", cf, 0.95)
+		point(port, "Surface" .. board, cf * CFrame.new(0, 10.8 * 0.95, -0.75), V(22 * 0.95, 13.4 * 0.95, 0.2), { Board = board }, "Leaderboard")
+	end
+	local portal = polar(O, 202.5, 118, 0)
+	disc(scenery, portal.Position, 19, 0.7, 4, "4B2AA8")
+	disc(scenery, portal.Position, 17.4, 0.9, 4, "824DFF")
+	prop(scenery, "PortalGate", portal * CFrame.new(0, 0.9, 0), 1.15)
+	prompt(point(port, "Portal", portal * CFrame.new(0, 14.2, 0), V(18, 18, 1), nil, "PortalSurface"), "Portal", "Enter portal", "Войти в портал", "", 26)
+	local console = polar(O, 247.5, 112, 0)
+	disc(scenery, console.Position, 14, 0.8, 4, "397BFF")
+	disc(scenery, console.Position, 12.6, 1, 4, "FFFFFF")
+	prop(scenery, "Terminal", console * CFrame.new(0, 1, 0), 1.7)
+	prompt(point(port, "GroupConsole", console * CFrame.new(0, 8, -5), V(8, 8, 1)), "Group", "Group launch", "Общий запуск", "", 20)
+	-- the dream rocket: everybody sees what the game leads to
+	local dream = polar(O, 337.5, 116, 0)
+	disc(scenery, dream.Position, 17, 1.2, 5, "2350C9")
+	disc(scenery, dream.Position, 15.6, 2.4, 5, "FFD34E")
+	disc(scenery, dream.Position, 14, 3, 5, "FFFFFF")
+	prop(scenery, "UniverseOne", dream * CFrame.new(0, 3, 0), 1.35, { spin = 8, name = "DreamRocket" })
+	point(port, "DreamSign", dream * CFrame.new(0, 47, 0), V(2, 2, 2))
+
+	---------------------------------------------------------------- launch pads for everybody, tower
 	local pads = Kit.folder(port, "Pads")
-	for i = 1, 6 do
-		local angle = -150 + (i - 1) * 17
-		local cf = polar(O, angle, 250, 0)
-		pad(pads, "Pad" .. i, cf)
-		Kit.road(ground, polar(O, angle, 172).Position, polar(O, angle, 226).Position, 14, 0, "AEBCE0", "65DFFF")
-		prop(port, "Gantry", cf * CFrame.new(23, 0.6, 6), 1)
+	for i, angle in { 22.5, 67.5, 112.5, 157.5, 202.5, 247.5 } do
+		local cf = polar(O, angle, 168, 0)
+		disc(ground, cf.Position, 23, 0.6, 8, "DCE5F7")
+		disc(ground, cf.Position, 24, 0.3, 8, "397BFF")
+		launchPad(pads, scenery, "Pad" .. i, cf * CFrame.new(0, SITE_TOP, 0))
+		prop(scenery, "Gantry", cf * CFrame.new(23.5, SITE_TOP - 0.3, 6), 1)
+		prop(scenery, if i % 2 == 0 then "FuelTank" else "FuelTankGrey", cf * CFrame.new(-23, 0.2, 9), 1.1)
+		prop(scenery, if i % 3 == 0 then "Crates" else "Barrels", cf * CFrame.new(-25, 0, -4) * turn(70), 1.1)
 	end
-	local console = polar(O, -107, 156, 0)
-	disc(ground, console.Position, 13, 0.5, 2, "397BFF")
-	local gc = prop(port, "Terminal", console * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, 0), 1.6, { name = "GroupConsole" })
-	prompt(gc, "Group", "Group launch", "Общий запуск", "", 22)
-
-	-- portal of the Galaxy event
-	local portal = polar(O, -68, 146, 0)
-	disc(ground, portal.Position, 17, 0.5, 2, "4B2AA8")
-	prop(port, "PortalGate", portal * CFrame.new(0, 0.5, 0), 1.1)
-	local pp = point(port, "Portal", portal * CFrame.new(0, 13, 0), V(18, 18, 1), nil, "PortalSurface")
-	prompt(pp, "Portal", "Enter portal", "Войти в портал", "", 20)
-
-	prop(port, "ControlTower", polar(O, 21, 205, -1), 1.35)
-	prop(port, "ControlTower", polar(O, 172, 232, -1), 0.8)
-	for i = 0, 9 do
-		prop(port, "SkyArch", CFrame.new(0, -4, 0) * CFrame.Angles(0, math.rad(i * 36 + 9), 0), 1, { solid = false })
+	local tower = polar(O, 292.5, 166, 0)
+	disc(ground, tower.Position, 24, 0.5, 8, "DCE5F7")
+	prop(scenery, "ControlTower", tower * CFrame.new(0, 0.4, 0), 1)
+	prop(scenery, "Lander", polar(O, 292.5, 112, 0.4), 1.1)
+	prop(scenery, "Rover", polar(O, 282, 112, 0.4) * turn(40), 1.2)
+	prop(scenery, "SolarPanel", on(303, 122), 1.1)
+	prop(scenery, "Dish", on(337.5, 166), 1.7)
+	prop(scenery, "Dish", on(330, 156, 20), 1)
+	for k = 0, 2 do
+		prop(scenery, if k % 2 == 0 then "FuelTank" else "FuelTankGrey", on(345 + k * 2.6, 162), 1.3)
 	end
-	prop(port, "PinkCruiser", Kit.at(-165, 104, 120, 118), 1.25, { solid = false, attributes = { Float = 3 } })
-	prop(port, "PinkCruiser", Kit.at(230, 150, -210, -40), 0.8, { solid = false, attributes = { Float = 4 } })
-	for i, f in { { 250, 90, 210, 1.5 }, { -290, 120, -120, 1.9 }, { 90, 150, 330, 2.3 }, { -120, 170, -340, 1.7 }, { 360, 130, -60, 1.6 } } do
-		prop(port, "FloatingIsland", Kit.at(f[1], f[2], f[3], i * 50), f[4], { solid = false, attributes = { Float = 2 + i % 3 } })
-	end
-	-- furniture
-	for i = 1, 12 do
-		local a = i * 30 + 15
-		prop(port, "Lamp", polar(O, a, 122, 0), 1.1)
-		prop(port, if i % 2 == 0 then "Planter" else "Bench", polar(O, a, 80, 0.4) * CFrame.Angles(0, math.pi, 0), 1.2)
-	end
-	for _, c in { { 24, 118 }, { 27, 122 }, { 70, 150 }, { -88, 158 }, { -84, 162 } } do
-		prop(port, "Crate", polar(O, c[1], c[2], 0), 1.1)
-	end
-	prop(port, "Dish", polar(O, 14, 172, 0), 1.8)
-	for i = 0, 2 do
-		prop(port, "FuelTank", polar(O, -28 - i * 4, 186, -1), 1.8)
+	for _, b in { 22.5, 67.5, 112.5 } do
+		prop(scenery, "Planter", polar(O, b - 7.2, 101, 0.4), 0.8)
+		prop(scenery, "Planter", polar(O, b + 7.2, 101, 0.4), 0.8)
 	end
 
 	---------------------------------------------------------------- personal bases
 	local bases = Kit.folder(map, "PersonalBases")
-	local avoid = { { O, 196 } }
-	for i = 1, 6 do
-		table.insert(avoid, { polar(O, -150 + (i - 1) * 17, 250).Position, 32 })
-	end
+	local avoid = {}
 	for i = 1, 8 do
-		local angle = i * 45 - 22.5
-		local cf = polar(O, angle, 480, 0)
+		local angle = (i - 1) * 45
+		local cf = polar(O, angle, 230)
 		local base = Kit.folder(bases, "Base" .. i, "Model")
-		local floor = Kit.folder(base, "Floor")
-		local B = function(x, y, z, deg)
-			return cf * CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(deg or 0), 0)
-		end
-		part(floor, V(132, 6, 132), B(0, -3.4, 0), "2B3350")
-		part(floor, V(130, 6, 130), B(0, -3.15, 0), "65DFFF", { material = "Neon", shadow = false })
-		part(floor, V(127, 6, 127), B(0, -3, 0), "DCE5F7")
-		part(floor, V(100, 0.4, 100), B(0, 0, 0), "C3D0EE")
-		part(floor, V(18, 0.4, 44), B(0, 0.12, -42), "FFC93A")
-		for k = 0, 4 do
-			part(floor, V(3, 0.42, 5), B(0, 0.15, -60 + k * 8), "FFE9A8", { shadow = false })
-		end
-		point(base, "Center", B(0, 0.2, 0), V(4, 1, 4))
-		local sp = Kit.part(base, V(12, 1, 12), B(0, 0.1, -48), "397BFF", { class = "SpawnLocation", name = "Spawn" })
-		sp.Neutral = false
-		sp.Enabled = true
-		sp.AllowTeamChangeOnTouch = false
-		sp.Duration = 0
-		-- the launch pad (kept inside the base model as "Pad")
-		disc(floor, B(0, 0, -4).Position, 20, 0.7, 1.4, "397BFF")
-		prop(base, "LaunchPad", B(0, 0.7, -4), 1)
-		disc(floor, B(0, 0, -4).Position, 16.5, 2.3, 1.6, "2B3350", { transparency = 1, name = "PadFloor" })
-		local padPart = point(base, "Pad", B(0, 2.5, -4), V(4, 1, 4), nil, "LaunchPad")
-		prompt(padPart, "Launch", "Launch", "Запуск", "", 34)
-		prop(base, "Hangar", B(0, 0.2, 40), 0.95)
-		point(base, "HangarRocket", B(0, 0.4, 40), V(2, 1, 2))
-		terminal(base, "RocketTerminal", B(-30, 0.2, -26, 25), "Rockets", "Rockets", "Ракеты")
-		terminal(base, "UpgradeTerminal", B(30, 0.2, -26, -25), "Upgrades", "Upgrades", "Улучшения")
-		terminal(base, "BaseTerminal", B(30, 0.2, -42, -40), "Base", "My base", "Моя база")
-		prop(base, "Board", B(-44, 0.2, -4, -90), 0.62, { name = "StatsBoard" })
-		point(base, "StatsSurface", B(-44, 0.2, -4, -90) * CFrame.new(0, 6.7, -0.55), V(13.9, 8.7, 0.2), nil, "StatsSurface")
-		point(base, "Sign", B(0, 26, -66), V(2, 2, 2), nil, "BaseSign")
-		local slots = Kit.folder(base, "Slots")
-		for k, s in { { -54, -30 }, { 54, -30 }, { -54, -50 }, { 54, -50 }, { -52, 44 }, { 52, 48 }, { 52, -10 }, { -34, 56 } } do
-			point(slots, tostring(k), B(s[1], 0.2, s[2]), V(4, 1, 4), nil, "DecorSlot")
-		end
-		for k = -1, 1, 2 do
-			for j = 0, 3 do
-				prop(base, "Fence", B(k * 62.5, 0, -46 + j * 30, 90), 1.6, { deco = false })
+		local models = Kit.folder(base, "Models")
+		local at = site(base, base, Kit.folder(base, "Floor"), models, cf, "Pad")
+		point(base, "Center", at(0, 0), V(4, 1, 4))
+		local spawnSpot = part(base, V(10, 1, 10), at(0, 36) * CFrame.new(0, -0.5, 0), "397BFF", { class = "SpawnLocation", name = "Spawn", transparency = 1 })
+		spawnSpot.Neutral = false
+		spawnSpot.Enabled = true
+		spawnSpot.AllowTeamChangeOnTouch = false
+		spawnSpot.Duration = 0
+		floor(base, V(40, 1.2, 36), at(-50, -4) * CFrame.new(0, -1, 0))
+		prop(models, "Hangar", at(-51, -4, -90) * CFrame.new(0, -0.5, 0), 0.76)
+		part(models, V(33, 1, 27), at(-52, -4) * CFrame.new(0, -0.32, 0), "AEBBE6", { collide = false })
+		prompt(point(base, "HangarRocket", at(-49, -4, -90), V(2, 1, 2)), "Open", "Rockets", "Ракеты", "Rockets", 20)
+		point(base, "Sign", at(-49, -4) * CFrame.new(0, 24, 0), V(2, 2, 2), nil, "BaseSign")
+		terminal(base, models, "BaseTerminal", "TerminalBase", at(-31, 24, facing(-31, 24, 0, 38)), "Base", "My base", "Моя база")
+		local board = at(39, 13, facing(39, 13, 0, 40))
+		prop(models, "Board", board, 0.62)
+		point(base, "StatsSurface", board * CFrame.new(0, 10.8 * 0.62, -0.5), V(22 * 0.62, 13.4 * 0.62, 0.2), nil, "StatsSurface")
+		prop(models, "FuelTank", at(42, -30), 1)
+		prop(models, "FuelTankGrey", at(42, -39, 90), 1)
+		prop(models, "Barrels", at(33, -38, 30), 1)
+		prop(models, "Crates", at(-30, -38, 90), 1)
+		prop(models, "Tyres", at(-40, -34, 40), 1)
+		prop(models, "Crate", at(-23, -41, 20), 1)
+		for _, side in { -1, 1 } do
+			prop(models, "Lamp", at(side * 11.5, -46, 90 - side * 90), 0.8)
+			for _, x in { 17, 30 } do
+				prop(models, "Fence", at(side * x, 46.4), 1)
 			end
-			prop(base, "Lamp", B(k * 14, 0, -58, 90 + k * 90), 0.9)
 		end
-		Kit.road(ground, polar(O, angle, 172).Position, polar(O, angle, 414).Position, 20, 0, "AEBCE0", "FFD34E")
-		table.insert(avoid, { cf.Position, 98 })
-		for r = 200, 400, 25 do
-			table.insert(avoid, { polar(O, angle, r).Position, 14 })
+		local slots = Kit.folder(base, "Slots")
+		for k, s in { { -30, 40 }, { 30, 40 }, { 43, -8 }, { 42, 30 }, { -43, 36 }, { 20, -40 }, { -13, -40 }, { 44, 42 } } do
+			point(slots, tostring(k), at(s[1], s[2]), V(4, 1, 4), nil, "DecorSlot")
+		end
+		table.insert(avoid, { cf.Position, 58 })
+		table.insert(avoid, { polar(O, angle, 192).Position, 50 })
+		table.insert(avoid, { polar(O, angle, 268).Position, 50 })
+		table.insert(avoid, { (cf * CFrame.new(-60, 0, -4)).Position, 20 })
+		for r = 114, 190, 10 do
+			table.insert(avoid, { polar(O, angle, r).Position, 11 })
+		end
+		table.insert(avoid, { polar(O, angle + 22.5, 160).Position, 38 })
+		table.insert(avoid, { polar(O, angle + 22.5, 124).Position, 44 })
+	end
+
+	---------------------------------------------------------------- nature
+	for i = 0, 7 do
+		-- a small wood on every hill between two bases
+		local angle = 22.5 + i * 45
+		local big = ({ "MushroomGiant", "MushroomPink", "MushroomFlat" })[i % 3 + 1]
+		local other = ({ "MushroomFlat", "MushroomGiant", "MushroomPink" })[i % 3 + 1]
+		for _, item in
+			{ { big, 2, 246, 1.2, 60 * i }, { other, -6.5, 226, 0.8, 40 * i }, { "Tree", 6, 228, 1.2, 0 }, { "Tree", -5, 266, 1.3, 90 }, { "MushroomSmall", 6.4, 262, 1.3, 120 }, { "RockBig", -2, 212, 1, 30 * i } }
+		do
+			prop(scenery, item[1], on(angle + item[2], item[3], item[5], 0.6), item[4])
+			table.insert(avoid, { on(angle + item[2], item[3]).Position, 5 })
 		end
 	end
-	local nature = Kit.folder(port, "Nature")
-	Kit.scatter(nature, O, 11, {
-		{ "MushroomGiant", 16, 1.1, 2.1, 30 },
-		{ "MushroomFlat", 14, 1, 1.9, 26 },
-		{ "RockBig", 14, 1, 2.4, 16 },
-		{ "MushroomSmall", 40, 0.9, 1.9, 9 },
-		{ "RockSmall", 26, 0.9, 2, 5, true },
-		{ "GrassTuft", 90, 1, 2.2, 3, true },
-	}, 190, 620, avoid, -1.2)
+	Kit.scatter(scenery, O, 11, { { "Tree", 10, 0.9, 1.4, 8, 0.2 }, { "MushroomSmall", 14, 0.7, 1.3, 6, 0.2 }, { "RockBig", 8, 0.7, 1.1, 7, 0.3 } }, 184, 292, avoid, height)
+	Kit.scatter(deco, O, 12, { { "Bush", 34, 0.8, 1.4, 4, 0.1 }, { "Flowers", 60, 1, 1.6, 3, 0 }, { "GrassTuft", 110, 1.1, 1.9, 2, 0 }, { "RockSmall", 24, 0.8, 1.6, 2, 0 } }, 116, 300, avoid, height)
 	relics(port, "Earth", {
-		polar(O, 21, 238, -1).Position,
-		polar(O, 200, 590, -1).Position,
-		polar(O, 90, 600, -1).Position,
-		polar(O, -75, 330, -1).Position,
-		polar(O, 135, 388, -1).Position + V(26, 0, 0),
+		on(292.5, 186).Position,
+		on(158, 312).Position,
+		on(67.5, 251).Position,
+		on(337.5, 296).Position,
+		polar(O, 0, 23, 0.6).Position,
 	})
-	Kit.border(port, O, 632)
 end
 
------------------------------------------------------------------- helper for the planets
 local worldsFolder = Kit.folder(map, "Worlds")
 
-local function planet(id, radius, top, edge, under, patches, seed)
+-- A planet: the ground, the landing site in the middle and what every planet has.
+-- far: colour of the plain behind the mountains (nil: a floating island).
+local function planet(id, far)
 	marks[id] = #Kit.dump + 1
-	local world = Worlds.ById[id]
-	local O = world.center
+	local center = Worlds.ById[id].center
+	local O = V(center.X, center.Y, center.Z)
 	local folder = Kit.folder(worldsFolder, id)
-	local ground = Kit.folder(folder, "Ground")
-	disc(ground, O, radius, 0, 20, top)
-	disc(ground, O, radius + 10, -1.4, 16, edge)
-	disc(ground, O, radius - 30, -16, 60, under)
-	local rng = Kit.rng(seed)
-	for i = 1, 40 do
-		local cf = polar(O, rng:NextNumber(0, 360), rng:NextNumber(30, radius - 30))
-		disc(ground, cf.Position, rng:NextNumber(14, 52), 0.05 + i * 0.006, 0.5, patches[i % #patches + 1], { shadow = false })
+	local ground, scenery, deco = Kit.folder(folder, "Ground"), Kit.folder(folder, "Scenery"), Kit.folder(folder, "Deco")
+	local height = Kit.land(ground, O, { id .. "Ground", id .. "Ground2" })
+	Kit.border(ground, O, 326)
+	if far then
+		for x = -1, 1 do
+			for z = -1, 1 do
+				part(scenery, V(2048, 2, 2048), CFrame.new(O + V(x * 2048, -19, z * 2048)), far, { collide = false, shadow = false })
+			end
+		end
 	end
-	Kit.border(folder, O, radius - 6)
-	return folder, ground, O
-end
-
--- Arrival zone and the launch pad of a planet. Returns circles the scatter must keep free.
-local function arrival(folder, ground, O, body, accent)
-	point(folder, "Arrival", Kit.at(O.X, 0.6, O.Z + 60, 0), V(6, 1, 6))
-	disc(ground, O + V(0, 0, 60), 20, 0.55, 2, body)
-	disc(ground, O + V(0, 0, 60), 21, 0.42, 2, accent, { material = "Neon", shadow = false })
-	Kit.road(ground, O + V(0, 0, 42), O + V(0, 0, -2), 13, 0.45, body, accent)
-	local pads = Kit.folder(folder, "Pads")
-	pad(pads, "Pad1", Kit.at(O.X, 0, O.Z - 28, 180), body)
-	prop(folder, "Gantry", Kit.at(O.X + 24, 0.6, O.Z - 34, 0), 1)
-	terminal(folder, "RocketTerminal", Kit.at(O.X - 17, 0.4, O.Z + 34, -120), "Rockets", "Rockets", "Ракеты")
-	terminal(folder, "UpgradeTerminal", Kit.at(O.X + 17, 0.4, O.Z + 34, 120), "Upgrades", "Upgrades", "Улучшения")
-	return { { O + V(0, 0, -28), 40 }, { O + V(0, 0, 60), 34 }, { O + V(0, 0, 20), 22 } }
+	site(folder, Kit.folder(folder, "Pads"), ground, scenery, CFrame.new(O), "Pad1")
+	point(folder, "Arrival", CFrame.new(O + V(0, SITE_TOP, 36)), V(6, 1, 6))
+	local avoid = { { O, 66 } }
+	-- a place on the ground at (x, z) from the middle; its front looks at (tx, tz), at the landing site by default
+	local function on(x, z, deg, sink)
+		return CFrame.new(O.X + x, height(O.X + x, O.Z + z) - (sink or 0), O.Z + z) * turn(deg or facing(x, z, 0, 10))
+	end
+	-- a big thing; nothing is scattered into its circle
+	local function put(model, x, z, scale, deg, sink, free, options)
+		table.insert(avoid, { O + V(x, 0, z), free or 14 * scale })
+		return prop(scenery, model, on(x, z, deg, sink), scale, options)
+	end
+	local function track(points)
+		local spots = {}
+		for i, p in points do
+			spots[i] = on(p[1], p[2]).Position
+			table.insert(avoid, { spots[i], 13 })
+		end
+		trial(folder, id, spots)
+	end
+	local function secrets(list)
+		local spots = {}
+		for i, p in list do
+			spots[i] = on(p[1], p[2]).Position + V(0, p[3] or 0, 0)
+			table.insert(avoid, { spots[i], 8 })
+		end
+		relics(folder, id, spots)
+	end
+	return { O = O, folder = folder, ground = ground, scenery = scenery, deco = deco, avoid = avoid, height = height, on = on, put = put, track = track, secrets = secrets }
 end
 
 ------------------------------------------------------------------ MOON
 do
-	local folder, ground, O = planet("Moon", 330, "B9BED2", "8C92AE", "5C6284", { "AAB0C8", "C6CBDD", "9FA5C0" }, 21)
-	local avoid = arrival(folder, ground, O, "DCE5F7", "65DFFF")
-	-- crater field with walkable rims
-	for i, c in { { 130, 110, 2.2 }, { -150, 90, 1.7 }, { -100, -170, 2.5 }, { 170, -110, 1.5 }, { 20, 210, 1.3 }, { -230, -40, 1.2 } } do
-		local pos = O + V(c[1], 0.3, c[2])
-		prop(folder, "CraterRim", CFrame.new(pos) * CFrame.Angles(0, i, 0), c[3])
-		for k = 1, 16 do
-			part(folder, V(7.2 * c[3], 3.2 * c[3], 5 * c[3]), polar(pos, k * 22.5, 16.4 * c[3], 1.5 * c[3]), nil, { transparency = 1, name = "Hitbox" })
-		end
-		table.insert(avoid, { pos, 26 * c[3] })
-	end
-	-- the base
-	local base = O + V(85, 0, -30)
-	prop(folder, "MoonDome", CFrame.new(base) * CFrame.Angles(0, math.rad(90), 0), 1.5)
-	prop(folder, "MoonDome", CFrame.new(base + V(46, 0, 34)) * CFrame.Angles(0, math.rad(60), 0), 1)
-	prop(folder, "Dish", CFrame.new(base + V(8, 0, 44)), 1.5)
+	local w = planet("Moon", "8A91B4")
+	local put, O = w.put, w.O
+	-- the station behind the rocket
+	put("MoonDome", 0, -128, 2, nil, 0.6, 40)
+	put("MoonDome", 62, -112, 1.4, nil, 0.4, 26)
+	put("MoonDome", -62, -112, 1.4, nil, 0.4, 26)
+	put("Dish", 98, -84, 2, nil, 0, 22)
+	put("Dish", -100, -86, 1.5, nil, 0, 18)
 	for i = 0, 3 do
-		prop(folder, "SolarPanel", CFrame.new(base + V(-14 + i * 18, 0, -46)), 1.3)
+		put("SolarPanel", 78 + i * 3, -40 + i * 24, 1.5, 100, 0, 12)
 	end
-	table.insert(avoid, { base, 62 })
-	prop(folder, "Lander", Kit.at(O.X - 78, 0.4, O.Z - 34, 40), 1.4)
-	prop(folder, "MoonFlag", Kit.at(O.X - 60, 0.4, O.Z - 52, 0), 1.2)
-	prop(folder, "Rover", Kit.at(O.X - 52, 0.4, O.Z + 24, 70), 1.3)
-	table.insert(avoid, { O + V(-70, 0, -30), 34 })
-	Kit.scatter(folder, O, 5, { { "MoonRock", 26, 0.9, 3.4, 14 }, { "RockSmall", 26, 0.8, 1.8, 4, true } }, 70, 318, avoid)
-	local gp = Kit.prop(folder, "PlanetEarth", Kit.at(O.X + 260, 260, O.Z - 900, 30), 13, { solid = false, attributes = { Spin = 1 } })
-	gp.Name = "SkyPlanet"
-	relics(folder, "Moon", { O + V(130, 0.3, 110), O + V(-150, 0.3, 90), O + V(-100, 0.3, -170), O + V(170, 0.3, -110), O + V(-292, 0, 60) })
+	put("Lander", -84, 16, 1.7, nil, 0, 20)
+	put("MoonFlag", -70, 44, 1.5, 200, 0, 6)
+	put("Rover", -74, -24, 1.7, 40, 0, 12)
+	put("Rover", 92, -150, 1.5, 220, 0, 12)
+	put("Satellite", 74, 66, 1.4, 30, -4, 10)
+	for i, r in { { -150, -40, 3.2 }, { 165, 10, 3.6 }, { 150, 150, 3 }, { -140, 150, 3.4 }, { 20, 190, 2.8 }, { -40, -215, 3.4 }, { 180, -150, 3.2 }, { -200, -130, 3 } } do
+		put("MoonRock", r[1], r[2], r[3], i * 50, 1.5)
+	end
+	prop(w.scenery, "PlanetEarth", CFrame.new(O + V(-420, 430, -1050)) * turn(30), 24, { spin = 1, solid = false, shadow = false })
+	prop(w.scenery, "Satellite", CFrame.new(O + V(110, 95, -160)) * turn(30), 2, { spin = 4, float = 3, solid = false })
+	w.secrets({ { 128, 104 }, { -150, 92 }, { -104, -176 }, { 176, -104 }, { -262, 60 } })
+	Kit.scatter(w.scenery, O, 5, { { "MoonRock", 24, 0.6, 1.5, 12, 0.6 }, { "RockBig", 14, 0.7, 1.2, 10, 0.6 } }, 74, 300, w.avoid, w.height)
+	Kit.scatter(w.deco, O, 6, { { "RockSmall", 40, 0.8, 1.8, 4, 0.2 } }, 70, 300, w.avoid, w.height)
 end
 
 ------------------------------------------------------------------ MARS
 do
-	local folder, ground, O = planet("Mars", 340, "D9623A", "A8412F", "7A2E26", { "CC5834", "E37848", "BF4E30" }, 33)
-	local avoid = arrival(folder, ground, O, "FFE9CC", "FF8A2B")
-	-- canyon walls
-	for i = 1, 14 do
-		local a = i * 25.7
-		prop(folder, if i % 3 == 0 then "MarsSpire" else "Mesa", polar(O, a, 284 + (i % 2) * 18, -2) * CFrame.Angles(0, i, 0), 1 + (i % 4) * 0.22)
-		table.insert(avoid, { polar(O, a, 290).Position, 40 })
-	end
-	for _, r in { { -96, 40, 20, 1.5 }, { 112, 104, -50, 1.8 }, { 20, -190, 85, 2.1 } } do
-		prop(folder, "RockArch", Kit.at(O.X + r[1], 0, O.Z + r[2], r[3]), r[4])
-		table.insert(avoid, { O + V(r[1], 0, r[2]), 36 * r[4] / 1.5 })
-	end
-	prop(folder, "Greenhouse", Kit.at(O.X + 92, 0.3, O.Z - 20, 90), 1.2)
-	prop(folder, "Greenhouse", Kit.at(O.X + 92, 0.3, O.Z - 68, 90), 1.2)
-	prop(folder, "MoonDome", Kit.at(O.X + 140, 0.3, O.Z - 40, 90), 1)
-	prop(folder, "MarsDrill", Kit.at(O.X - 90, 0.2, O.Z - 60, 0), 1.4)
-	prop(folder, "Rover", Kit.at(O.X - 60, 0.4, O.Z - 30, 110), 1.3)
-	table.insert(avoid, { O + V(110, 0, -44), 58 })
-	table.insert(avoid, { O + V(-84, 0, -56), 26 })
-	-- trial: a slalom through the arches, over two rows of stones
-	local track = {
-		V(-40, 0, 60),
-		V(-96, 0, 40),
-		V(-160, 0, 60),
-		V(-196, 0, 0),
-		V(-170, 0, -70),
-		V(-120, 0, -130),
-		V(-50, 0, -170),
-		V(20, 0, -190),
-		V(90, 0, -180),
-		V(150, 0, -130),
-		V(190, 0, -60),
-	}
-	local points = {}
-	for i, v in track do
-		points[i] = O + v
-		table.insert(avoid, { O + v, 16 })
-	end
-	trial(folder, "Mars", points, "Start the trial", "Начать испытание")
-	Kit.scatter(folder, O, 7, { { "MarsCrystal", 16, 0.9, 2, 12 }, { "RockSmall", 24, 0.8, 1.6, 4, true }, { "Mesa", 5, 0.3, 0.5, 20 } }, 70, 250, avoid)
-	relics(folder, "Mars", { O + V(112, 0.3, 128), O + V(-226, 0, -40), O + V(20, 0, -222), O + V(168, 0.3, -84), O + V(-150, 0, 150) })
+	local w = planet("Mars", "C4553A")
+	local put, O = w.put, w.O
+	put("RockArch", 0, -150, 2.4, nil, 2, 50)
+	put("MarsSpire", -74, -178, 1.1, 30, 3, 30)
+	put("MarsSpire", 88, -196, 1.25, 80, 3, 32)
+	put("MarsSpire", -226, 30, 1, 200, 3, 28)
+	put("MarsSpire", 212, 96, 1.15, 140, 3, 30)
+	put("Mesa", 196, -122, 1, 20, 3, 44)
+	put("Mesa", -170, -150, 1.1, 70, 3, 46)
+	put("Mesa", 60, 226, 1.1, 170, 3, 46)
+	put("RockArch", -112, 92, 1.7, 40, 1.5, 34)
+	put("RockArch", 150, 20, 1.6, 100, 1.5, 32)
+	-- science station
+	put("MoonDome", 92, -62, 1.3, nil, 0.4, 24)
+	put("Greenhouse", 84, 0, 1.2, 90, 0.3, 26)
+	put("Greenhouse", 84, 40, 1.2, 90, 0.3, 26)
+	put("Dish", 66, -100, 1.5, nil, 0, 16)
+	put("MarsDrill", -88, -30, 1.7, nil, 0, 18)
+	put("MarsDrill", -96, 22, 1.3, nil, 0, 14)
+	put("Rover", -72, 58, 1.6, 140, 0, 12)
+	prop(w.scenery, "PlanetMoon", CFrame.new(O + V(-380, 420, -1000)), 9, { spin = 1, solid = false, shadow = false })
+	prop(w.scenery, "Asteroid", CFrame.new(O + V(300, 520, -1000)), 12, { spin = 2, solid = false, shadow = false })
+	w.track({ { -52, 72 }, { -112, 92 }, { -168, 60 }, { -192, -10 }, { -150, -74 }, { -96, -118 }, { -40, -140 }, { 0, -150 }, { 60, -150 }, { 124, -108 }, { 150, -46 }, { 150, 20 } })
+	w.secrets({ { 112, 120 }, { -232, -60 }, { 20, -226 }, { 152, -190 }, { -150, 160 } })
+	Kit.scatter(w.scenery, O, 7, { { "MarsCrystal", 18, 0.9, 2, 11, 0.5 }, { "Mesa", 6, 0.28, 0.45, 18, 2 }, { "MarsSpire", 5, 0.25, 0.4, 14, 2 } }, 74, 290, w.avoid, w.height)
+	Kit.scatter(w.deco, O, 8, { { "RockSmall", 36, 0.8, 1.8, 4, 0.2 } }, 70, 300, w.avoid, w.height)
 end
 
 ------------------------------------------------------------------ CRYSTAL
 do
-	local folder, ground, O = planet("Crystal", 330, "5B3BC0", "4B2AA8", "2E1870", { "6A48D4", "8455E8", "4E33AE" }, 44)
-	local avoid = arrival(folder, ground, O, "E8DDFF", "FF6FD0")
-	for i, g in { { -110, -70, 1.6 }, { 140, -120, 2 }, { -170, 120, 1.9 }, { 160, 130, 1.5 }, { 10, -230, 2.3 } } do
-		prop(folder, "CrystalGiant", Kit.at(O.X + g[1], -1, O.Z + g[2], i * 70), g[3])
-		table.insert(avoid, { O + V(g[1], 0, g[2]), 26 * g[3] })
+	local w = planet("Crystal", "3A2296")
+	local put, O = w.put, w.O
+	put("CrystalGiant", 0, -168, 2, 10, 2, 60)
+	put("CrystalArch", 0, -88, 1.7, nil, 1, 30)
+	put("CrystalGiant", -150, -84, 1.3, 80, 2, 36)
+	put("CrystalGiant", 158, -96, 1.5, 150, 2, 42)
+	put("CrystalGiant", -172, 118, 1.5, 220, 2, 42)
+	put("CrystalGiant", 164, 134, 1.3, 290, 2, 36)
+	put("CrystalArch", -98, 40, 1.4, 60, 1, 26)
+	put("CrystalArch", 106, 22, 1.5, 100, 1, 26)
+	local cap = w.on(-64, 62, facing(-64, 62, 0, 40))
+	capsule(w.folder, w.scenery, "CapsuleCrystal", cap, "Crystal")
+	table.insert(w.avoid, { cap.Position, 14 })
+	for i, s in { { -76, -46, 1.6 }, { 78, -52, 1.7 }, { 72, 66, 1.5 }, { -88, 0, 1.4 } } do
+		put("VioletShroom", s[1], s[2], s[3], i * 80, 0.4, 16)
 	end
-	for _, r in { { 0, 100, 0, 1.6 }, { -80, 40, 60, 1.3 }, { 90, 10, -70, 1.4 } } do
-		prop(folder, "CrystalArch", Kit.at(O.X + r[1], 0, O.Z + r[2], r[3]), r[4])
-		table.insert(avoid, { O + V(r[1], 0, r[2]), 30 })
+	for i, f in { { -210, 120, -160, 2.6 }, { 230, 140, -60, 3 }, { 60, 165, -300, 3.4 }, { 180, 130, 190, 2.4 }, { -120, 150, 230, 2.6 } } do
+		prop(w.deco, "CrystalCluster", CFrame.new(O + V(f[1], f[2], f[3])) * turn(i * 40) * CFrame.Angles(math.pi, 0, 0), f[4], { float = 5 })
 	end
-	-- glowing river
-	for i = 0, 26 do
-		local a = i * 9 - 60
-		local cf = polar(O, a, 205 + math.sin(i * 0.8) * 18, 0.3)
-		part(
-			ground,
-			V(34, 0.4, 16),
-			cf * CFrame.Angles(0, math.rad(math.cos(i * 0.8) * 14), 0),
-			if i % 2 == 0 then "65DFFF" else "7DE6FF",
-			{ material = "Neon", shadow = false, collide = false }
-		)
-	end
-	local cap = O + V(-46, 0, 78)
-	disc(ground, cap, 9, 1, 2, "FF6FC1")
-	local c = prop(folder, "CapsuleCrystal", CFrame.new(cap + V(0, 1, 0)) * CFrame.Angles(0, math.rad(150), 0), 1.3, { attributes = { Spin = 20 } })
-	prompt(c, "Hatch", "Open capsule", "Открыть капсулу", "Crystal", 18)
-	table.insert(avoid, { cap, 18 })
-	local points = {}
-	for i = 0, 10 do
-		local pos = polar(O, 40 + i * 27, 120 + (i % 2) * 46).Position
-		table.insert(points, pos)
-		table.insert(avoid, { pos, 16 })
-	end
-	trial(folder, "Crystal", points, "Start the trial", "Начать испытание")
-	Kit.scatter(folder, O, 9, {
-		{ "VioletShroom", 16, 1, 2.2, 18 },
-		{ "CrystalCluster", 30, 0.8, 2.2, 11 },
-		{ "SpiralPlant", 22, 0.9, 1.9, 9 },
-		{ "GlowBulb", 34, 0.7, 1.5, 7 },
-		{ "GrassTuft", 60, 1, 2, 3, true },
-	}, 64, 318, avoid)
-	for i, f in { { -200, 110, 150 }, { 220, 130, -40 }, { 40, 150, -300 } } do
-		prop(folder, "CrystalCluster", Kit.at(O.X + f[1], f[2], O.Z + f[3], i * 40) * CFrame.Angles(math.pi, 0, 0), 2.6, { solid = false, attributes = { Float = 4 } })
-	end
-	prop(folder, "PlanetIce", Kit.at(O.X - 700, 420, O.Z - 800, 0), 18, { solid = false, attributes = { Spin = 1 } })
-	relics(folder, "Crystal", { O + V(-150, 0, -112), O + V(196, 0, -150), O + V(-222, 0, 160), O + V(206, 0, 160), O + V(0, 0, -292) })
+	prop(w.scenery, "PlanetIce", CFrame.new(O + V(-460, 420, -1000)) * CFrame.Angles(0.3, 0, 0.3), 17, { spin = 1, solid = false, shadow = false })
+	prop(w.scenery, "PlanetMoon", CFrame.new(O + V(420, 520, -1100)), 8, { spin = 1, solid = false, shadow = false })
+	w.track({ { 62, 84 }, { 118, 74 }, { 178, 54 }, { 196, -14 }, { 156, -38 }, { 106, -100 }, { 66, -128 }, { 0, -88 }, { -66, -128 }, { -104, -108 }, { -132, -34 } })
+	w.secrets({ { -176, -124 }, { 206, -122 }, { -216, 150 }, { 200, 176 }, { 0, -236 } })
+	Kit.scatter(w.scenery, O, 9, {
+		{ "VioletShroom", 14, 0.8, 1.6, 15, 0.4 },
+		{ "CrystalCluster", 26, 0.8, 1.9, 11, 0.6 },
+		{ "SpiralPlant", 20, 0.9, 1.8, 8, 0.2 },
+		{ "GlowBulb", 26, 0.7, 1.4, 7, 0.2 },
+	}, 72, 300, w.avoid, w.height)
+	Kit.scatter(w.deco, O, 10, { { "GrassTuft", 50, 1.2, 2.4, 3, 0 }, { "RockSmall", 16, 0.8, 1.6, 4, 0.2 } }, 70, 300, w.avoid, w.height)
 end
 
 ------------------------------------------------------------------ ICE
 do
-	local folder, ground, O = planet("Ice", 340, "F2FAFF", "BDEBFF", "6CB9F2", { "E2F3FF", "FFFFFF", "D3ECFC" }, 55)
-	local avoid = arrival(folder, ground, O, "C9E4FA", "397BFF")
-	for i = 1, 11 do
-		prop(folder, "Glacier", polar(O, i * 32.7, 296, -3) * CFrame.Angles(0, i * 0.4, 0), 1.2 + (i % 3) * 0.4)
-		table.insert(avoid, { polar(O, i * 32.7, 296).Position, 52 })
+	local w = planet("Ice", "BFE6FA")
+	local put, O = w.put, w.O
+	-- the cave: a tunnel of arches into the glacier
+	for i = 0, 3 do
+		put("IceArch", 0, -96 - i * 20, 1.6 + i * 0.15, 0, 1, 34)
 	end
-	-- frozen lake
-	disc(ground, O + V(-120, 0, -110), 70, 0.42, 0.7, "9ADCFF", { material = "Ice" })
-	disc(ground, O + V(-120, 0, -110), 52, 0.46, 0.7, "7CCBF7", { material = "Ice" })
-	table.insert(avoid, { O + V(-120, 0, -110), 58 })
-	-- frozen station
-	local st = O + V(130, 0, -60)
-	prop(folder, "MoonDome", CFrame.new(st) * CFrame.Angles(0, math.rad(80), 0), 1.3)
-	prop(folder, "FrozenPod", CFrame.new(st + V(-6, 0, 58)) * CFrame.Angles(0, math.rad(-50), 0), 1.6)
-	prop(folder, "SnowMound", CFrame.new(st + V(26, 0, 0)), 1.6)
-	prop(folder, "Dish", CFrame.new(st + V(30, 0, -44)), 1.5)
-	table.insert(avoid, { st, 50 })
-	table.insert(avoid, { st + V(-6, 0, 58), 30 })
-	for _, g in { { -70, 100, 160 }, { -104, 124, 120 }, { -60, 140, 200 } } do
-		prop(folder, "Igloo", Kit.at(O.X + g[1], 0.2, O.Z + g[2], g[3]), 1.2)
-		table.insert(avoid, { O + V(g[1], 0, g[2]), 18 })
+	put("Glacier", 0, -214, 2, 0, 3, 64)
+	put("Glacier", -84, -200, 1.4, 40, 3, 44)
+	put("Glacier", 92, -198, 1.5, -40, 3, 46)
+	put("Glacier", -214, 60, 1.3, 100, 3, 40)
+	put("Glacier", 210, 90, 1.4, 240, 3, 42)
+	for _, g in { { -88, 22, 1.3 }, { -104, -20, 1.5 }, { -78, 62, 1.1 } } do
+		put("Igloo", g[1], g[2], g[3], nil, 0.4, 18)
 	end
-	-- ice cave: a tunnel of arches with a roof of snow
-	for i = 0, 5 do
-		local cf = Kit.at(O.X + 70 + i * 4, 0, O.Z + 120 + i * 17, 12)
-		prop(folder, "IceArch", cf, 1.35)
-		if i < 5 then
-			prop(folder, "SnowMound", cf * CFrame.new(0, 33, 8), 2, { solid = false })
-		end
-		table.insert(avoid, { cf.Position, 34 })
-	end
-	local track = {
-		V(-34, 0, 72),
-		V(-90, 0, 60),
-		V(-150, 0, 20),
-		V(-190, 0, -50),
-		V(-150, 0, -120),
-		V(-90, 0, -160),
-		V(-20, 0, -180),
-		V(50, 0, -150),
-		V(80, 0, -90),
-		V(76, 0, -20),
-		V(66, 0, 50),
-		V(72, 0, 122),
-		V(88, 0, 196),
-	}
-	local points = {}
-	for i, v in track do
-		points[i] = O + v
-		table.insert(avoid, { O + v, 14 })
-	end
-	trial(folder, "Ice", points, "Start the trial", "Начать испытание")
-	Kit.scatter(
-		folder,
-		O,
-		13,
-		{ { "SnowPine", 44, 0.9, 2.1, 10 }, { "IceSpikes", 26, 0.8, 2, 11 }, { "SnowMound", 14, 0.8, 1.8, 14, true }, { "RockSmall", 14, 0.8, 1.6, 4, true } },
-		66,
-		262,
-		avoid
-	)
-	relics(folder, "Ice", { O + V(-120, 0.4, -110), O + V(90, 0.2, 206), O + V(172, 0, -60), O + V(-100, 0, 160), O + V(-10, 0, -240) })
+	-- the frozen station
+	put("MoonDome", 98, -46, 1.6, nil, 0.5, 30)
+	put("FrozenPod", 86, 26, 1.6, 60, 0.6, 24)
+	put("Dish", 74, -92, 1.7, nil, 0, 18)
+	put("SnowMound", 128, -30, 1.5, 0, 0.5, 18)
+	put("SolarPanel", 72, 66, 1.4, nil, 0, 10)
+	prop(w.scenery, "PlanetGolden", CFrame.new(O + V(430, 460, -1050)) * CFrame.Angles(0.35, 0, -0.3), 13, { spin = 1, solid = false, shadow = false })
+	w.track({ { -54, 86 }, { -120, 78 }, { -156, 20 }, { -168, -46 }, { -130, -104 }, { -72, -112 }, { 0, -96 }, { 0, -136 }, { 60, -140 }, { 122, -112 }, { 160, -50 }, { 156, 24 }, { 112, 84 } })
+	w.secrets({ { -140, -150 }, { 0, -168 }, { 178, -96 }, { -104, 170 }, { 20, 240 } })
+	Kit.scatter(w.scenery, O, 13, { { "SnowPine", 46, 0.9, 1.9, 9, 0.3 }, { "IceSpikes", 22, 0.8, 1.8, 10, 0.5 }, { "SnowMound", 12, 0.7, 1.4, 12, 0.4 } }, 74, 296, w.avoid, w.height)
+	Kit.scatter(w.deco, O, 14, { { "RockSmall", 18, 0.8, 1.6, 4, 0.2 } }, 70, 300, w.avoid, w.height)
 end
 
 ------------------------------------------------------------------ GOLDEN
 do
-	local folder, ground, O = planet("Golden", 340, "F2D9A0", "D98A1F", "8A5638", { "EBCB86", "F8E6BC", "E2BC70" }, 66)
-	local avoid = arrival(folder, ground, O, "FFFFFF", "FFD34E")
+	local w = planet("Golden", nil)
+	local put, O = w.put, w.O
 	-- processional way to the ziggurat
-	local zig = O + V(0, 0, -210)
-	prop(folder, "Ziggurat", CFrame.new(zig) * CFrame.Angles(0, math.pi, 0), 1.5)
+	put("Ziggurat", 0, -224, 1.6, 180, 1, 84)
+	local zig = w.on(0, -224, 0, 1)
 	for i = 0, 11 do -- steps to walk on
-		part(folder, V(18, 3 * (12 - i), 3.9), CFrame.new(zig + V(0, 1.5 * (12 - i), 79.5 - i * 3.82)), nil, { transparency = 1, name = "Hitbox" })
+		part(w.scenery, V(19, 3.2 * (12 - i), 4.2), zig * CFrame.new(0, 1.6 * (12 - i), 84.8 - i * 4.08), nil, { transparency = 1, name = "Hitbox" })
 	end
-	table.insert(avoid, { zig, 90 })
-	Kit.road(ground, O + V(0, 0, -56), O + V(0, 0, -128), 18, 0.4, "FFFFFF", "FFD34E")
-	table.insert(avoid, { O + V(0, 0, -95), 32 })
-	for i = 0, 3 do
+	put("GoldGate", 0, -76, 1.7, nil, 0.3, 32)
+	for i = 0, 2 do
 		for _, s in { -1, 1 } do
-			prop(folder, "GoldPillar", Kit.at(O.X + s * 17, 0.3, O.Z - 66 - i * 18, 0), 1.2)
+			put("GoldPillar", s * 20, -100 - i * 18, 1.3, 0, 0.3, 6)
 		end
 	end
-	prop(folder, "GoldGate", Kit.at(O.X, 0.3, O.Z + 96, 0), 1.6)
-	table.insert(avoid, { O + V(0, 0, 96), 34 })
-	for _, g in { { -120, 0, 1.6 }, { 120, 0, 1.6 }, { -190, -120, 2 }, { 190, -120, 2 }, { -150, 150, 1.8 }, { 150, 150, 1.8 } } do
-		prop(folder, "Obelisk", Kit.at(O.X + g[1], 0, O.Z + g[2], 0), g[3])
-		table.insert(avoid, { O + V(g[1], 0, g[2]), 22 })
+	for k = 0, 4 do
+		prop(w.ground, "RoadTile", CFrame.new(O + V(0, 0.2, -58 - k * 17)), 1.0625)
 	end
-	prop(folder, "Astrolabe", Kit.at(O.X - 80, 0.3, O.Z + 60, 0), 1.7, { attributes = { Spin = 6 } })
-	prop(folder, "Astrolabe", Kit.at(O.X + 210, 0.3, O.Z + 20, 0), 2.6, { attributes = { Spin = -5 } })
-	table.insert(avoid, { O + V(-80, 0, 60), 30 })
-	table.insert(avoid, { O + V(210, 0, 20), 44 })
-	local cap = O + V(48, 0, 78)
-	disc(ground, cap, 9, 1, 2, "1C2C6B")
-	local c = prop(folder, "CapsuleGolden", CFrame.new(cap + V(0, 1, 0)) * CFrame.Angles(0, math.rad(-150), 0), 1.3, { attributes = { Spin = 20 } })
-	prompt(c, "Hatch", "Open capsule", "Открыть капсулу", "Golden", 18)
-	table.insert(avoid, { cap, 18 })
-	local points = {}
-	for i = 0, 12 do
-		local pos = polar(O, 60 + i * 20, 158 + (i % 2) * 30).Position
-		-- the part of the track in front of the ziggurat goes around it
-		table.insert(points, if pos.Z < O.Z - 105 then V(pos.X, 0, O.Z - 105) else pos)
-		table.insert(avoid, { points[#points], 14 })
+	floor(w.ground, V(19, 4, 86), CFrame.new(O + V(0, 0.7 - 2, -91)))
+	table.insert(w.avoid, { O + V(0, 0, -110), 26 })
+	for i, g in { { -92, -30, 1.4 }, { 92, -30, 1.4 }, { -170, -120, 1.8 }, { 170, -120, 1.8 }, { -146, 130, 1.7 }, { 146, 130, 1.7 } } do
+		put("Obelisk", g[1], g[2], g[3], i * 20, 0.4, 16)
 	end
-	trial(folder, "Golden", points, "Start the trial", "Начать испытание")
-	Kit.scatter(
-		folder,
-		O,
-		17,
-		{ { "GoldTree", 40, 1, 2, 13 }, { "GoldPillar", 14, 0.7, 1.3, 9 }, { "RockSmall", 16, 0.8, 1.6, 4, true }, { "Obelisk", 8, 0.5, 0.8, 14 } },
-		72,
-		322,
-		avoid
-	)
-	for i, f in { { -230, 120, 90 }, { 240, 140, -90 } } do
-		prop(folder, "Astrolabe", Kit.at(O.X + f[1], f[2], O.Z + f[3], i * 60), 2.2, { solid = false, attributes = { Float = 4 } })
+	put("Astrolabe", -88, 36, 1.8, nil, 0, 26, { spin = 6 })
+	put("Astrolabe", 214, 24, 2.4, nil, 0, 36, { spin = -5 })
+	put("GoldGate", 0, 104, 1.5, 0, 0.3, 30)
+	local cap = w.on(66, 62, facing(66, 62, 0, 40))
+	capsule(w.folder, w.scenery, "CapsuleGolden", cap, "Golden")
+	table.insert(w.avoid, { cap.Position, 14 })
+	for i = 1, 26 do -- the island lies in a sea of clouds
+		local a = i * 47
+		prop(w.deco, "CloudPuff", polar(O, a, 380 + (i * 97) % 620, -70 - (i * 31) % 60) * turn(i * 33), 5 + i % 4 * 1.6, { float = 4 })
 	end
-	relics(folder, "Golden", { zig + V(0, 36.4, 0), O + V(-190, 0, -150), O + V(190, 0, -150), O + V(-150, 0, 182), O + V(300, 0, 20) })
+	for i, c in { { 40, 420, 150 }, { 130, 480, 190 }, { 215, 440, 170 }, { 310, 460, 200 } } do
+		prop(w.deco, "CloudPuff", polar(O, c[1], c[2], c[3]) * turn(i * 70), 4.4, { float = 5 })
+		prop(w.deco, "FloatingIsland", polar(O, c[1] + 40, c[2], c[3] - 90), 1.6, { float = 4 })
+	end
+	prop(w.scenery, "PlanetCrystal", CFrame.new(O + V(-460, 470, -1050)) * CFrame.Angles(0.3, 0, 0.2), 14, { spin = 1, solid = false, shadow = false })
+	w.track({ { 56, 92 }, { 112, 96 }, { 176, 74 }, { 196, -34 }, { 150, -70 }, { 96, -96 }, { 44, -120 }, { -44, -120 }, { -96, -96 }, { -150, -70 }, { -190, 0 }, { -160, 74 }, { -100, 96 } })
+	w.secrets({ { 0, -224, 41 }, { -196, -150 }, { 196, -150 }, { -150, 172 }, { 270, 20 } })
+	Kit.scatter(w.scenery, O, 17, { { "GoldTree", 44, 0.9, 1.8, 11, 0.2 }, { "GoldPillar", 12, 0.6, 1.1, 8, 0.3 }, { "Obelisk", 8, 0.4, 0.7, 12, 0.3 } }, 74, 300, w.avoid, w.height)
+	Kit.scatter(w.deco, O, 18, { { "RockSmall", 14, 0.8, 1.6, 4, 0.2 }, { "Flowers", 26, 1.2, 1.8, 3, 0 } }, 70, 300, w.avoid, w.height)
 end
 
 ------------------------------------------------------------------ GALAXY (event location)
@@ -530,28 +533,50 @@ do
 	marks.Galaxy = #Kit.dump + 1
 	local O = V(0, 0, 6000)
 	local folder = Kit.folder(worldsFolder, "Galaxy")
+	local ground, scenery = Kit.folder(folder, "Ground"), Kit.folder(folder, "Scenery")
 	local orbs = Kit.folder(folder, "Orbs")
-	disc(folder, O, 60, 0, 8, "2E1870")
-	disc(folder, O, 61, -0.4, 7, "FF6FD0", { material = "Neon", shadow = false })
-	disc(folder, O, 40, 0.1, 1, "4B2AA8")
-	point(folder, "Arrival", CFrame.new(O + V(0, 0.5, 20)), V(6, 1, 6))
-	local exit = prop(folder, "PortalGate", CFrame.new(O + V(0, 0, 46)), 0.8, { name = "Exit" })
-	prompt(exit, "LeavePortal", "Return", "Вернуться", "", 16)
 	local n = 0
-	for ring = 1, 3 do
-		for i = 1, ring * 5 do
-			local cf = polar(O, 360 / (ring * 5) * i + ring * 20, 50 + ring * 46, ring * 5)
-			local size = 26 - ring * 3
-			disc(folder, cf.Position, size, 0, 5, if i % 2 == 0 then "4B2AA8" else "2350C9")
-			disc(folder, cf.Position, size + 0.7, -0.5, 4, if ring % 2 == 0 then "65DFFF" else "A06BFF", { material = "Neon", shadow = false })
-			point(orbs, tostring(n + 1), cf * CFrame.new(0, 4, 0))
-			n += 1
-			if i % 2 == 0 then
-				prop(folder, "CrystalCluster", cf * CFrame.new(size * 0.55, 0, 0), 0.7)
-			end
-		end
+	local function orb(cframe)
+		n += 1
+		point(orbs, tostring(n), cframe * CFrame.new(0, 3.6, 0))
 	end
-	prop(folder, "Sun", CFrame.new(O + V(0, 300, -900)), 12, { solid = false })
+	-- an island 20 studs in radius for every 1 of scale; the floor is an invisible disc
+	local function island(cframe, scale)
+		prop(ground, "StarIsland", cframe * CFrame.new(0, -0.2 * scale, 0), scale)
+		disc(ground, cframe.Position, 19.4 * scale, 0, 6, "FFFFFF", { transparency = 1, name = "Floor" })
+	end
+	-- a bridge of tiles between two radii
+	local function bridge(angle, r0, r1)
+		local length = r1 - r0
+		local count = math.ceil(length / 17)
+		for k = 0, count - 1 do
+			prop(ground, "RoadTile", polar(O, angle, r0 + length * (k + 0.5) / count, -0.4), 1.0625)
+		end
+		floor(ground, V(19, 4, length + 6), polar(O, angle, (r0 + r1) / 2, 0.1 - 2))
+	end
+	island(CFrame.new(O), 2.2)
+	for i = 0, 5 do
+		bridge(30 + i * 60, 38, 92)
+		island(polar(O, 30 + i * 60, 114), 1.25)
+		orb(polar(O, 30 + i * 60, 52))
+		orb(polar(O, 30 + i * 60, 76))
+		orb(polar(O, 30 + i * 60, 114))
+		bridge(30 + i * 60, 136, 176)
+		island(polar(O, 30 + i * 60, 194), 1)
+		orb(polar(O, 30 + i * 60, 156))
+		orb(polar(O, 30 + i * 60, 194))
+		prop(scenery, "CrystalGiant", polar(O, i * 60, 170, -40) * turn(i * 70), 1.2, { float = 3 })
+	end
+	point(folder, "Arrival", CFrame.new(O + V(0, 0.3, 6)), V(6, 1, 6))
+	prop(scenery, "PortalGate", CFrame.new(O + V(0, 0, 37)), 0.9)
+	prompt(point(folder, "Exit", CFrame.new(O + V(0, 11, 36)), V(16, 16, 1)), "LeavePortal", "Return", "Вернуться", "", 18)
+	prop(scenery, "Sun", CFrame.new(O + V(-300, 260, -900)), 13, { solid = false, shadow = false, spin = 2 })
+	for i, p in { { "PlanetCrystal", 420, 120, -700, 10 }, { "PlanetGolden", -620, 60, -300, 8 }, { "PlanetIce", 600, 260, 200, 9 }, { "PlanetMars", -300, -60, 640, 8 } } do
+		prop(scenery, p[1], CFrame.new(O + V(p[2], p[3], p[4])) * CFrame.Angles(0.3, i, 0.2), p[5], { solid = false, shadow = false, spin = 2 })
+	end
+	for i = 1, 26 do
+		prop(scenery, "Asteroid", polar(O, i * 53, 230 + (i * 67) % 260, -70 + (i * 43) % 170) * CFrame.Angles(i, i * 2, 0), 1 + i % 4, { solid = false, float = 4 })
+	end
 end
 
 local function count(instance)

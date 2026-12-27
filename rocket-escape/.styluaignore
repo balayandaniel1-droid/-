@@ -1,2 +1,1 @@
-src/shared/MeshData
-src/shared/MeshIndex.luau
+src/shared/ModelInfo.luau

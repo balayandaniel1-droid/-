@@ -7,7 +7,6 @@ Players.CharacterAutoLoads = false
 
 local Services = script.Parent.Services
 local ORDER = {
-	"ModelPackService",
 	"Router",
 	"DataService",
 	"EconomyService",

@@ -48,6 +48,8 @@ local DT = FlightModel.DT
 local CINEMATIC = 2.8
 local MAX_LAG_STEPS = 90
 local GROUP_TIME = 12
+-- Where people stand next to a pad: in front of the rocket, looking at it.
+local STAND = CFrame.new(0, -1.8, -28) * CFrame.Angles(0, math.pi, 0)
 local group: { endsAt: number, members: { Player } }? = nil
 
 local function now(): number
@@ -141,8 +143,7 @@ local function restore(player: Player, flight: Flight)
 	local root = WorldService.root(player)
 	if root then
 		root.Anchored = false
-		-- Next to the pad, not under the rocket.
-		WorldService.teleport(player, flight.pad.CFrame * CFrame.new(0, 0, -24) * CFrame.Angles(0, math.pi, 0))
+		WorldService.teleport(player, flight.pad.CFrame * STAND)
 	end
 end
 
@@ -305,7 +306,7 @@ local function goToPad(player: Player): (boolean, any?)
 		pad = pads and pads:GetChildren()[1]
 	end
 	if pad and pad:IsA("BasePart") then
-		return WorldService.teleport(player, pad.CFrame * CFrame.new(0, 0, -24) * CFrame.Angles(0, math.pi, 0)), "error"
+		return WorldService.teleport(player, pad.CFrame * STAND), "error"
 	end
 	return false, "error"
 end
@@ -348,7 +349,7 @@ local function joinGroup(player: Player): (boolean, any?)
 			for i, member in ready do
 				local pad = list[i]
 				if pad and pad:IsA("BasePart") then
-					WorldService.teleport(member, pad.CFrame * CFrame.new(0, 0, -24) * CFrame.Angles(0, math.pi, 0))
+					WorldService.teleport(member, pad.CFrame * STAND)
 					local ok, info = begin(member, pad, "Earth", bonus)
 					if ok then
 						Router.push(member, "groupStart", info)

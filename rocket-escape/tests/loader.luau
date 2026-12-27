@@ -4,7 +4,7 @@ local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 local process = require("@lune/process")
 
-local Loader = { meshes = false } -- meshes = true: read the geometry too
+local Loader = {}
 Loader.root = (process.env.RE_ROOT or process.cwd) :: string
 if string.sub(Loader.root, -1) ~= "/" then
 	Loader.root ..= "/"
@@ -56,9 +56,7 @@ function Loader.tree(path: string, name: string, parent: any?): any
 			local base = string.gsub(string.gsub(string.gsub(entry, "%.luau$", ""), "%.server$", ""), "%.client$", "")
 			local node = newNode(base, full, false, root)
 			-- Read now: Lune's file functions yield, which must not happen inside the simulated game.
-			if Loader.meshes or not string.find(full, "MeshData") then
-				rawset(node, "_source", fs.readFile(Loader.root .. full))
-			end
+			rawset(node, "_source", fs.readFile(Loader.root .. full))
 			root._children[base] = node
 		end
 	end

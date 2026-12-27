@@ -5,6 +5,7 @@ local Loader = require("./loader")
 
 Mock.boot()
 Mock.loadMap()
+Mock.loadModels()
 local server = Loader.tree("src/server", "Server")
 local ctx = Loader.context(Mock.globals)
 Mock.task.spawn(function()

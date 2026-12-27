@@ -1,7 +1,7 @@
 --!strict
 -- Engine fire, smoke and trails. Colours and the particle style come from the rocket's config.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local MeshIndex = require(ReplicatedStorage.Shared.MeshIndex)
+local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
 local Rockets = require(ReplicatedStorage.Shared.Config.Rockets)
 local Settings = require(script.Parent.Parent.Core.Settings)
 
@@ -42,11 +42,10 @@ end
 -- root: the invisible root of a rocket model; scale: scale of that model.
 function Exhaust.attach(root: BasePart, rocketId: string, scale: number): Exhaust
 	local rocket = Rockets.ById[rocketId] or Rockets.List[1]
-	local info = MeshIndex.Assets[rocket.id]
 	local style = STYLES[rocket.trail[3]] or STYLES.Fire
 	local inner, outer = rocket.trail[1] :: Color3, rocket.trail[2] :: Color3
 	local flames: { ParticleEmitter }, cores: { ParticleEmitter }, clouds: { ParticleEmitter } = {}, {}, {}
-	local nozzles = info.nozzles
+	local nozzles = ModelInfo[rocket.id].nozzles or { { 0, 0, 0, 1 } }
 	local budget = 1 / math.sqrt(#nozzles)
 	for index, nozzle in nozzles do
 		local radius = math.max(nozzle[4] * scale, 0.35)

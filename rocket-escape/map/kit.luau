@@ -1,11 +1,14 @@
 -- Building blocks for the map. Runs in Lune, not in the game.
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local roblox = require("@lune/roblox")
 local Instance, CFrame, Vector3, Color3, Enum = roblox.Instance, roblox.CFrame, roblox.Vector3, roblox.Color3, roblox.Enum
 local Loader = require("../tests/loader")
 local ctx = Loader.context()
-local MeshIndex = ctx.require(Loader.tree("src/shared", "Shared").MeshIndex)
+local ModelInfo = ctx.require(Loader.tree("src/shared", "Shared").ModelInfo)
+local heights = serde.decode("json", fs.readFile(Loader.root .. "map/heights.json"))
 
-local Kit = { MeshIndex = MeshIndex, dump = {} }
+local Kit = { dump = {} } -- dump: what is drawn, for blender/map_preview.py
 
 function Kit.folder(parent, name, class)
 	local f = Instance.new(class or "Folder")
@@ -14,87 +17,103 @@ function Kit.folder(parent, name, class)
 	return f
 end
 
-local function colour(hex)
-	return if type(hex) == "string" then Color3.fromHex(hex) else hex
-end
-
--- options: material, transparency, collide, shape, name, shadow
+-- options: class, name, material, transparency, collide, shape, shadow
 function Kit.part(parent, size, cframe, hex, options)
 	options = options or {}
+	local clear = options.transparency or 0
 	local p = Instance.new(options.class or "Part")
 	p.Name = options.name or "Block"
 	p.Size = size
 	p.CFrame = cframe
-	p.Color = colour(hex or "FFFFFF")
+	p.Color = Color3.fromHex(hex or "FFFFFF")
 	p.Material = Enum.Material[options.material or "SmoothPlastic"]
 	p.Anchored = true
-	p.Transparency = options.transparency or 0
-	p.CanCollide = options.collide ~= false
+	p.Transparency = clear
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	if options.shape then
 		p.Shape = Enum.PartType[options.shape]
 	end
-	if options.shadow == false or options.transparency == 1 then
-		p.CastShadow = false
-	end
+	p.CastShadow = options.shadow ~= false and clear < 1
 	if options.collide == false then
-		p.CanTouch = false
-		p.CanQuery = false
+		p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
 	end
 	p.Parent = parent
-	if (options.transparency or 0) < 1 then
-		local c = { cframe:GetComponents() }
+	if clear < 1 then
 		table.insert(Kit.dump, {
 			k = "part",
 			shape = options.shape or "Block",
 			size = { size.X, size.Y, size.Z },
-			cf = c,
+			cf = { cframe:GetComponents() },
 			color = p.Color:ToHex(),
 			mat = options.material or "SmoothPlastic",
-			tr = options.transparency or 0,
+			tr = clear,
 		})
 	end
 	return p
 end
 
--- Flat disc whose top is at y.
+-- Flat disc whose top is at the height `top`.
 function Kit.disc(parent, center, radius, top, height, hex, options)
 	options = options or {}
 	options.shape = "Cylinder"
-	return Kit.part(parent, Vector3.new(height, radius * 2, radius * 2), CFrame.new(center + Vector3.new(0, top - height / 2, 0)) * CFrame.Angles(0, 0, math.rad(90)), hex, options)
+	local cframe = CFrame.new(center + Vector3.new(0, top - height / 2, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	return Kit.part(parent, Vector3.new(height, radius * 2, radius * 2), cframe, hex, options)
 end
 
--- Marker for a Blender model plus its collision boxes.
+-- Invisible floor to walk on: models themselves do not collide.
+function Kit.floor(parent, size, cframe)
+	return Kit.part(parent, size, cframe, nil, { transparency = 1, name = "Floor" })
+end
+
+local sources = {}
+-- Puts a model of assets/models into the map, with simple invisible boxes around it to bump into.
+-- options: name, solid = false, shadow = false, spin (degrees a second), float (studs): moved by client/World/Scenery
 function Kit.prop(parent, model, cframe, scale, options)
 	options = options or {}
 	scale = scale or 1
-	local info = MeshIndex.Assets[model]
+	local info = ModelInfo[model]
 	assert(info, "no model " .. model)
-	local m = Instance.new("Part")
-	m.Name = options.name or model
-	m.Size = Vector3.new(1, 1, 1)
-	m.CFrame = cframe
-	m.Transparency = 1
-	m.Anchored = true
-	m.CanCollide, m.CanTouch, m.CanQuery, m.CastShadow = false, false, false, false
-	m:SetAttribute("Model", model)
-	m:SetAttribute("Scale", scale)
-	if options.deco then
-		m:SetAttribute("Deco", true) -- hidden on low graphics
+	local source = sources[model]
+	if not source then
+		source = roblox.deserializeModel(fs.readFile(`{Loader.root}assets/models/{model}.rbxm`))[1]
+		sources[model] = source
 	end
-	for key, value in options.attributes or {} do
-		m:SetAttribute(key, value)
-	end
-	m:AddTag("Visual")
-	m.Parent = parent
-	if options.solid ~= false then
-		for _, solid in info.solid or {} do
-			Kit.part(m, Vector3.new(table.unpack(solid[2])) * scale, cframe * CFrame.new(Vector3.new(table.unpack(solid[1])) * scale), nil, { transparency = 1, name = "Hitbox" })
+	local moves = options.spin or options.float
+	local shadow = options.shadow ~= false and parent.Name ~= "Deco"
+	local copy = source:Clone()
+	copy.Name = options.name or model
+	for _, part in copy:GetChildren() do
+		if part.Name == "Root" and not moves then
+			part:Destroy()
+		else
+			local own = part.CFrame
+			part.Size *= scale
+			part.CastShadow = part.CastShadow and shadow
+			part.CFrame = cframe * (own - own.Position + own.Position * scale)
 		end
 	end
-	table.insert(Kit.dump, { k = "prop", model = model, scale = scale, cf = { cframe:GetComponents() } })
-	return m
+	if moves then
+		copy:SetAttribute("Spin", options.spin or 0)
+		copy:SetAttribute("Float", options.float or 0)
+		copy:AddTag("Moving")
+	end
+	copy.Parent = parent
+	if options.solid ~= false then
+		for _, s in info.solid or {} do
+			Kit.part(copy, Vector3.new(s[4], s[5], s[6]) * scale, cframe * CFrame.new(s[1] * scale, s[2] * scale, s[3] * scale), nil, { transparency = 1, name = "Hitbox" })
+		end
+	end
+	table.insert(Kit.dump, { k = "prop", model = model, scale = scale, cf = { cframe:GetComponents() }, light = not shadow })
+	return copy
+end
+
+-- A thing only the client draws (relics: everybody finds them alone).
+function Kit.marker(parent, name, model, position, attributes)
+	local p = Kit.point(parent, name, CFrame.new(position), Vector3.new(1, 1, 1), attributes, "Visual")
+	p:SetAttribute("Model", model)
+	table.insert(Kit.dump, { k = "prop", model = model, scale = 1, cf = { p.CFrame:GetComponents() } })
+	return p
 end
 
 -- Invisible named point.
@@ -126,10 +145,6 @@ function Kit.prompt(part, action, textEn, textRu, value, distance)
 	return prompt
 end
 
-function Kit.at(x, y, z, deg)
-	return CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(deg or 0), 0)
-end
-
 -- Position on a circle, front (-Z) looks at the centre.
 function Kit.polar(center, angle, radius, y)
 	local a = math.rad(angle)
@@ -137,33 +152,61 @@ function Kit.polar(center, angle, radius, y)
 	return CFrame.new(pos) * CFrame.Angles(0, a, 0)
 end
 
+-- A round thing made of equal slices; the kinds take turns.
+function Kit.slices(parent, center, kinds, deg)
+	for i = 0, 360 // deg - 1 do
+		Kit.prop(parent, kinds[i % #kinds + 1], CFrame.new(center) * CFrame.Angles(0, math.rad(i * deg), 0))
+	end
+end
+
+-- The ground of a world. Returns its height at (x, z).
+function Kit.land(parent, center, kinds)
+	local first = heights[kinds[1]]
+	Kit.slices(parent, center, kinds, first.deg)
+	return function(x: number, z: number): number
+		local dx, dz = x - center.X, z - center.Z
+		local angle = (math.deg(math.atan2(dx, dz)) + first.deg / 2) % 360
+		local slice = angle // first.deg
+		local grid = heights[kinds[slice % #kinds + 1]]
+		local row = math.min(math.sqrt(dx * dx + dz * dz) / grid.step, #grid.rows - 1.001)
+		local column = (angle - slice * first.deg) / first.deg * grid.turns
+		local r0, c0 = row // 1, math.min(column // 1, grid.turns - 1)
+		local a, b = grid.rows[r0 + 1], grid.rows[r0 + 2]
+		local u, v = row - r0, column - c0
+		local h = (a[c0 + 1] * (1 - v) + a[c0 + 2] * v) * (1 - u) + (b[c0 + 1] * (1 - v) + b[c0 + 2] * v) * u
+		return center.Y + h / 10
+	end
+end
+
 function Kit.rng(seed)
 	return ctx.env.Random.new(seed)
 end
 
--- Scatters models in a ring, keeping away from the `avoid` circles { Vector3, radius }.
-function Kit.scatter(parent, center, seed, list, inner, outer, avoid, y)
+-- Scatters models over a ring of the ground, away from the `avoid` circles { Vector3, radius }.
+-- list: { model, how many, smallest scale, largest scale, free space around, sink }
+function Kit.scatter(parent, center, seed, list, inner, outer, avoid, height, steep)
 	local rng = Kit.rng(seed)
 	for _, entry in list do
-		local model, count, lo, hi, space, deco = table.unpack(entry)
+		local model, count, lo, hi, space, sink = table.unpack(entry)
 		local placed, tries = 0, 0
-		while placed < count and tries < count * 30 do
+		while placed < count and tries < count * 40 do
 			tries += 1
-			local angle = rng:NextNumber(0, 360)
-			local radius = math.sqrt(rng:NextNumber(inner * inner, outer * outer))
-			local pos = Kit.polar(center, angle, radius, y or 0).Position
-			local free = true
+			local pos = Kit.polar(center, rng:NextNumber(0, 360), math.sqrt(rng:NextNumber(inner * inner, outer * outer))).Position
+			local y = height(pos.X, pos.Z)
+			local slope = math.max(math.abs(height(pos.X + 4, pos.Z) - y), math.abs(height(pos.X, pos.Z + 4) - y)) / 4
+			local free = slope < (steep or 0.45)
 			for _, zone in avoid do
-				local d = zone[1] - pos
-				if math.sqrt(d.X * d.X + d.Z * d.Z) < zone[2] + space then
+				local dx, dz = zone[1].X - pos.X, zone[1].Z - pos.Z
+				if free and math.sqrt(dx * dx + dz * dz) < zone[2] + space then
 					free = false
-					break
 				end
 			end
 			if free then
 				placed += 1
 				table.insert(avoid, { pos, space })
-				Kit.prop(parent, model, CFrame.new(pos) * CFrame.Angles(0, math.rad(rng:NextNumber(0, 360)), 0), rng:NextNumber(lo, hi), { deco = deco, solid = not deco })
+				local scale = rng:NextNumber(lo, hi)
+				local cframe = CFrame.new(pos.X, y - ((sink or 0) + slope * 2) * scale, pos.Z) * CFrame.Angles(0, math.rad(rng:NextNumber(0, 360)), 0)
+				Kit.prop(parent, model, cframe, scale)
 			end
 		end
 	end
@@ -173,19 +216,9 @@ end
 function Kit.border(parent, center, radius)
 	local n = 28
 	for i = 1, n do
-		local cf = Kit.polar(center, 360 / n * i, radius, 60)
-		Kit.part(parent, Vector3.new(2 * math.pi * radius / n + 6, 180, 4), cf, nil, { transparency = 1, name = "Border" })
+		local cf = Kit.polar(center, 360 / n * i, radius, 80)
+		Kit.part(parent, Vector3.new(2 * math.pi * radius / n + 6, 260, 4), cf, nil, { transparency = 1, name = "Border" })
 	end
-end
-
-function Kit.road(parent, from, to, width, top, body, edge)
-	local d = to - from
-	local cf = CFrame.lookAt(from, to) * CFrame.new(0, top - 0.5, -d.Magnitude / 2)
-	Kit.part(parent, Vector3.new(width, 1, d.Magnitude), cf, body)
-	for _, side in { -1, 1 } do
-		Kit.part(parent, Vector3.new(1, 1, d.Magnitude), cf * CFrame.new(side * (width / 2 + 0.3), 0.12, 0), edge, { material = "Neon", shadow = false })
-	end
-	return cf
 end
 
 return Kit

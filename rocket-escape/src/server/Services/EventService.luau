@@ -97,15 +97,11 @@ end
 local run: { [string]: (number) -> () } = {}
 
 function run.MeteorShower(duration: number)
-	local port = WorldService.folder("Earth")
-	local center = port and port:FindFirstChild("Arrival")
-	if not center or not center:IsA("BasePart") then
-		return
-	end
 	local finish = os.clock() + duration
 	while os.clock() < finish - 5 do
-		local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(30, 150)
-		addPickup("meteor", "Meteor", center.Position + Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance))
+		-- The ring road around the middle of the spaceport is always free.
+		local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(62, 92)
+		addPickup("meteor", "Meteor", Vector3.new(math.cos(angle) * distance, 1.5, math.sin(angle) * distance))
 		task.wait((duration - 5) / Events.METEORS)
 	end
 	task.wait(math.max(0, finish - os.clock()))

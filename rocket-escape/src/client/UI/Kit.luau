@@ -156,8 +156,7 @@ function Kit.icon(name: string, props: Props?, options: { spin: boolean?, silhou
 	view:SetAttribute("Model", name)
 	view:SetAttribute("Silhouette", settings.silhouette == true)
 	Models.create(name, CFrame.identity, { parent = view, color = if settings.silhouette then Theme.Grey else nil })
-	local center = Vector3.new(info.centre[1], info.centre[2], info.centre[3])
-	local size = Vector3.new(info.size[1], info.size[2], info.size[3])
+	local center, size = info.centre, info.size
 	local radius = math.max(size.Y, math.sqrt(size.X * size.X + size.Z * size.Z) * 0.92) / 2
 	local distance = radius / math.tan(math.rad(FOV / 2)) * 1.08 + size.Z / 2
 	local camera = new("Camera", { FieldOfView = FOV, Parent = view }) :: Camera

@@ -11,7 +11,7 @@ return {
 	FLIGHT_MAX_TIME = 95,
 	COUNTDOWN = 3.6, -- seconds between the request and lift-off
 	LAUNCH_COOLDOWN = 1.5,
-	PAD_DISTANCE = 45, -- how far from the pad the player may stand
+	PAD_DISTANCE = 60, -- how far from the pad the player may stand
 
 	-- Flight rewards
 	COINS_PER_METER = 0.22,

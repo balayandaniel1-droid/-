@@ -34,7 +34,7 @@ end
 local ORDER = {
 	Client.Core.Sound,
 	Client.World.Atmosphere,
-	Client.World.Visuals,
+	Client.World.Scenery,
 	Client.World.PetFollow,
 	Client.Flight.Flight,
 	Client.World.Interact,

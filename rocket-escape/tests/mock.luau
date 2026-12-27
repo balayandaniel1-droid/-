@@ -123,7 +123,7 @@ do
 	EVENTS[name] = true
 end
 local SUPER = {
-	BasePart = { Part = true, SpawnLocation = true, MeshPart = true, WedgePart = true },
+	BasePart = { Part = true, SpawnLocation = true, MeshPart = true, WedgePart = true, PartOperation = true },
 	GuiObject = {
 		Frame = true,
 		TextLabel = true,
@@ -301,7 +301,8 @@ function Inst.__newindex(self, key, value)
 	end
 	local props = rawget(self, "_props")
 	if key == "Position" and SUPER.BasePart[rawget(self, "_class")] then
-		key, value = "CFrame", roblox.CFrame.new(value)
+		local old = props.CFrame
+		key, value = "CFrame", if old then old - old.Position + value else roblox.CFrame.new(value)
 	end
 	if key == "Extra" then
 		rawset(self, "_extra", value)
@@ -458,7 +459,8 @@ function methods.ClearAllChildren(self)
 end
 function methods.Clone(self)
 	local copy = Mock.new(self.ClassName)
-	rawset(copy, "_strict", rawget(self, "_strict"))
+	rawset(copy, "_strict", Mock.strict)
+	rawset(copy, "_scale", rawget(self, "_scale"))
 	for key, value in rawget(self, "_props") do
 		if key ~= "Parent" then
 			rawget(copy, "_props")[key] = value
@@ -467,26 +469,54 @@ function methods.Clone(self)
 	for key, value in rawget(self, "_attr") do
 		rawget(copy, "_attr")[key] = value
 	end
+	local primary = rawget(self, "_props").PrimaryPart
 	for _, child in rawget(self, "_children") do
-		child:Clone().Parent = copy
+		local twin = child:Clone()
+		twin.Parent = copy
+		if child == primary then
+			rawget(copy, "_props").PrimaryPart = twin
+		end
 	end
 	return copy
+end
+function methods.GetPivot(self)
+	if self:IsA("BasePart") then
+		return self.CFrame
+	end
+	local root = self.PrimaryPart
+	return if root then root.CFrame else rawget(self, "_props").WorldPivot or roblox.CFrame.new()
+end
+local function eachPart(self, fn)
+	for _, item in self:GetDescendants() do
+		if item:IsA("BasePart") then
+			fn(item)
+		end
+	end
 end
 function methods.PivotTo(self, cframe)
 	if self:IsA("BasePart") then
 		self.CFrame = cframe
 		return
 	end
-	local root = self.PrimaryPart or self:FindFirstChild("HumanoidRootPart")
-	rawget(self, "_props").Pivot = cframe
-	if root then
-		root.CFrame = cframe
-	end
+	local move = cframe * self:GetPivot():Inverse()
+	eachPart(self, function(part)
+		part.CFrame = move * part.CFrame
+	end)
+	rawget(self, "_props").WorldPivot = cframe
 end
-function methods.GetPivot(self)
-	return rawget(self, "_props").Pivot or (self.PrimaryPart and self.PrimaryPart.CFrame) or self.CFrame or roblox.CFrame.new()
+function methods.ScaleTo(self, scale)
+	assert(scale > 0, "ScaleTo: bad scale")
+	local pivot, k = self:GetPivot(), scale / (rawget(self, "_scale") or 1)
+	eachPart(self, function(part)
+		local own = pivot:ToObjectSpace(part.CFrame)
+		part.Size *= k
+		part.CFrame = pivot * (own - own.Position + own.Position * k)
+	end)
+	rawset(self, "_scale", scale)
 end
-function methods.ScaleTo() end
+function methods.GetScale(self)
+	return rawget(self, "_scale") or 1
+end
 function methods.TakeDamage() end
 function methods.Play(self)
 	rawget(self, "_props").IsPlaying = true
@@ -498,7 +528,9 @@ methods.Stop = function(self)
 	rawget(self, "_props").IsPlaying = false
 end
 methods.Cancel = function() end
-methods.Emit = function() end
+function methods.Emit(self, count)
+	rawset(self, "_burst", (rawget(self, "_burst") or 0) + (count or 16)) -- drawn by tests/picture.luau
+end
 methods.CaptureFocus = function() end
 
 ---------------------------------------------------------------- remotes: values are copied like over the network
@@ -807,41 +839,6 @@ service("EncodingService").Extra = {
 		return exact
 	end,
 }
--- Mock.meshes = false: the device has no EditableMesh, the game must fall back to simple parts.
-Mock.meshes = false
-Mock.onMesh = nil
-service("AssetService").Extra = {
-	CreateEditableMesh = function()
-		if not Mock.meshes then
-			return nil
-		end
-		local mesh = { vertices = {}, normals = {}, faces = {}, faceNormals = {} }
-		function mesh:AddVertex(p)
-			table.insert(self.vertices, p)
-			return #self.vertices
-		end
-		function mesh:AddNormal(n)
-			table.insert(self.normals, n)
-			return #self.normals
-		end
-		function mesh:AddTriangle(a, b, c)
-			table.insert(self.faces, { a, b, c })
-			return #self.faces
-		end
-		function mesh:SetFaceNormals(face, ids)
-			self.faceNormals[face] = ids
-		end
-		return mesh
-	end,
-	CreateMeshPartAsync = function(_, content)
-		if Mock.onMesh then
-			Mock.onMesh(content.mesh)
-		end
-		local part = Mock.new("MeshPart")
-		part.Size = roblox.Vector3.new(1, 1, 1)
-		return part
-	end,
-}
 service("InsertService")
 service("MarketplaceService")
 service("StarterPlayer")
@@ -927,7 +924,21 @@ Mock.globals = {
 }
 
 -- rbxm -> mock instances
-local PROPS = { "Name", "Shape", "Material", "Size", "CFrame", "Color", "Transparency", "Anchored", "CanCollide", "ActionText", "ObjectText", "MaxActivationDistance" }
+local PROPS = {
+	"Name",
+	"Shape",
+	"Material",
+	"Size",
+	"CFrame",
+	"Color",
+	"Transparency",
+	"Anchored",
+	"CanCollide",
+	"CastShadow",
+	"ActionText",
+	"ObjectText",
+	"MaxActivationDistance",
+}
 function Mock.import(source)
 	local inst = Mock.new(source.ClassName)
 	for _, prop in PROPS do
@@ -947,12 +958,24 @@ function Mock.import(source)
 	for _, child in source:GetChildren() do
 		Mock.import(child).Parent = inst
 	end
+	if source.ClassName == "Model" and source.PrimaryPart then
+		inst.PrimaryPart = inst:FindFirstChild(source.PrimaryPart.Name)
+	end
 	return inst
 end
 
 function Mock.loadMap()
 	local map = roblox.deserializeModel(fs.readFile(Loader.root .. "assets/Map.rbxm"))[1]
 	Mock.import(map).Parent = workspace
+end
+
+-- ReplicatedStorage.Models: the files of assets/models
+function Mock.loadModels()
+	local folder = Mock.new("Folder", "Models")
+	for _, file in fs.readDir(Loader.root .. "assets/models") do
+		Mock.import(roblox.deserializeModel(fs.readFile(`{Loader.root}assets/models/{file}`))[1]).Parent = folder
+	end
+	folder.Parent = services.ReplicatedStorage
 end
 
 function Mock.boot()

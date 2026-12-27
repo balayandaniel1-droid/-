@@ -63,7 +63,8 @@ def main():
     old = json.load(open(STAMP)) if os.path.exists(STAMP) else {}
     new = {}
     for name, a in recipe["assets"].items():
-        text = json.dumps([a, [[recipe["shapes"][row[0]] for row in g["pieces"]] for g in a["groups"]]])
+        groups = [{**g, "pieces": [[recipe["shapes"][row[0]], row[1:]] for row in g["pieces"]]} for g in a["groups"]]
+        text = json.dumps({**a, "groups": groups})
         new[name] = hashlib.sha1(text.encode()).hexdigest()[:12]
     for name in set(old) - set(new):
         file = os.path.join(ROOT, f"assets/models/{name}.rbxm")
@@ -93,6 +94,8 @@ def main():
                 print("  " + ", ".join(f"{n} {sum(g[1] for g in groups)}" for n, groups in sorted(result["info"].items())))
     with open(STAMP, "w") as file:
         json.dump(done, file, indent=0, sort_keys=True)
+    if any("Ground" in name for name in wanted):
+        subprocess.run([os.environ.get("RE_BPY", sys.executable), os.path.join(ROOT, "blender/heights.py")], check=True)
     print(f"{len(wanted)} built, {len(done)} of {len(new)} ready")
     sys.exit(failed)
 

@@ -158,8 +158,8 @@ BASE_R = 230
 def island_height(r, t):
     x, y = place(r, t)
     z = 0
-    gx, gy = place(BASE_R + 14, 22.5)  # hills between the bases
-    z += bump(abs(x), y, gx, gy, 44, 13)
+    gx, gy = place(BASE_R + 16, 22.5)  # hills between the bases
+    z += bump(abs(x), y, gx, gy, 38, 12)
     flat = smooth(max(abs(x) - 56, 0), 0, 12)
     z += flat * smooth(r, 150, 190) * 1.6 * (1 + math.sin(x * .11) * math.cos(y * .09)) * (1 - smooth(r, 280, 300))
     z -= smooth(r, 288, 352) * 13
@@ -189,6 +189,51 @@ def EarthPlaza(a):
             a.wedge(m1 if i % 2 else m2, r0, r1, t0, t1, -1.6, lift)
     for t in (-15, -5, 5, 15):
         a.wedge("Yellow", 83, 89, t - 1.6, t + 1.6, 0, .5)
+
+
+@land()
+def EarthCentre(a):
+    """The middle of the plaza: eight flower beds, the paths between them and a podium for the globe."""
+    a.cyl("Light+", 47, 2, at(z=-1.6), 48, angle=1)
+    for i in range(48):
+        a.wedge("White" if i % 2 else "Light", 46.8, 58.4, i * 7.5, i * 7.5 + 7.5, -1.6, .37)
+    a.cyl("Blue", 58.6, 1.7, at(z=-1.6), 48, angle=1)
+    for k in range(8):
+        with a.move(rz=45 * k):
+            for i, y in enumerate((23.2, 28.4, 33.6, 38.8, 44)):  # tiles of a path
+                a.box("Sky+" if i % 2 else "White", 7.4, 4.6, .3, at(0, y, .32), 0)
+        with a.move(rz=45 * k + 22.5):
+            def bed(r0, r1, gap, z0, z1, mat):
+                pts = []
+                for r, turn in ((r0, 1), (r1, -1)):
+                    side = 22.5 - math.degrees(math.asin(gap / r))
+                    pts += [(r * math.sin(math.radians(turn * side * q)), r * math.cos(math.radians(side * q))) for q in ((-1, 1) if r == r0 else (-1, -.33, .33, 1))]
+                a.plate(mat, pts, z0, z1)
+            bed(26, 45.6, 5, -.4, 1.2, "White")
+            bed(28, 43.8, 6.6, 0, 1.35, "Grass")
+            bed(30, 41.8, 8.4, 0, 1.55, "Grass+")
+    a.lathe("Blue", [(20.6, 0), (20.6, 1), (19.6, 1.4)], 32, None, 1)
+    a.cyl("NeonCyan", 19.2, .5, at(z=1.45), 32, angle=1)
+    a.lathe("White", [(18.4, 1.2), (18.4, 2.2), (17.6, 2.6)], 32, None, 1)
+
+
+@land()
+def EarthSea(a):
+    """Sea around the island, up to the flat water of the horizon."""
+    def height(r, t):
+        x, y = place(r, t)
+        return 1.1 * smooth(r, 330, 470) * inner(t, 45, 6) * (math.sin(x * .021 + y * .017) + math.cos(y * .026 - x * .013))
+
+    def paint(x, y, z, steep, rnd):
+        r = math.hypot(x, y)
+        if r < 309 + 2.4 * math.sin(math.atan2(x, y) * 16) and r > 296:
+            return rnd.choice(("White", "#E9FBFF"))
+        if r < 330:
+            return rnd.choice(("#7DE3FF", "#8BE9FF", "#6FDAFB"))
+        if r < 372:
+            return rnd.choice(("#4CC6F8", "#59CFFB", "#43BDF2"))
+        return rnd.choice(("#2FA5EE", "#37AEF4", "#2B9BE4", "#43B6F6", "#319FE8"))
+    ground(a, 45, [286, 303, 309, 318, 334, 354, 384, 424, 470, 522, 580, 644, 710, 780], 40, height, paint, 61, -9, .2, None)
 
 
 @land()

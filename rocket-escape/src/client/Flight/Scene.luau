@@ -8,7 +8,7 @@ local Shared = ReplicatedStorage.Shared
 local FlightCourse = require(Shared.FlightCourse)
 local Rockets = require(Shared.Config.Rockets)
 local Worlds = require(Shared.Config.Worlds)
-local MeshIndex = require(Shared.MeshIndex)
+local ModelInfo = require(Shared.ModelInfo)
 local Models = require(script.Parent.Parent.Core.Models)
 local Settings = require(script.Parent.Parent.Core.Settings)
 local Exhaust = require(script.Parent.Exhaust)
@@ -51,8 +51,8 @@ function Scene.new(info: any)
 	folder.Name = "FlightScene"
 	folder.Parent = Workspace
 	local rocket = Rockets.ById[info.rocket] or Rockets.List[1]
-	local size = MeshIndex.Assets[rocket.id].size
-	local scale = 10 / math.max(size[2], size[1] * 1.15)
+	local size = ModelInfo[rocket.id].size
+	local scale = 10 / math.max(size.Y, size.X * 1.15)
 	local model = Models.create(rocket.id, CFrame.new(Scene.point(0, 0, 0)), { scale = scale, dynamic = true, parent = folder, shadow = false })
 	local root = model.PrimaryPart :: BasePart
 	local exhaust = Exhaust.attach(root, rocket.id, scale)
@@ -76,7 +76,7 @@ function Scene.new(info: any)
 		root = root,
 		exhaust = exhaust,
 		spark = spark,
-		half = size[2] * scale / 2,
+		half = size.Y * scale / 2,
 		items = {} :: { Item },
 		chunk = -1,
 		lines = {} :: { BasePart },
