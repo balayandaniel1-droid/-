@@ -491,3 +491,33 @@ def Crown(a):
     for x, y in ((-42, 26), (0, 38), (42, 26)):
         a.oval("FFE98C", x, y, 5.5, n=16)
     a.oval("F03A48", 0, -4, 7, out=False, n=16)
+
+
+@sticker
+def Egg(a):
+    shell = mirror(curve((0, 46), (17, 45), (27, 14), (36, -14), (27, -31), (16, -45), (0, -45)))
+    a.poly(W, shell)
+    a.up().poly("FF7FC4", [(-31.5, 2), (-21, 11), (-10.5, 2), (0, 11), (10.5, 2), (21, 11), (31.5, 2), (33, -9), (22, 0), (11, -9), (0, 0), (-11, -9), (-22, 0), (-33, -9)], False)
+    for x, y, r, color in ((-9, 28, 6, "5FD36B"), (10, 23, 4.5, "4FB6FF"), (-14, -22, 6, "4FB6FF"), (4, -29, 5, "FFC928"), (18, -21, 6, "5FD36B")):
+        a.oval(color, x, y, r, r, False, n=18)
+
+
+@sticker
+def Clover(a):
+    a.line("2FA84A", [(3, -4), (9, -24), (22, -42)], 8)
+    a.up()
+    for i in range(4):
+        leaf = mirror(curve((0, 2), (24, 16), (22, 33), (20, 46), (8, 43), (2, 41), (0, 36)))
+        a.poly("46D160", turn(leaf, 90 * i + 45))
+    a.up()
+    for i in range(4):
+        a.poly("86F28E", turn(mirror(curve((0, 10), (14, 20), (13, 30), (11, 37), (0, 30))), 90 * i + 45), False)
+
+
+@sticker
+def Bag(a):
+    a.poly("F6B73C", mirror(curve((0, 20), (14, 20), (26, 4), (44, -24), (30, -38), (22, -43), (0, -43))))
+    a.poly("F6B73C", mirror(curve((0, 24), (8, 24), (14, 34), (18, 44), (12, 45), (6, 38), (0, 43))))
+    a.up().line("B0611A", [(-15, 20), (15, 20)], 8)
+    a.oval("FFE27A", 0, -15, 17, 17, False)
+    a.up().poly("C97A12", [(x, y - 15) for x, y in star(12, 5.4)], False)

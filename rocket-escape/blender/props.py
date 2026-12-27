@@ -1101,30 +1101,91 @@ def Sun(a):
     a.ball("NeonGold", 10, sub=3, angle=1)
 
 
-# ------------------------------------------------------------------ CAPSULES
-def capsule(a, top, bottom, glow, deco):
-    a.lathe(bottom, [(1.6, .3), (2.6, 1.3), (3, 2.8), (3, 3.6)], 14)
-    a.lathe(top, [(3, 3.9), (2.8, 5.4), (2, 7), (.9, 8), (0, 8.3)], 14)
-    a.cyl(glow, 3.12, .5, at(z=3.5), 14)
-    a.cyl("Dark", 2, .5, at(), 12, bevel=.1)
-    for i, s in a.ring(5, 0):
-        with s:
-            deco(a)
+# ------------------------------------------------------------------ PETS AND EGGS ON A BASE
+@prop((0, 0, 0, 5.2, 5.2, .9))
+def PetStand(a):
+    """A pet stands here; the ring of light gets the colour of its rarity."""
+    a.lathe("Navy", [(2.95, 0), (3.05, .12), (3.05, .34), (2.8, .5)], 24)
+    a.lathe("NeonCyan", [(2.72, .4), (2.86, .5), (2.86, .66), (2.7, .72)], 24)
+    a.lathe("White", [(2.62, .5), (2.62, .82), (2.5, .94)], 24)
+    a.cyl("Light", 2.1, .06, at(z=.92), 24)
+    a.box("Navy", 2.5, .5, .62, at(0, -2.72, .1), .1)
+    a.box("White", 2.2, .5, .4, at(0, -2.8, .21), .06)
 
 
-@prop((0, 0, 0, 6, 6, 8))
-def CapsuleOrbit(a):
-    capsule(a, "Sky", "White", "NeonCyan", lambda q: q.ball("Blue", .62, at(2.65, 0, 5.4, s=(.45, 1, 1)), 1))
+@prop()
+def CoinPad(a):
+    """Steps in front of a pet: whoever walks over them takes its coins."""
+    a.lathe("Navy", [(2.15, 0), (2.15, .14), (2.05, .2)], 24)
+    a.revolve("NeonGreen", [(1.66, .1), (1.96, .1), (1.96, .3), (1.66, .3)], 24)
+    a.cyl("DeepGreen", 1.68, .22, at(), 24)
+    a.cyl("DeepGold", 1.08, .32, at(), 20)
+    a.cyl("Gold", .9, .38, at(), 20)
+    a.plate("#FFF0B0", star(5, .62, .29), .3, .44)
 
 
-@prop((0, 0, 0, 6, 6, 8))
-def CapsuleCrystal(a):
-    capsule(a, "Violet", "DeepViolet", "NeonPink", lambda q: q.crystal("NeonPink", .5, 1.9, at(2.5, 0, 5, ry=34), 5))
+@prop()
+def StandLocked(a):
+    """A place for a pet that the base does not have yet."""
+    a.cyl("Dark", 2.9, .16, at(), 24)
+    for i in range(8):
+        a.wedge("Grey", 2.36, 2.62, i * 45, i * 45 + 26, 0, .24)
+    a.box("#E3A62B", 1.5, .62, 1.16, at(z=.14), .16)
+    a.revolve("Metal", [(.4, -.14), (.62, -.14), (.62, .14), (.4, .14)], 14, at(z=1.24, rx=90), arc=180)
+    for s in (1, -1):
+        a.box("Metal", .22, .28, .3, at(s * .51, 0, 1.0), 0)
+    a.cyl("Dark", .17, .7, at(0, .35, .8, rx=90), 10)
+    a.box("Dark", .14, .68, .36, at(0, 0, .42), 0)
 
 
-@prop((0, 0, 0, 6, 6, 8))
-def CapsuleGolden(a):
-    capsule(a, "Gold", "Navy", "NeonGold", lambda q: q.box("White", .4, 1, 1.4, at(2.75, 0, 4.7, ry=-16), .1))
+@prop((0, 0, 0, 6.4, 6.4, 1.3))
+def EggNest(a):
+    """The nest where the eggs of the last flights wait."""
+    a.lathe("Navy", [(3.7, 0), (3.8, .14), (3.8, .4), (3.5, .6)], 24)
+    a.revolve("NeonGold", [(3.42, .3), (3.62, .3), (3.62, .7), (3.42, .7)], 24)
+    a.cyl("White", 3.46, .74, at(), 24, bevel=.06)
+    straw = ("#E9B44C", "#F4CB6A", "#D39A34", "#FFDD8C")
+    a.lathe("#C98F2C", [(2.3, .6), (2.7, .9), (2.5, 1.0), (1.5, .84), (0, .8)], 16)
+    rnd = random.Random(6)
+    for i in range(34):
+        t, r = i * 137.5, rnd.uniform(2.0, 2.62)
+        a.box(straw[i % 4], rnd.uniform(1.9, 2.9), .2, .2, at(rz=t) @ at(0, r, .78 + rnd.uniform(0, .52), ry=rnd.uniform(-14, 14), rz=rnd.uniform(-24, 24)), .05)
+    for s in (1, -1):  # warm lamps
+        a.tube("Metal", [(s * 3.2, 1.6, .6), (s * 3.5, 1.9, 3), (s * 2.7, 1.5, 4.6), (s * 1.9, 1.0, 4.8)], .15, 7)
+        a.lathe("Red", [(.62, -.5), (.24, .2), (0, .3)], 12, at(s * 1.8, .94, 4.7, ry=s * -16, rx=10))
+        a.ball("NeonGold", .36, at(s * 1.86, .98, 4.2), 1)
+
+
+@prop((21.6, 0, 0, .9, 44, 3.4), (0, 21.6, 0, 44, .9, 3.4), (0, -21.6, 0, 44, .9, 3.4))
+def PetYard(a):
+    """Meadow of the pets beside the launch pad; the open side is x = -22."""
+    c, k = 22, 4
+    edge = [(-c, -c), (c - k, -c), (c, -c + k), (c, c - k), (c - k, c), (-c, c)]
+    a.plate("Violet", edge, -5, .2)
+    a.plate("White", [(x * .985, y * .985) for x, y in edge], -1, .3)
+    size = 5.2
+    for i in range(-4, 4):
+        for j in range(-4, 4):
+            if (i, j) in ((3, -4), (3, 3)):
+                corner = [(15.6, 15.6), (20.8, 15.6), (15.6, 20.8)]
+                a.plate("Grass", corner if j == 3 else [(x, -y) for x, y in corner], -.4, .4)
+                continue
+            a.plate(("Grass", "#86DD5C")[(i + j) % 2], [(i * size, j * size), (i * size + size, j * size), (i * size + size, j * size + size), (i * size, j * size + size)], -.4, .4)
+    ways = [((c - .5, -c + k + .4), (c - .5, c - k - .4)), ((-c + .7, c - .5), (c - k - .4, c - .5)), ((-c + .7, -c + .5), (c - k - .4, -c + .5)),
+            ((c - k - .3, c - .5), (c - .5, c - k - .3)), ((c - k - .3, -c + .5), (c - .5, -c + k + .3))]
+    for (x0, y0), (x1, y1) in ways:
+        length = math.dist((x0, y0), (x1, y1))
+        turn, n = math.degrees(math.atan2(y1 - y0, x1 - x0)), max(1, round(length / 4.6))
+        with a.move(at((x0 + x1) / 2, (y0 + y1) / 2, rz=turn)):
+            for z in (1.1, 2.3):
+                a.box("White", length, .3, .42, at(z=z), .06)
+            for i in range(n + 1):
+                x = -length / 2 + length * i / n
+                a.box("White", .72, .72, 3.1, at(x), .12)
+                a.ball(("CapPink", "Yellow", "Sky")[i % 3], .46, at(x, 0, 3.3), 1)
+    for x, y in ((-20.6, 20.4), (-20.6, -20.4)):  # the entrance
+        a.box("Violet", 1.7, 1.7, 5.4, at(x, y), .2)
+        a.ball("NeonGold", 1.05, at(x, y, 6.1), 2)
 
 
 # ------------------------------------------------------------------ UI ICONS (about 4 studs, front -Y)
