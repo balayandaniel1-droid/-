@@ -7,7 +7,8 @@ import bpy  # noqa: must come first
 import bmesh
 import numpy as np
 from kit import Asset, look
-from assets import PACKS
+from assets import ICONS, PACKS
+from outlines import camera
 
 C = np.array(((-1, 0, 0), (0, 0, 1), (0, 1, 0)), dtype=float)
 
@@ -83,6 +84,8 @@ def main():
                 row["collide"] = True  # its own shape is solid
             elif extra:
                 row["solid"] = [r((-x, z + sz / 2, y, sx, sz, sy), 3) for x, y, z, sx, sy, sz in extra]
+            if name in ICONS:
+                row["icon"] = r(C @ camera(a), 3)
             assets[name] = row
     with open(out, "w") as h:
         json.dump({"shapes": shapes, "assets": assets}, h, separators=(",", ":"))

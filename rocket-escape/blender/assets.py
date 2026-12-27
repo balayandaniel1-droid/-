@@ -4,4 +4,12 @@ from props import PROPS
 from lands import LANDS
 from sky import SKIES
 from space import SPACE
-PACKS = {"Rockets": ROCKETS, "Pets": PETS, "Props": PROPS, "Lands": LANDS, "Sky": SKIES, "Space": SPACE}
+from stickers import STICKERS
+from outlines import plates
+PACKS = {"Rockets": ROCKETS, "Pets": PETS, "Props": PROPS, "Lands": LANDS, "Sky": SKIES, "Space": SPACE, "Stickers": STICKERS}
+# models that the interface shows as 3D icons
+ICONS = [*ROCKETS, *PETS, "CapsuleOrbit", "CapsuleCrystal", "CapsuleGolden",
+         "PlanetEarth", "PlanetMoon", "PlanetMars", "PlanetIce", "PlanetCrystal", "PlanetGolden",
+         "Planter", "Lamp", "MushroomSmall", "Dish", "Rover", "CrystalCluster", "HoloGlobe", "Astrolabe", "GoldTree", "Obelisk",
+         "PortalGate", "Meteor", "SpaceRing", "FuelOrb", "Booster", "Artifact"]
+PACKS["Outlines"] = plates(PACKS.values(), ICONS)
