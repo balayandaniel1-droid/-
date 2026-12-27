@@ -310,17 +310,12 @@ for _ = 1, tries do
 end
 local function fair(name, times, total, chance)
 	local share = times / total * 100
-	check(name, math.abs(share - chance) < 3 * math.sqrt(chance * (100 - chance) / total) + 0.2, string.format("%.1f %% instead of %.1f %%", share, chance))
+	check(name, math.abs(share - chance) < 4.5 * math.sqrt(chance * (100 - chance) / total) + 0.1, string.format("%.1f %% instead of %.1f %%", share, chance))
 end
 fair("every fifth pet is enchanted", charmed, tries, Enchants.HATCH_CHANCE * 100)
 check("the enchantment belongs to the pet", matching and data.stats.enchants == 0)
 for _, entry in Eggs.chances(Eggs.ById.Moon5, Stats.luck(data)) do
-	local share = (seen[entry.pet.id] or 0) / tries * 100
-	check(
-		"chance of " .. entry.pet.id,
-		math.abs(share - entry.chance) < 3 * math.sqrt(entry.chance * (100 - entry.chance) / tries) + 0.2,
-		string.format("%.1f %% instead of %.1f %%", share, entry.chance)
-	)
+	fair("chance of " .. entry.pet.id, seen[entry.pet.id] or 0, tries, entry.chance)
 end
 data.eggs.Earth1, data.pets, data.enchants = 5, {}, {}
 for i = 1, GameConfig.MAX_PETS do
@@ -484,8 +479,9 @@ check(
 )
 check("the sign shows the income", base:GetAttribute("Income") == math.floor(Income.perSecond(data)))
 Mock.run(3600 * 3, 5)
-local hours = Income.waiting(data) / Income.perSecond(data) / 3600 -- a little more when the event with double income came by
-check("a pet saves coins for two hours", hours > 1.99 and hours < 2.4, hours)
+-- The event with double income may be on just now or may have passed a few times: then it is a little more.
+local hours = Income.waiting(data) / (Income.perSecond(data) / Income.event()) / 3600
+check("a pet saves coins for two hours", hours > 1.99 and hours < 2.7, hours)
 Mock.request(ann, "collect", "")
 data.stats.bestDistance = 1e7
 

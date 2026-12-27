@@ -82,14 +82,17 @@ function Loader.context(globals: { [string]: any }?)
 		Font = roblox.Font,
 		PhysicalProperties = roblox.PhysicalProperties,
 	}
-	-- Deterministic stand-in for Roblox's Random (same interface, different generator).
+	-- Stand-in for Roblox's Random (same interface, different generators): with a seed always the same row of numbers.
 	env.Random = {
 		new = function(seed)
-			local state = (math.floor(seed or os.clock() * 1e6) * 48271 + 11) % 2147483647
+			local state = if seed then (math.floor(seed) * 48271 + 11) % 2147483647 else nil
 			local rng = {}
 			function rng:NextNumber(lo, hi)
-				state = state * 48271 % 2147483647
-				local value = state / 2147483647
+				local value = math.random()
+				if state then
+					state = state * 48271 % 2147483647
+					value = state / 2147483647
+				end
 				return if lo then lo + (hi - lo) * value else value
 			end
 			function rng:NextInteger(lo, hi)
