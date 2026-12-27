@@ -75,8 +75,8 @@ local function claimDaily(player: Player): (boolean, any?)
 	DataService.mark(player, "daily")
 	local entry = Daily[streak] :: any
 	local reward = { gems = entry.gems, rp = entry.rp }
-	if entry.flights then
-		reward.coins = EconomyService.flightShare(player, entry.flights)
+	if entry.minutes then
+		reward.coins = EconomyService.earnings(player, entry.minutes * 60)
 	end
 	EconomyService.give(player, reward)
 	return true, reward

@@ -25,6 +25,12 @@ local SPECIAL: { [string]: (any) -> number } = {
 	rebirths = function(data)
 		return data.rebirths
 	end,
+	stands = function(data)
+		return count(data.stands)
+	end,
+	found = function(data)
+		return count(data.found)
+	end,
 }
 
 function QuestProgress.value(data: any, stat: string): number

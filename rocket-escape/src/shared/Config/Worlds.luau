@@ -1,18 +1,14 @@
 --!strict
--- distance  best flight needed to open the world, m
--- coins     coin multiplier for launches from this world
--- hazard    how many obstacles the course has
--- sky       settings for client/Controllers/Atmosphere
+-- The worlds lie one above the other on the way of the rocket; a flight that reaches one opens it.
+-- levels    heights in metres where the five levels of the world begin, every level has its own egg (Eggs.luau)
+-- sky       settings for client/World/Atmosphere
 
 export type World = {
 	id: string,
 	planet: string,
 	name: { en: string, ru: string },
 	desc: { en: string, ru: string },
-	distance: number,
-	price: number,
-	coins: number,
-	hazard: number,
+	levels: { number },
 	gravity: number,
 	center: Vector3,
 	color: Color3,
@@ -30,10 +26,7 @@ local List: { World } = {
 		planet = "PlanetEarth",
 		name = { en = "Earth", ru = "Земля" },
 		desc = { en = "Home spaceport", ru = "Родной космодром" },
-		distance = 0,
-		price = 0,
-		coins = 1,
-		hazard = 0.6,
+		levels = { 0, 400, 750, 1200, 1750 },
 		gravity = 196.2,
 		center = Vector3.new(0, 0, 0),
 		color = c("397BFF"),
@@ -57,10 +50,7 @@ local List: { World } = {
 		planet = "PlanetMoon",
 		name = { en = "Moon", ru = "Луна" },
 		desc = { en = "Low gravity, high jumps", ru = "Слабая гравитация, высокие прыжки" },
-		distance = 2500,
-		price = 9000,
-		coins = 1.5,
-		hazard = 0.8,
+		levels = { 2500, 3500, 5000, 7000, 10000 },
 		gravity = 60,
 		center = Vector3.new(4000, 0, 0),
 		color = c("B9BED2"),
@@ -85,10 +75,7 @@ local List: { World } = {
 		planet = "PlanetMars",
 		name = { en = "Mars", ru = "Марс" },
 		desc = { en = "Red canyons and a rover trial", ru = "Красные каньоны и марсианское испытание" },
-		distance = 14000,
-		price = 260000,
-		coins = 2.2,
-		hazard = 1,
+		levels = { 14000, 20000, 27000, 38000, 54000 },
 		gravity = 110,
 		center = Vector3.new(8000, 0, 0),
 		color = c("D9623A"),
@@ -113,10 +100,7 @@ local List: { World } = {
 		planet = "PlanetCrystal",
 		name = { en = "Crystal Planet", ru = "Кристальная планета" },
 		desc = { en = "Everything here glows", ru = "Здесь светится всё" },
-		distance = 75000,
-		price = 6000000,
-		coins = 3.2,
-		hazard = 1.15,
+		levels = { 75000, 105000, 150000, 210000, 300000 },
 		gravity = 130,
 		center = Vector3.new(12000, 0, 0),
 		color = c("824DFF"),
@@ -141,10 +125,7 @@ local List: { World } = {
 		planet = "PlanetIce",
 		name = { en = "Ice Planet", ru = "Ледяная планета" },
 		desc = { en = "Glaciers and a frozen station", ru = "Ледники и замёрзшая станция" },
-		distance = 420000,
-		price = 160000000,
-		coins = 4.6,
-		hazard = 1.3,
+		levels = { 420000, 600000, 870000, 1250000, 1800000 },
 		gravity = 160,
 		center = Vector3.new(16000, 0, 0),
 		color = c("6CB9F2"),
@@ -169,10 +150,7 @@ local List: { World } = {
 		planet = "PlanetGolden",
 		name = { en = "Golden Planet", ru = "Золотая планета" },
 		desc = { en = "Ruins of a lost civilisation", ru = "Руины исчезнувшей цивилизации" },
-		distance = 2600000,
-		price = 9000000000,
-		coins = 6.5,
-		hazard = 1.5,
+		levels = { 2600000, 3700000, 5400000, 7700000, 11000000 },
 		gravity = 170,
 		center = Vector3.new(20000, 0, 0),
 		color = c("FFC53D"),
@@ -199,4 +177,5 @@ for _, world in List do
 	ById[world.id] = world
 end
 
-return { List = List, ById = ById, RELICS_PER_WORLD = 5, RELIC_RP = 15, RELIC_GEMS = 4 }
+-- TOP: end of the last level, where the black hole is
+return { List = List, ById = ById, TOP = 16000000, RELICS_PER_WORLD = 5, RELIC_RP = 15, RELIC_GEMS = 4 }

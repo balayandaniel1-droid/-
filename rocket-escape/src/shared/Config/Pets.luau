@@ -1,67 +1,88 @@
 --!strict
--- Bonus kinds: coins (coin multiplier), fuel (burn time), speed (top speed), research (RP), magnet (pickup radius).
--- Capsules are bought with coins earned in the game only; their chances are shown in the UI.
+-- Every world has six pets, from Common to Mythic. They come out of the eggs of their world (Eggs.luau),
+-- stand on the base and earn coins. income = coins per second without upgrades.
 
-export type Pet = { id: string, name: string, rarity: string, bonus: { [string]: number } }
-export type Capsule = {
-	id: string,
-	model: string,
-	name: { en: string, ru: string },
-	price: number,
-	world: string,
-	pets: { { any } },
-}
+export type Pet = { id: string, world: string, rarity: string, rank: number, income: number, name: { en: string, ru: string } }
 
-local List: { Pet } = {
-	{ id = "BabyAlien", name = "Baby Alien", rarity = "Common", bonus = { coins = 0.08 } },
-	{ id = "MoonBunny", name = "Moon Bunny", rarity = "Common", bonus = { fuel = 0.03 } },
-	{ id = "SpaceCat", name = "Space Cat", rarity = "Uncommon", bonus = { coins = 0.14 } },
-	{ id = "CometPup", name = "Comet Pup", rarity = "Uncommon", bonus = { speed = 0.05 } },
-	{ id = "MiniAstronaut", name = "Mini Astronaut", rarity = "Rare", bonus = { coins = 0.15, research = 0.15 } },
-	{ id = "AsteroidTurtle", name = "Asteroid Turtle", rarity = "Rare", bonus = { fuel = 0.08 } },
-	{ id = "StarRobot", name = "Star Robot", rarity = "Epic", bonus = { magnet = 0.35, coins = 0.2 } },
-	{ id = "GalaxyFox", name = "Galaxy Fox", rarity = "Epic", bonus = { coins = 0.4 } },
-	{ id = "CrystalAxolotl", name = "Crystal Axolotl", rarity = "Legendary", bonus = { coins = 0.45, research = 0.4 } },
-	{ id = "SolarPhoenix", name = "Solar Phoenix", rarity = "Legendary", bonus = { speed = 0.15, fuel = 0.1 } },
-	{ id = "CosmicDragon", name = "Cosmic Dragon", rarity = "Mythic", bonus = { coins = 1, speed = 0.1 } },
-	{ id = "NebulaMonster", name = "Nebula Monster", rarity = "Secret", bonus = { coins = 2, fuel = 0.12, magnet = 0.3 } },
-}
+-- How much a pet of this rarity earns, and how many times more the pets of the next worlds earn.
+local RARITY = { { "Common", 2 }, { "Uncommon", 4 }, { "Rare", 7 }, { "Epic", 15 }, { "Legendary", 36 }, { "Mythic", 90 } }
+local WORLD: { [string]: number } = { Earth = 1, Moon = 5, Mars = 25, Crystal = 125, Ice = 650, Golden = 3500 }
 
--- { pet, weight in % }
-local Capsules: { Capsule } = {
-	{
-		id = "Orbit",
-		model = "CapsuleOrbit",
-		name = { en = "Orbit Capsule", ru = "Орбитальная капсула" },
-		price = 1500,
-		world = "Earth",
-		pets = { { "BabyAlien", 38 }, { "MoonBunny", 34 }, { "SpaceCat", 14 }, { "CometPup", 9 }, { "MiniAstronaut", 4 }, { "StarRobot", 1 } },
-	},
-	{
-		id = "Crystal",
-		model = "CapsuleCrystal",
-		name = { en = "Crystal Capsule", ru = "Кристальная капсула" },
-		price = 2500000,
-		world = "Crystal",
-		pets = { { "CometPup", 40 }, { "AsteroidTurtle", 30 }, { "MiniAstronaut", 15 }, { "GalaxyFox", 9 }, { "StarRobot", 4.5 }, { "CrystalAxolotl", 1.5 } },
-	},
-	{
-		id = "Golden",
-		model = "CapsuleGolden",
-		name = { en = "Golden Capsule", ru = "Золотая капсула" },
-		price = 2000000000,
-		world = "Golden",
-		pets = { { "GalaxyFox", 45 }, { "StarRobot", 30 }, { "CrystalAxolotl", 12 }, { "SolarPhoenix", 9.4 }, { "CosmicDragon", 3 }, { "NebulaMonster", 0.6 } },
-	},
-}
-
+local List: { Pet } = {}
 local ById: { [string]: Pet } = {}
-for _, pet in List do
-	ById[pet.id] = pet
-end
-local CapsuleById: { [string]: Capsule } = {}
-for _, capsule in Capsules do
-	CapsuleById[capsule.id] = capsule
+local ByWorld: { [string]: { Pet } } = {}
+
+-- names: the six pets of a world, { id, English, Russian }
+local function world(id: string, names: { { string } })
+	ByWorld[id] = {}
+	for rank, entry in names do
+		local pet: Pet = {
+			id = entry[1],
+			world = id,
+			rarity = RARITY[rank][1] :: string,
+			rank = rank,
+			income = RARITY[rank][2] :: number * WORLD[id],
+			name = { en = entry[2], ru = entry[3] },
+		}
+		table.insert(List, pet)
+		table.insert(ByWorld[id], pet)
+		ById[pet.id] = pet
+	end
 end
 
-return { List = List, ById = ById, Capsules = Capsules, CapsuleById = CapsuleById, RELEASE_GEMS = 1 }
+world("Earth", {
+	{ "Chick", "Chick", "Цыплёнок" },
+	{ "Piglet", "Piglet", "Поросёнок" },
+	{ "SpaceCat", "Space Cat", "Космокот" },
+	{ "Panda", "Panda", "Панда" },
+	{ "CometPup", "Comet Pup", "Щенок-комета" },
+	{ "Unicorn", "Unicorn", "Единорог" },
+})
+world("Moon", {
+	{ "MoonMouse", "Moon Mouse", "Лунная мышь" },
+	{ "MoonBunny", "Moon Bunny", "Лунный кролик" },
+	{ "MiniAstronaut", "Mini Astronaut", "Мини-космонавт" },
+	{ "MoonOwl", "Moon Owl", "Лунная сова" },
+	{ "LunarWolf", "Lunar Wolf", "Лунный волк" },
+	{ "MoonWhale", "Moon Whale", "Лунный кит" },
+})
+world("Mars", {
+	{ "MarsCrab", "Mars Crab", "Марсианский краб" },
+	{ "BabyAlien", "Baby Alien", "Малыш-пришелец" },
+	{ "AsteroidTurtle", "Asteroid Turtle", "Черепаха-астероид" },
+	{ "StarRobot", "Star Robot", "Звёздный робот" },
+	{ "LavaLizard", "Lava Lizard", "Лавовая ящерица" },
+	{ "SolarPhoenix", "Solar Phoenix", "Солнечный феникс" },
+})
+world("Crystal", {
+	{ "CrystalSnail", "Crystal Snail", "Кристальная улитка" },
+	{ "CrystalHedgehog", "Crystal Hedgehog", "Кристальный ёж" },
+	{ "CrystalBat", "Crystal Bat", "Кристальный нетопырь" },
+	{ "CrystalAxolotl", "Crystal Axolotl", "Кристальный аксолотль" },
+	{ "GalaxyFox", "Galaxy Fox", "Галактическая лиса" },
+	{ "CrystalStag", "Crystal Stag", "Кристальный олень" },
+})
+world("Ice", {
+	{ "Penguin", "Penguin", "Пингвин" },
+	{ "Seal", "Seal", "Тюлень" },
+	{ "PolarBear", "Polar Bear", "Белый медведь" },
+	{ "Yeti", "Yeti", "Йети" },
+	{ "Mammoth", "Mammoth", "Мамонт" },
+	{ "CosmicDragon", "Cosmic Dragon", "Космический дракон" },
+})
+world("Golden", {
+	{ "GoldenBee", "Golden Bee", "Золотая пчела" },
+	{ "GoldenFrog", "Golden Frog", "Золотая жаба" },
+	{ "LuckyCat", "Lucky Cat", "Кот удачи" },
+	{ "GoldenLion", "Golden Lion", "Золотой лев" },
+	{ "Sphinx", "Sphinx", "Сфинкс" },
+	{ "NebulaMonster", "Nebula Monster", "Монстр туманности" },
+})
+
+return {
+	List = List,
+	ById = ById,
+	ByWorld = ByWorld,
+	SELL_SECONDS = 45, -- a pet is sold for what it earns in this time
+	FOUND_BONUS = 0.02, -- every kind of pet in the collection adds this share to the income of all pets
+}

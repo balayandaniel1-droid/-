@@ -1,13 +1,14 @@
 --!strict
--- Personal base: levels grow the site, decorations fill eight fixed slots.
+-- Personal base: a level opens more places for pets in the yard (stands) and for decorations (slots).
 export type Decor = { id: string, model: string, scale: number, price: number, currency: "coins" | "gems", level: number, name: { en: string, ru: string } }
 
 return {
 	Levels = {
-		{ price = 0, slots = 2 },
-		{ price = 15000, slots = 4 },
-		{ price = 1500000, slots = 6 },
-		{ price = 90000000, slots = 8 },
+		{ price = 0, stands = 4, slots = 2 },
+		{ price = 800, stands = 6, slots = 4 },
+		{ price = 30000, stands = 8, slots = 5 },
+		{ price = 2500000, stands = 10, slots = 6 },
+		{ price = 250000000, stands = 11, slots = 8 },
 	},
 	Decor = {
 		{ id = "planter", model = "Planter", scale = 1, price = 400, currency = "coins", level = 1, name = { en = "Mushroom Bed", ru = "Грибная клумба" } },

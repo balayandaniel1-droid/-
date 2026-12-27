@@ -39,6 +39,18 @@ local function reconcile(data: any, defaults: any)
 	end
 end
 
+-- Saves of the first version, where rockets were steered and pets were worn: the levels of the upgrades move over.
+local function migrate(data: any)
+	if data.version ~= 1 then
+		return
+	end
+	local old = data.upgrades or {}
+	data.version = 2
+	data.upgrades = { power = old.power, fuel = old.fuel, speed = old.speed, luck = old.control, income = old.coins, twin = old.launch }
+	data.tech, data.equipped = {}, nil
+	data.quests = { story = if data.stats and (data.stats.launches or 0) > 0 then 2 else 1 }
+end
+
 local function backoff(try: number)
 	task.wait(math.min(2 ^ try * 0.5, 8))
 end
@@ -67,6 +79,7 @@ local function load(player: Player, lockId: string): (any?, string?)
 		end)
 		if ok and not locked and result then
 			local data = result.data or {}
+			migrate(data)
 			reconcile(data, template())
 			return data
 		end

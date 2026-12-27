@@ -128,7 +128,7 @@ function Kit.point(parent, name, cframe, size, attributes, tag)
 	return p
 end
 
--- action: "Open" + window, "Launch", "Group", "Portal", "Trial", "Hatch"
+-- action: "Open" + window, "Launch", "Group", "Portal", "Trial", "Stand" + number, "Eggs"
 function Kit.prompt(part, action, textEn, textRu, value, distance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "Prompt"

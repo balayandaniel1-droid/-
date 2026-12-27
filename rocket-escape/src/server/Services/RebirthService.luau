@@ -1,5 +1,5 @@
 --!strict
--- Rebirth: coins, upgrades and coin rockets are reset; planets, pets, gems and research stay.
+-- Rebirth: coins, upgrades and coin rockets are reset; planets, pets, eggs, gems and research stay.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local GameConfig = require(Shared.Config.GameConfig)
@@ -9,6 +9,7 @@ local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local RocketService = require(script.Parent.RocketService)
+local PetService = require(script.Parent.PetService)
 
 local RebirthService = {}
 
@@ -23,6 +24,7 @@ local function rebirth(player: Player): (boolean, any?)
 	elseif data.coins < Rebirth.price(data.rebirths) then
 		return false, "noCoins"
 	end
+	PetService.settle(player)
 	local gems = Rebirth.gems(data.rebirths)
 	data.rebirths += 1
 	data.coins = GameConfig.START_COINS
@@ -39,6 +41,7 @@ local function rebirth(player: Player): (boolean, any?)
 	RocketService.equip(player, data, GameConfig.START_ROCKET)
 	EconomyService.add(player, "gems", gems)
 	player:SetAttribute("Rebirths", data.rebirths)
+	PetService.refresh(player)
 	return true, { gems = gems, count = data.rebirths }
 end
 

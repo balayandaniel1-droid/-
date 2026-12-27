@@ -8,6 +8,8 @@ local Tech = require(Config.Tech)
 local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local BaseService = require(script.Parent.BaseService)
+local PetService = require(script.Parent.PetService)
 
 local RocketService = {}
 
@@ -59,8 +61,10 @@ local function buyUpgrade(player: Player, id: string): (boolean, any?)
 	elseif not EconomyService.spend(player, "coins", Upgrades.price(id, level)) then
 		return false, "noCoins"
 	end
+	PetService.settle(player)
 	data.upgrades[id] = level + 1
 	DataService.mark(player, "upgrades")
+	PetService.refresh(player)
 	EconomyService.bump(player, "upgradesBought")
 	return true, level + 1
 end
@@ -77,8 +81,13 @@ local function buyTech(player: Player, id: string): (boolean, any?)
 	elseif not EconomyService.spend(player, "rp", node.cost) then
 		return false, "noResearch"
 	end
+	PetService.settle(player)
 	data.tech[id] = true
 	DataService.mark(player, "tech")
+	PetService.refresh(player)
+	if node.effect.stand then
+		BaseService.rebuild(player)
+	end
 	return true
 end
 

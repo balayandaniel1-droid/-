@@ -1,132 +1,120 @@
 --!strict
--- Deterministic flight simulation with a fixed step. The client runs it to fly smoothly,
--- the server runs the same code to compute the result, so the client never reports a distance.
-local GameConfig = require(script.Parent.Config.GameConfig)
+-- A flight goes straight up by itself. The server draws a plan (how high, which boosts, which egg),
+-- the client plays it: both get the same timing from here.
+local Config = script.Parent.Config
+local GameConfig = require(Config.GameConfig)
+local Eggs = require(Config.Eggs)
+local Worlds = require(Config.Worlds)
 
-export type State = {
-	stats: any,
-	step: number,
-	v: number, -- m/s
-	fuel: number, -- seconds left
-	m: number, -- metres flown
-	s: number, -- studs flown along the course
-	boost: number,
-	shield: number,
-	coins: number,
-	gems: number,
-	research: number,
-	count: { [string]: number },
-	done: boolean,
+export type Plan = {
+	height: number, -- metres
+	boosts: { number }, -- moments of the boosts as shares of the time
+	egg: string, -- egg of the highest level
+	eggs: number,
+	seed: number, -- for the scenery
 }
 
+-- Where the rocket is at a moment of the flight.
+export type Point = {
+	s: number, -- studs of the way the player sees
+	levels: number, -- 2.5 = half way through the third level
+	speed: number, -- studs per second
+	boost: number, -- 0 .. 1
+	burning: boolean,
+}
+
+export type Curve = { time: number, length: number, levels: number, points: { Point }, boosts: { number } }
+
 local FlightModel = {}
-local DT = GameConfig.FLIGHT_STEP
-FlightModel.DT = DT
+FlightModel.LIFTOFF = 2.8 -- seconds of the lift-off scene on the pad
+FlightModel.LANDING = 2.6 -- seconds of the landing scene
 
-local MAX_STEPS = math.floor(GameConfig.FLIGHT_MAX_TIME / DT)
-local BOOST_TIME, BOOST_SPEED = 2.2, 1.65
+local SAMPLES = 30 -- points of a curve per second
+local BOOST_TIME = 1.5
+local LEVELS = #Eggs.List
 
-function FlightModel.new(stats: any, quality: number?): State
-	-- quality: 0 normal start, 1 perfect start
+-- Position among the levels: the way inside a level is counted in shares, so far worlds are not longer than near ones.
+function FlightModel.levels(height: number): number
+	local egg = Eggs.at(height)
+	local top = Eggs.top(egg)
+	if height >= Worlds.TOP then
+		return LEVELS + math.log(height / Worlds.TOP) / math.log(1.44)
+	elseif egg.index == 1 then
+		return height / top
+	end
+	return egg.index - 1 + math.log(height / egg.from) / math.log(top / egg.from)
+end
+
+function FlightModel.height(levels: number): number
+	if levels >= LEVELS then
+		return Worlds.TOP * 1.44 ^ (levels - LEVELS)
+	end
+	local egg = Eggs.List[math.max(1, math.floor(levels) + 1)]
+	local top, share = Eggs.top(egg), math.max(0, levels) % 1
+	return if egg.index == 1 then top * share else egg.from * (top / egg.from) ^ share
+end
+
+-- Seconds from the end of the lift-off scene to the top.
+function FlightModel.time(height: number): number
+	return 6.5 + 0.25 * math.min(FlightModel.levels(height), LEVELS + 2)
+end
+
+-- height: usual height of the rocket; steady: the first flight has no surprises.
+function FlightModel.draw(height: number, boostChance: number, rng: Random, steady: boolean?): (number, { number })
+	if steady then
+		return height, {}
+	end
+	local boosts = {}
+	if rng:NextNumber() < boostChance then
+		table.insert(boosts, rng:NextNumber(0.28, 0.42))
+		if rng:NextNumber() < GameConfig.BOOSTS[2] then
+			table.insert(boosts, rng:NextNumber(0.58, 0.68))
+		end
+	end
+	local spread = rng:NextNumber(-GameConfig.HEIGHT_SPREAD, GameConfig.HEIGHT_SPREAD)
+	return height * (1 + spread) * (1 + GameConfig.BOOST_HEIGHT) ^ #boosts, boosts
+end
+
+-- The whole flight as a table of points: starts fast, cruises, jumps with every boost, slows down when the fuel is gone.
+function FlightModel.curve(plan: Plan): Curve
+	local time, levels = FlightModel.time(plan.height), FlightModel.levels(plan.height)
+	local cruise = 135 + 2.2 * math.min(levels, LEVELS)
+	local points: { Point } = {}
+	local s, n = 0, math.ceil(time * SAMPLES)
+	for i = 0, n do
+		local t = time * i / n
+		local boost = 0
+		for _, moment in plan.boosts do
+			local x = (t - moment * time) / BOOST_TIME
+			if x > 0 and x < 1 then
+				boost = math.max(boost, math.min(1, x * 6, (1 - x) * 3))
+			end
+		end
+		local rise = math.min(1, 0.3 + t / 1.6)
+		local left = (time - t) / 1.5 -- the engine stops 1.5 seconds before the top
+		local speed = cruise * rise * (1 + 0.8 * boost) * (if left < 1 then 0.08 + 0.92 * left ^ 1.3 else 1)
+		if i > 0 then
+			s += (points[i].speed + speed) / 2 * time / n
+		end
+		table.insert(points, { s = s, levels = 0, speed = speed, boost = boost, burning = left >= 1 })
+	end
+	for _, point in points do
+		point.levels = levels * point.s / s
+	end
+	return { time = time, length = s, levels = levels, points = points, boosts = plan.boosts }
+end
+
+function FlightModel.at(curve: Curve, t: number): Point
+	local n = #curve.points - 1
+	local x = math.clamp(t / curve.time, 0, 1) * n
+	local i = math.min(math.floor(x), n - 1)
+	local a, b, k = curve.points[i + 1], curve.points[i + 2], x - i
 	return {
-		stats = stats,
-		step = 0,
-		v = stats.speed * math.min(stats.start + 0.2 * (quality or 0), 1),
-		fuel = stats.fuel,
-		m = 0,
-		s = 0,
-		boost = if quality == 1 then 1 else 0,
-		shield = stats.shield,
-		coins = 0,
-		gems = 0,
-		research = 0,
-		count = {},
-		done = false,
-	}
-end
-
--- Course speed in studs per second: what the player sees, always comfortable to steer.
-function FlightModel.courseSpeed(state: State): number
-	return 60 + 90 * math.min(state.v / state.stats.speed, 1.75)
-end
-
-function FlightModel.advance(state: State)
-	if state.done then
-		return
-	end
-	local stats = state.stats
-	if state.fuel > 0 then
-		state.fuel = math.max(0, state.fuel - stats.burn * DT)
-		local target = stats.speed * (if state.boost > 0 then BOOST_SPEED else 1)
-		if state.v < target then
-			state.v = math.min(target, state.v + stats.power * stats.speed * (1.15 - state.v / target) * (if state.boost > 0 then 2 else 1) * DT)
-		else
-			state.v += (target - state.v) * 1.5 * DT
-		end
-	else
-		state.v -= state.v * 0.95 * DT
-		if state.v < stats.speed * 0.14 then
-			state.done = true
-		end
-	end
-	state.boost = math.max(0, state.boost - DT)
-	state.m += state.v * DT
-	state.s += FlightModel.courseSpeed(state) * DT
-	state.step += 1
-	if state.step >= MAX_STEPS then
-		state.done = true
-	end
-end
-
-function FlightModel.runTo(state: State, step: number)
-	while state.step < step and not state.done do
-		FlightModel.advance(state)
-	end
-end
-
--- Applies an item of the course. Returns false when a shield absorbed the hit.
-function FlightModel.apply(state: State, kind: string): boolean
-	local stats = state.stats
-	state.count[kind] = (state.count[kind] or 0) + 1
-	if kind == "coin" then
-		state.coins += 1
-	elseif kind == "cloud" then
-		state.coins += 15
-	elseif kind == "ring" then
-		state.boost = math.max(state.boost, 0.5)
-	elseif kind == "orb" then
-		state.fuel = math.min(stats.fuel, state.fuel + stats.fuel * 0.07 * stats.orb)
-	elseif kind == "booster" then
-		state.boost = math.max(state.boost, BOOST_TIME * stats.boost)
-	elseif kind == "gem" then
-		state.gems += 1
-	elseif kind == "artifact" then
-		state.research += 8
-	elseif kind == "rock" then
-		if state.shield > 0 then
-			state.shield -= 1
-			return false
-		end
-		state.v *= 0.45
-		state.fuel = math.max(0, state.fuel - stats.fuel * 0.05)
-		state.boost = 0
-	end
-	return true
-end
-
-function FlightModel.ringBonus(state: State): number
-	return math.min((state.count.ring or 0) * GameConfig.RING_BONUS, GameConfig.RING_BONUS_MAX)
-end
-
--- multiplier: world, event and group bonuses multiplied together.
-function FlightModel.reward(state: State, multiplier: number): { coins: number, gems: number, rp: number }
-	local stats = state.stats
-	local base = state.m * GameConfig.COINS_PER_METER + state.coins * stats.speed * GameConfig.COIN_VALUE
-	local depth = math.max(0, math.floor(math.log10(math.max(state.m, 1) / 300)))
-	return {
-		coins = math.floor(base * stats.coins * (1 + FlightModel.ringBonus(state)) * multiplier),
-		gems = math.floor(state.gems * stats.gems + 0.5),
-		rp = math.floor((state.research + depth) * stats.research + 0.5),
+		s = a.s + (b.s - a.s) * k,
+		levels = a.levels + (b.levels - a.levels) * k,
+		speed = a.speed + (b.speed - a.speed) * k,
+		boost = a.boost + (b.boost - a.boost) * k,
+		burning = a.burning,
 	}
 end
 

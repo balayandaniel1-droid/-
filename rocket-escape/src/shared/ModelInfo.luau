@@ -48,7 +48,7 @@ return {
 	DomeRib = { pack = "Props", centre = v(0, 57.63, -46.06), size = v(16.08, 115.76, 108.19), solid = { { 0, 4.5, 0, 13, 9, 13 } } },
 	DomeRing = { pack = "Props", centre = v(0, -0.4, 0), size = v(96.41, 5.6, 96.41) },
 	EarthCentre = { pack = "Lands", centre = v(0, 0.5, 0), size = v(117.2, 4.2, 117.2) },
-	EarthGround = { pack = "Lands", centre = v(-0.32, -4.39, 231.79), size = v(279.06, 35.22, 262.69) },
+	EarthGround = { pack = "Lands", centre = v(0, -5.13, 231.77), size = v(278.42, 33.75, 263.45) },
 	EarthHills = { pack = "Lands", centre = v(-0.3, 21, -3.78), size = v(190.37, 62, 117.96) },
 	EarthPeaks = { pack = "Lands", centre = v(-2.55, 40.75, -3.17), size = v(261.06, 102.5, 135.3) },
 	EarthPlaza = { pack = "Lands", centre = v(0, -0.55, 83.79), size = v(87.25, 2.1, 60.41) },

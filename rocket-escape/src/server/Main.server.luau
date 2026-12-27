@@ -12,10 +12,10 @@ local ORDER = {
 	"EconomyService",
 	"RocketService",
 	"WorldService",
-	"PetService",
 	"QuestService",
 	"RebirthService",
 	"BaseService",
+	"PetService", -- after BaseService: it needs the base of a new player
 	"EventService",
 	"LaunchService",
 	"LeaderboardService",

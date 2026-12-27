@@ -1,11 +1,11 @@
 --!strict
--- Seven-day streak. flights = coins worth this many average flights of the player.
+-- Seven-day streak. minutes = coins that the pets of the player earn in this time.
 return {
-	{ flights = 3 },
+	{ minutes = 5 },
 	{ gems = 10 },
-	{ flights = 6 },
+	{ minutes = 10 },
 	{ rp = 25 },
 	{ gems = 25 },
-	{ flights = 12 },
+	{ minutes = 30 },
 	{ gems = 60, rp = 40 },
 }

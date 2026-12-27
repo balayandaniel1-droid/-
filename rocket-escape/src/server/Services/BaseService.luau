@@ -1,11 +1,13 @@
 --!strict
--- Personal bases: Workspace.Map.PersonalBases.Base1..Base8. Spawning, decorations, levels, visitors.
+-- Personal bases: Workspace.Map.PersonalBases.Base1..Base8. Spawning, stands for pets, decorations, levels, visitors.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
+local GameConfig = require(Shared.Config.GameConfig)
 local Base = require(Shared.Config.Base)
+local Stats = require(Shared.Stats)
 local ModelLibrary = require(Shared.ModelLibrary)
 local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
@@ -16,6 +18,7 @@ local BaseService = {}
 local owned: { [Player]: Model } = {}
 local RESPAWN = 3
 local BASE_RADIUS = 66
+local COIN_PAD = CFrame.new(0, 0, -5.4) -- in front of a stand
 
 local bases = Workspace:WaitForChild("Map"):WaitForChild("PersonalBases")
 
@@ -26,9 +29,10 @@ end
 
 -- Bigger levels add buildings of their own around the site: model, scale, x, y, z, turn.
 local LEVEL_PROPS: { [number]: { { any } } } = {
-	[2] = { { "Dish", 1.3, -54, 0, -36, 20 }, { "SolarPanel", 1.1, 55, 0, -26, 90 }, { "SolarPanel", 1.1, 55, 0, 4, 90 } },
-	[3] = { { "ControlTower", 0.4, -56, 0, 26, 0 }, { "FuelTank", 1.4, 53, 0, -44, 0 }, { "FuelTankGrey", 1.4, 53, 0, 24, 0 } },
+	[2] = { { "Dish", 1.3, -54, 0, -36, 20 }, { "SolarPanel", 1.1, 56, 0, 30, 60 }, { "SolarPanel", 1.1, 56, 0, 43, 60 } },
+	[3] = { { "ControlTower", 0.4, -56, 0, 28, 0 }, { "FuelTank", 1.4, 56, 0, -36, 0 }, { "FuelTankGrey", 1.4, 66, 0, -36, 0 } },
 	[4] = { { "PinkCruiser", 0.6, -44, 52, -6, 60 }, { "Obelisk", 0.45, -25, 0, -46, 0 }, { "Obelisk", 0.45, 25, 0, -46, 0 } },
+	[5] = { { "GoldGate", 0.85, 0, 0, -54, 0 }, { "GoldTree", 0.8, -24, 0, -57, 0 }, { "GoldTree", 0.8, 24, 0, -57, 0 } },
 }
 
 function BaseService.of(player: Player): Model?
@@ -49,7 +53,7 @@ local function put(parent: Instance, name: string, scale: number, cframe: CFrame
 	end
 end
 
-local function rebuild(player: Player)
+function BaseService.rebuild(player: Player)
 	local base, data = owned[player], DataService.get(player)
 	local center = BaseService.part(player, "Center")
 	if not base or not data or not center then
@@ -74,7 +78,19 @@ local function rebuild(player: Player)
 			put(built, decor.model, decor.scale, part.CFrame)
 		end
 	end
+	-- Open places of the yard get a stand and a plate for the coins, the others a lock.
+	local stands, open = base:FindFirstChild("Stands"), Stats.stands(data)
+	for i = 1, GameConfig.STANDS do
+		local part = stands and stands:FindFirstChild(tostring(i))
+		if part and part:IsA("BasePart") then
+			put(built, if i <= open then "PetStand" else "StandLocked", 1, part.CFrame)
+			if i <= open then
+				put(built, "CoinPad", 1, part.CFrame * COIN_PAD)
+			end
+		end
+	end
 	built.Parent = base
+	base:SetAttribute("Open", open)
 	base:SetAttribute("Level", data.base.level)
 	base:SetAttribute("Visitors", data.base.visitors)
 end
@@ -110,7 +126,7 @@ local function assign(player: Player)
 			WorldService.homes[player] = BaseService.part(player, "Spawn") :: BasePart
 			base:SetAttribute("Owner", player.UserId)
 			base:SetAttribute("OwnerName", player.DisplayName)
-			rebuild(player)
+			BaseService.rebuild(player)
 			return
 		end
 	end
@@ -127,7 +143,7 @@ local function upgradeBase(player: Player): (boolean, any?)
 	end
 	data.base.level += 1
 	DataService.mark(player, "base")
-	rebuild(player)
+	BaseService.rebuild(player)
 	return true
 end
 
@@ -159,7 +175,7 @@ local function placeDecor(player: Player, slot: string, id: string): (boolean, a
 	end
 	data.base.slots[tostring(index)] = if id == "" then nil else id
 	DataService.mark(player, "base")
-	rebuild(player)
+	BaseService.rebuild(player)
 	return true
 end
 
@@ -170,7 +186,7 @@ local function visitors(player: Player, allowed: boolean): (boolean, any?)
 	end
 	data.base.visitors = allowed
 	DataService.mark(player, "base")
-	rebuild(player)
+	BaseService.rebuild(player)
 	return true
 end
 
@@ -224,7 +240,7 @@ function BaseService.start()
 		owned[player] = nil
 		WorldService.homes[player] = nil
 		if base then
-			for _, name in { "Owner", "OwnerName", "Level", "Visitors" } do
+			for _, name in { "Owner", "OwnerName", "Level", "Visitors", "Open", "Pets", "Eggs", "Income" } do
 				base:SetAttribute(name, nil)
 			end
 			local built = base:FindFirstChild("Built")

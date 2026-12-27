@@ -1,5 +1,5 @@
 --!strict
--- Opening planets, travel, hidden relics and planet trials.
+-- Planets that the flights discover, travel, hidden relics and planet trials.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -14,6 +14,7 @@ local WorldService = {
 	homes = {} :: { [Player]: BasePart }, -- where players appear on their bases, see BaseService
 }
 local TRIAL_COOLDOWN = 60
+local TRIAL_MINUTES = 2.5 -- a won trial pays what the pets earn in this time
 local TRIAL_SPEED = GameConfig.WALK_SPEED * 1.5 -- nobody runs a trial faster than this
 local trials: { [Player]: boolean } = {}
 local trialAt: { [Player]: number } = {}
@@ -80,21 +81,20 @@ local function travel(player: Player, id: string): (boolean, any?)
 	return WorldService.enter(player, id), "error"
 end
 
-local function openWorld(player: Player, id: string): (boolean, any?)
+-- A flight of this height opens every world it has reached. Returns the new ones.
+function WorldService.discover(player: Player, height: number): { string }
 	local data = DataService.get(player)
-	local world = Worlds.ById[id]
-	if not data or not world then
-		return false, "badRequest"
-	elseif data.worlds[id] then
-		return false, "owned"
-	elseif data.stats.bestDistance < world.distance then
-		return false, "needDistance"
-	elseif not EconomyService.spend(player, "coins", world.price) then
-		return false, "noCoins"
+	local new = {}
+	for _, world in Worlds.List do
+		if data and not data.worlds[world.id] and height >= world.levels[1] then
+			data.worlds[world.id] = true
+			table.insert(new, world.id)
+		end
 	end
-	data.worlds[id] = true
-	DataService.mark(player, "worlds")
-	return true
+	if #new > 0 then
+		DataService.mark(player, "worlds")
+	end
+	return new
 end
 
 -- The client touches a relic and asks; the server checks where the player really is.
@@ -161,7 +161,7 @@ local function startTrial(player: Player, id: string): (boolean, any?)
 		trialAt[player] = os.clock()
 		local reward
 		if nextIndex > total then
-			reward = { coins = EconomyService.flightShare(player, 1.5) }
+			reward = { coins = EconomyService.earnings(player, TRIAL_MINUTES * 60) }
 			if not data.trials[id] then
 				data.trials[id] = true
 				DataService.mark(player, "trials")
@@ -176,11 +176,11 @@ local function startTrial(player: Player, id: string): (boolean, any?)
 end
 
 function WorldService.start()
-	DataService.onReady(function(player)
+	DataService.onReady(function(player, data)
 		player:SetAttribute("World", "Earth")
+		WorldService.discover(player, data.stats.bestDistance)
 	end)
 	Router.on("travel", { "string" }, 1, travel)
-	Router.on("openWorld", { "string" }, 0.3, openWorld)
 	Router.on("relic", { "string" }, 0.3, takeRelic)
 	Router.on("trial", { "string" }, 1, startTrial)
 	Players.PlayerRemoving:Connect(function(player)

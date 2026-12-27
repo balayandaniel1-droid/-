@@ -153,15 +153,26 @@ def crater(x, y, cx, cy, r, depth, rim):
 
 # ------------------------------------------------------------------ EARTH: an island in a warm sea
 BASE_R = 230
+YARD, HANGAR = (31, 79, -28, 20), (-73, -28, -25, 17)  # what stands beside the floor of a base: x and y from its middle
+
+
+def to_buildings(x, y):
+    """Distance to the nearest yard or hangar, of the base in this slice or of a neighbour."""
+    best = 99
+    for turn in (-45, 0, 45):
+        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        u, v = x * c - y * s, x * s + y * c - BASE_R
+        for x0, x1, y0, y1 in (YARD, HANGAR):
+            best = min(best, math.hypot(max(x0 - u, 0, u - x1), max(y0 - v, 0, v - y1)))
+    return best
 
 
 def island_height(r, t):
     x, y = place(r, t)
-    z = 0
-    gx, gy = place(BASE_R + 16, 22.5)  # hills between the bases
-    z += bump(abs(x), y, gx, gy, 38, 12)
-    flat = smooth(max(abs(x) - 56, 0), 0, 12)
-    z += flat * smooth(r, 150, 190) * 1.6 * (1 + math.sin(x * .11) * math.cos(y * .09)) * (1 - smooth(r, 280, 300))
+    gx, gy = place(BASE_R + 32, 22.5)  # hills between the bases
+    z = bump(abs(x), y, gx, gy, 40, 9)
+    z += smooth(abs(x), 50, 66) * smooth(r, 150, 190) * 1.6 * (1 + math.sin(x * .11) * math.cos(y * .09)) * (1 - smooth(r, 280, 300))
+    z *= smooth(to_buildings(x, y), 5, 17)
     z -= smooth(r, 288, 352) * 13
     return z - .4
 
@@ -174,7 +185,7 @@ def EarthGround(a):
         if steep > .16:
             return rnd.choice(("Grass-", "Grass--"))
         return rnd.choice(("Grass", "Grass", "Grass+", "Grass-"))
-    ground(a, 45, [112, 134, 158, 182, 206, 230, 254, 277, 298, 318, 340, 362], 24, island_height, paint, 3, -22)
+    ground(a, 45, [112, 134, 158, 182, 203, 218, 233, 248, 262, 278, 298, 318, 340, 362], 20, island_height, paint, 3, -22)
 
 
 @land()

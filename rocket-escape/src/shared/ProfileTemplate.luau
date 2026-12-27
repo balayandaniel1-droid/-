@@ -1,11 +1,11 @@
 --!strict
--- Shape of a saved profile. Add new fields here: old saves are filled in on load.
+-- Shape of a saved profile. Add new fields here: old saves are filled in on load (DataService).
 local Config = script.Parent.Config
 local GameConfig = require(Config.GameConfig)
 
 return function(): { [string]: any }
 	return {
-		version = 1,
+		version = 2,
 		coins = GameConfig.START_COINS,
 		gems = GameConfig.START_GEMS,
 		rp = 0,
@@ -13,30 +13,31 @@ return function(): { [string]: any }
 		rocket = GameConfig.START_ROCKET,
 		upgrades = {},
 		tech = {},
+		eggs = {}, -- ["Moon3"] = how many wait in the nest
 		pets = {}, -- [uid] = pet id
-		equipped = {}, -- list of uids
 		nextPet = 1,
+		stands = {}, -- ["3"] = { pet = uid, saved = coins, since = time }, see Income
+		found = {}, -- [pet id] = true: the collection
+		companion = "", -- uid of the pet that walks with the player
 		worlds = { Earth = true },
 		relics = {}, -- ["Moon_2"] = true
 		trials = {}, -- [world id] = true after the first win
 		rebirths = 0,
 		stats = {
 			launches = 0,
-			bestDistance = 0,
+			bestDistance = 0, -- metres of the highest flight
 			totalDistance = 0,
 			coinsEarned = 0,
-			coinsCollected = 0,
-			rings = 0,
-			orbs = 0,
-			boosters = 0,
-			clouds = 0,
-			perfects = 0,
+			eggs = 0,
+			boosts = 0,
 			upgradesBought = 0,
 			petsHatched = 0,
 			rarePets = 0,
+			legendaryPets = 0,
+			petsSold = 0,
+			collects = 0,
 			raceWins = 0,
 			meteors = 0,
-			flightCoins = 60, -- running average of coins per flight, scales side rewards
 		},
 		quests = { story = 1, day = 0, daily = {}, achievements = {} },
 		daily = { day = 0, streak = 0 },

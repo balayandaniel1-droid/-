@@ -16,7 +16,10 @@ Mock.run(1)
 local Data = ctx.require(server.Services.DataService)
 local shared = Mock.shared
 local Model = ctx.require(shared.FlightModel)
-local Course = ctx.require(shared.FlightCourse)
+local GameConfig = ctx.require(shared.Config.GameConfig)
+local Eggs = ctx.require(shared.Config.Eggs)
+local Pets = ctx.require(shared.Config.Pets)
+local Income = ctx.require(shared.Income)
 local Worlds = ctx.require(shared.Config.Worlds)
 local Rockets = ctx.require(shared.Config.Rockets)
 local Stats = ctx.require(shared.Stats)
@@ -35,8 +38,29 @@ local function section(name)
 	print("• " .. name)
 end
 local remotes = Mock.services.ReplicatedStorage.Remotes
-local function fire(player, ...)
-	remotes.Flight.OnServerEvent:Fire(player, ...)
+local function count(map)
+	local n = 0
+	for _ in map do
+		n += 1
+	end
+	return n
+end
+-- Presses the button and watches the flight to its end; returns the plan and the result.
+local function fly(player, skip)
+	Mock.run(1.1)
+	Mock.clearInbox(player)
+	local started, flight = Mock.request(player, "launch")
+	if not started then
+		return nil, flight
+	end
+	if skip then
+		Mock.run(flight.liftoff - Mock.now() + 0.1)
+		Mock.request(player, "skip")
+		Mock.run(0.1)
+	else
+		Mock.run(flight.liftoff - Mock.now() + Model.LIFTOFF + Model.time(flight.plan.height) + 0.2)
+	end
+	return flight, Mock.received(player, "result")
 end
 local function rootOf(player)
 	return player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -65,123 +89,60 @@ check("spawned on the own base", (rootOf(ann).Position - base.Spawn.Position).Ma
 
 section("launch")
 local ok, err = Mock.request(ann, "launch")
-check("too far from the pad at spawn or allowed distance", ok or err == "tooFar", err)
-if not ok then
-	Mock.run(1.2)
-	check("goToPad", (Mock.request(ann, "goToPad")))
-	Mock.run(0.6)
-	ok, err = Mock.request(ann, "launch")
-end
-check("launch accepted", ok, err)
+check("launch accepted from any place", ok, err)
 local info = err
-check(
-	"second launch refused",
-	(function()
-		Mock.run(0.6)
-		local again, why = Mock.request(ann, "launch")
-		return not again and why == "flying"
-	end)()
-)
+check("the first flight has no surprises", math.abs(info.plan.height - Stats.flight(data).height) < 0.01 and #info.plan.boosts == 0 and info.plan.egg == "Earth1")
+check("starts from the own pad", (info.pad.Position - base.Pad.Position).Magnitude < 0.01)
+check("stands in front of the rocket", (rootOf(ann).Position - base.Pad.Position).Magnitude < 32, (rootOf(ann).Position - base.Pad.Position).Magnitude)
+Mock.run(0.6)
+check("second launch refused", select(2, Mock.request(ann, "launch")) == "flying")
 check("anchored in flight", rootOf(ann).Anchored == true)
 check("teleport refused in flight", not (Mock.request(ann, "travel", "Earth")))
-
--- Honest client: runs the same simulation and touches what it can reach.
-local function pilot(player, flight, options)
-	options = options or {}
-	Mock.run(flight.liftoff - Mock.now() + (options.late or 0))
-	fire(player, "timing")
-	Mock.run(math.max(0, flight.begin - Mock.now()))
-	local quality = Mock.received(player, "timing") or 0
-	local state = Model.new(flight.stats, quality)
-	local x, y = 0, 0
-	local items, chunk = {}, -1
-	local taken = 0
-	while not state.done do
-		Mock.run(Model.DT)
-		Model.advance(state)
-		while state.s + 400 > (chunk + 1) * Course.CHUNK do
-			chunk += 1
-			for _, item in Course.chunk(flight.seed, chunk, flight.options) do
-				table.insert(items, item)
-			end
-		end
-		local target = nil
-		for i = #items, 1, -1 do
-			local item = items[i]
-			if item.s < state.s - 6 then
-				table.remove(items, i)
-			elseif item.kind ~= "rock" and (not target or item.s < target.s) then
-				target = item
-			end
-		end
-		if target then
-			local dx, dy = target.x - x, target.y - y
-			local d = math.sqrt(dx * dx + dy * dy)
-			local move = math.min(d, flight.stats.control * Model.DT)
-			if d > 0 then
-				x += dx / d * move
-				y += dy / d * move
-			end
-		end
-		for i = #items, 1, -1 do
-			local item = items[i]
-			local dx, dy = item.x - x, item.y - y
-			if math.abs(item.s - state.s) <= 4 and math.sqrt(dx * dx + dy * dy) <= flight.stats.radius + item.r then
-				table.remove(items, i)
-				Model.apply(state, item.kind)
-				taken += 1
-				fire(player, "hit", item.id, state.step)
-			end
-		end
-		if options.stopAt and state.step >= options.stopAt then
-			return state, taken
-		end
-	end
-	fire(player, "end")
-	return state, taken
-end
-local mine, taken = pilot(ann, info)
-Mock.run(3)
+check("no skipping before the lift-off", not (Mock.request(ann, "skip")))
+Mock.run(info.liftoff - Mock.now() + Model.LIFTOFF + Model.time(info.plan.height) - 0.3)
+check("the flight takes its time", Mock.received(ann, "result") == nil)
+Mock.run(0.6)
 local result = Mock.received(ann, "result")
-check("result received", result ~= nil)
-check("server distance equals client distance", result and math.abs(result.distance - mine.m) < 0.01, result and result.distance .. " vs " .. mine.m)
-check("coins were collected", result and result.coins == mine.coins and mine.coins > 10, mine.coins)
-check("perfect timing detected", result and result.quality == 1, result and result.quality)
-check("money paid once", data.coins == result.reward.coins, data.coins)
+check("result received", result ~= nil and result.height == info.plan.height and result.record == true)
+check("one egg in the nest", data.eggs.Earth1 == 1 and count(data.eggs) == 1)
+check("everybody sees the egg", base:GetAttribute("Eggs") == '["Earth1"]', base:GetAttribute("Eggs"))
+check("research points, no coins", data.rp == 1 and data.coins == 0, data.rp)
 check("character released", rootOf(ann).Anchored == false and not ann:GetAttribute("Flying"))
-check("launch counted", data.stats.launches == 1 and data.stats.bestDistance > 300, data.stats.bestDistance)
-print(string.format("    first flight: %d m, %d items, +%d coins, %.0f s", result.distance, taken, result.reward.coins, result.time))
+check("launch counted", data.stats.launches == 1 and data.stats.bestDistance > 300 and ann.leaderstats["Best, m"].Value == math.floor(data.stats.bestDistance))
+print(string.format("    first flight: %d m, %.1f s, %s", result.height, Model.time(result.height), result.egg))
 
-section("cheating in flight")
-Mock.run(3)
-Mock.clearInbox(ann)
-Mock.request(ann, "goToPad")
-Mock.run(1)
-local _, cheat = Mock.request(ann, "launch")
-Mock.run(cheat.begin - Mock.now() + 0.5)
-for id = 0, 3000 do -- everything on the course at once
-	fire(ann, "hit", id, 10)
+section("flights and what they bring")
+local flight = nil
+flight, result = fly(ann, true)
+check("skipping brings the same egg", result and result.egg == flight.plan.egg and data.stats.launches == 2)
+Mock.run(20)
+check("a skipped flight does not end twice", data.stats.launches == 2)
+check("skipping without a flight", not (Mock.request(ann, "skip")))
+local lowest, highest, boosted, twins = math.huge, 0, 0, 0
+local usual = Stats.flight(data).height
+data.upgrades.twin = 20
+for _ = 1, 150 do
+	flight, result = fly(ann, true)
+	lowest, highest = math.min(lowest, flight.plan.height), math.max(highest, flight.plan.height)
+	boosted += if #flight.plan.boosts > 0 then 1 else 0
+	twins += if flight.plan.eggs == 2 then 1 else 0
 end
-fire(ann, "hit", 64, 99999)
-fire(ann, "hit", 0 / 0, 5)
-fire(ann, "hit", "x", {})
-fire(ann, "end")
-Mock.run(2)
-check("cannot finish early", Mock.received(ann, "result") == nil)
-Mock.run(40)
-result = Mock.received(ann, "result")
-check("flight finishes without the client", result ~= nil)
-check("spam gave nothing", result and result.coins == 0 and result.rings == 0, result and result.coins)
+data.upgrades.twin = nil
+check("heights stay in their limits", lowest >= usual * 0.92 and highest <= usual * 1.08 * 1.25 ^ 2, lowest / usual .. " .. " .. highest / usual)
+check("boosts as often as promised", math.abs(boosted / 150 - GameConfig.BOOSTS[1]) < 0.12, boosted / 150)
+check("second eggs as often as promised", math.abs(twins / 150 - 0.4) < 0.12, twins / 150)
+check("eggs of a flight are counted", data.stats.eggs == 152 + twins and data.stats.boosts >= boosted, data.stats.eggs)
+data.eggs = { Earth1 = 1 }
 
 section("shop")
 data.coins = 0
 Data.mark(ann, "coins")
 ok, err = Mock.request(ann, "buyRocket", "MiniExplorer")
 check("no money, no rocket", not ok and err == "noCoins" and not data.rockets.MiniExplorer)
-data.coins = 5000
+data.coins = 9000
 Mock.run(0.5)
 ok, err = Mock.request(ann, "buyRocket", "MiniExplorer")
-check("rocket bought", ok and data.rockets.MiniExplorer and data.coins == 5000 - Rockets.ById.MiniExplorer.price, err)
+check("rocket bought", ok and data.rockets.MiniExplorer and data.coins == 9000 - Rockets.ById.MiniExplorer.price, err)
 check("equipped after purchase", data.rocket == "MiniExplorer")
 Mock.run(0.5)
 ok, err = Mock.request(ann, "buyRocket", "MiniExplorer")
@@ -200,31 +161,50 @@ check("upgrade bought", (Mock.request(ann, "buyUpgrade", "speed")))
 check("upgrade changes the flight", Stats.flight(data).speed > before.speed)
 Mock.run(0.2)
 for _ = 1, 60 do
-	Mock.request(ann, "buyUpgrade", "control")
+	Mock.request(ann, "buyUpgrade", "luck")
 	Mock.run(0.1)
 end
-check("upgrade is capped", data.upgrades.control == 20, data.upgrades.control)
+check("upgrade is capped", data.upgrades.luck == 20, data.upgrades.luck)
+data.upgrades.luck = nil
 
 section("worlds, relics, trials")
 ok, err = Mock.request(ann, "travel", "Moon")
 check("locked planet", not ok and err == "worldLocked")
-data.stats.bestDistance = 100
-ok, err = Mock.request(ann, "openWorld", "Moon")
-check("distance requirement", not ok and err == "needDistance", err)
-data.stats.bestDistance = 1e7
+data.stats.bestDistance = 350
+local gemsBefore = data.gems
+data.rockets.ThunderX, data.rocket = true, "ThunderX"
+flight, result = fly(ann)
+check("a flight opens the Moon", data.worlds.Moon and not data.worlds.Mars and #result.worlds == 1 and result.worlds[1] == "Moon", result and #result.worlds)
+check("gems for every new level", data.gems - gemsBefore == (Eggs.ById[result.egg].index - 1) * GameConfig.LEVEL_GEMS and result.newLevel, data.gems - gemsBefore)
+check("the egg of the highest level", Eggs.at(flight.plan.height).id == result.egg and Eggs.ById[result.egg].world == "Moon", result.egg)
+check("research points grow with the worlds", result.reward.rp == 2, result.reward.rp)
+data.rockets.UniverseOne, data.rocket = true, "UniverseOne"
+flight, result = fly(ann)
+check("one flight can open many worlds", count(data.worlds) == 6 and #result.worlds == 4, count(data.worlds))
+check("no gems for old levels", (function()
+	gemsBefore = data.gems
+	data.stats.bestDistance = 1e12
+	local _, again = fly(ann, true)
+	return again and again.reward.gems == 0 and data.gems == gemsBefore and not again.newLevel and not again.record
+end)())
 for _, world in Worlds.List do
 	if world.id ~= "Earth" then
-		Mock.run(1.1)
-		ok, err = Mock.request(ann, "openWorld", world.id)
-		check("open " .. world.id, ok, err)
 		Mock.run(1.1)
 		ok, err = Mock.request(ann, "travel", world.id)
 		check("travel to " .. world.id, ok and ann:GetAttribute("World") == world.id, err)
 		check("arrived at " .. world.id, (rootOf(ann).Position - world.center).Magnitude < 120)
 		Mock.run(1.1)
-		check("pad on " .. world.id, (Mock.request(ann, "goToPad")))
+		check("home from " .. world.id, (Mock.request(ann, "goToPad")) and ann:GetAttribute("World") == "Earth" and (rootOf(ann).Position - base.Pad.Position).Magnitude < 32)
 	end
 end
+Mock.run(1.1)
+Mock.request(ann, "travel", "Mars")
+flight = fly(ann, true)
+check("the button brings home from a planet", flight and (flight.pad.Position - base.Pad.Position).Magnitude < 0.01 and ann:GetAttribute("World") == "Earth")
+local port = Mock.services.Workspace.Map.SharedSpaceport
+rootOf(ann).CFrame = port.Pads.Pad3.CFrame * roblox.CFrame.new(0, 0, -25)
+flight = fly(ann, true)
+check("a pad of the spaceport works too", flight and (flight.pad.Position - port.Pads.Pad3.Position).Magnitude < 0.01)
 local relicCount = 0
 for _, world in Worlds.List do
 	local folder = if world.id == "Earth" then Mock.services.Workspace.Map.SharedSpaceport else Mock.services.Workspace.Map.Worlds[world.id]
@@ -270,36 +250,121 @@ for _, id in { "Mars", "Crystal", "Ice", "Golden" } do
 	check("trial is possible " .. id, length / 24 < Worlds.ById[id].trial.time * 0.9)
 end
 
-section("pets")
-data.coins = 1e13
+section("eggs")
+data.eggs, data.pets, data.found, data.coins, data.rocket = {}, {}, {}, 0, "StarterRocket"
 check("travel to Earth ends on the own base", (Mock.request(ann, "travel", "Earth")) and (rootOf(ann).Position - base.Spawn.Position).Magnitude < 10)
-local seen = {}
-for i = 1, 70 do
-	Mock.run(0.9)
-	ok, err = Mock.request(ann, "hatch", "Golden")
-	if ok then
-		seen[err] = (seen[err] or 0) + 1
+check("no egg, no pet", select(2, Mock.request(ann, "hatch", "Earth1")) == "noEgg")
+Mock.run(0.6)
+check("unknown egg", select(2, Mock.request(ann, "hatch", "Sun9")) == "badRequest")
+data.eggs.Earth3, data.stats.petsHatched = 2, 0
+Mock.run(0.6)
+ok, err = Mock.request(ann, "hatch", "Earth3")
+check("an egg becomes a pet", ok and Pets.ById[err.pet].world == "Earth" and data.pets[err.uid] == err.pet and err.new and data.found[err.pet] and data.eggs.Earth3 == 1, err)
+check("too fast", select(2, Mock.request(ann, "hatch", "Earth3")) == "busy")
+Mock.run(0.6)
+Mock.request(ann, "hatch", "Earth3")
+check("the nest is empty", data.eggs.Earth3 == nil and data.stats.petsHatched == 2 and base:GetAttribute("Eggs") == "[]")
+-- the chances that the player is shown are the real ones
+local seen, tries = {}, 1500
+data.eggs.Moon5 = tries
+for _ = 1, tries do
+	Mock.run(0.5)
+	local opened, answer = Mock.request(ann, "hatch", "Moon5")
+	if opened then
+		seen[answer.pet] = (seen[answer.pet] or 0) + 1
+		data.pets = {}
 	end
 end
-local total = 0
-for _ in data.pets do
-	total += 1
+for _, entry in Eggs.chances(Eggs.ById.Moon5, Stats.luck(data)) do
+	local share = (seen[entry.pet.id] or 0) / tries * 100
+	check("chance of " .. entry.pet.id, math.abs(share - entry.chance) < 3 * math.sqrt(entry.chance * (100 - entry.chance) / tries) + 0.2, string.format("%.1f %% instead of %.1f %%", share, entry.chance))
 end
-check("pet storage limit", total == 60 and err == "petsFull", total)
-check("auto equip fills free slots", #data.equipped == Stats.petSlots(data), #data.equipped)
-local spare
-for uid in data.pets do
-	if not table.find(data.equipped, uid) then
-		spare = uid
-	end
+data.eggs.Earth1, data.pets = 5, {}
+for i = 1, GameConfig.MAX_PETS do
+	data.pets["x" .. i] = "Chick"
 end
-ok, err = Mock.request(ann, "equipPet", spare, true)
-check("no extra pets", not ok and err == "slotsFull")
-Mock.run(1)
-check("equip best", (Mock.request(ann, "equipBest")))
+Mock.run(0.6)
+check("the bag has a limit", select(2, Mock.request(ann, "hatch", "Earth1")) == "petsFull" and data.eggs.Earth1 == 5)
+
+section("pets on the base")
+data.eggs, data.coins, data.found, data.stands = {}, 0, { Chick = true, SpaceCat = true, Panda = true }, {}
+data.pets = { a = "Chick", b = "SpaceCat", c = "Panda", d = "Chick", e = "Chick", f = "Chick", g = "SpaceCat" }
+local function near(a, b)
+	return math.abs(a - b) <= 1 + b * 0.01
+end
+check("four stands are open", Stats.stands(data) == 4 and base:GetAttribute("Open") == 4)
+local kinds = {}
+for _, child in base.Built:GetChildren() do
+	kinds[child.Name] = (kinds[child.Name] or 0) + 1
+end
+check("four stands are built, eight are locked", kinds.PetStand == 4 and kinds.CoinPad == 4 and kinds.StandLocked == 8, kinds.PetStand)
+ok, err = Mock.request(ann, "placePet", "a", "")
+check("a pet goes to the first free stand", ok and err == "1" and data.stands["1"].pet == "a", err)
+check("everybody sees the pet", base:GetAttribute("Pets") == '{"1":"Chick"}', base:GetAttribute("Pets"))
 Mock.run(0.2)
-ok, err = Mock.request(ann, "releasePet", data.equipped[1])
-check("equipped pet is safe", not ok and err == "petEquipped")
+check("no pet of others", not (Mock.request(ann, "placePet", "zzz", "2")))
+Mock.run(0.2)
+check("a locked stand", select(2, Mock.request(ann, "placePet", "b", "5")) == "standLocked")
+Mock.run(0.2)
+check("a stand that does not exist", select(2, Mock.request(ann, "placePet", "b", "1.5")) == "standLocked" and select(2, Mock.request(ann, "placePet", "b", "-1")) ~= nil)
+Mock.run(60)
+local rate = Stats.petIncome(data, "Chick")
+check("the pet earns", near(Income.waiting(data), rate * 60.6), Income.waiting(data) .. " instead of " .. rate * 60.6)
+ok, err = Mock.request(ann, "collect", "1")
+check("coins are collected", ok and data.coins == err and near(err, rate * 60.6) and data.stats.collects == 1, err)
+check("only once", select(2, Mock.request(ann, "collect", "1")) == "noIncome")
+check("nothing on an empty stand", select(2, Mock.request(ann, "collect", "3")) == "noIncome" and select(2, Mock.request(ann, "collect", "x")) == "noIncome")
+for uid in { b = 1, c = 1, d = 1 } do
+	Mock.run(0.2)
+	Mock.request(ann, "placePet", uid, "")
+end
+check("all stands are taken", count(data.stands) == 4)
+Mock.run(0.2)
+check("a weaker pet does not push out others", select(2, Mock.request(ann, "placePet", "e", "")) == "standsFull")
+Mock.run(0.2)
+local slotOfB = Income.slotOf(data, "b")
+ok, err = Mock.request(ann, "placePet", "g", "")
+check("a better pet takes the weakest stand", ok and Income.slotOf(data, "g") ~= nil and Income.slotOf(data, "b") == slotOfB and count(data.stands) == 4 and (Income.slotOf(data, "a") == nil or Income.slotOf(data, "d") == nil), err)
+Mock.run(10)
+local waiting, had = Income.waiting(data), data.coins
+local first, second = Income.slotOf(data, "b"), Income.slotOf(data, "c")
+ok = Mock.request(ann, "placePet", "b", second)
+check("two pets change places", ok and data.stands[second].pet == "b" and data.stands[first].pet == "c")
+check("their coins are paid out", near(data.coins - had + Income.waiting(data), waiting), data.coins - had)
+Mock.run(0.3)
+check("a pet on a stand is not sold", select(2, Mock.request(ann, "sellPet", "b")) == "petPlaced")
+Mock.run(0.2)
+had = data.coins
+ok, err = Mock.request(ann, "sellPet", "e")
+check("a pet is sold", ok and data.coins == had + Stats.sellPrice(data, "Chick") and data.pets.e == nil and err == Stats.sellPrice(data, "Chick"), err)
+Mock.run(0.2)
+check("and not twice", not (Mock.request(ann, "sellPet", "e")))
+Mock.run(0.2)
+check("a pet follows", (Mock.request(ann, "companion", "f")) and ann:GetAttribute("Companion") == "Chick")
+Mock.run(0.6)
+ok, err = Mock.request(ann, "sellSpare")
+check("spare pets are sold, not the one that follows", ok and err.count == 1 and data.pets.f ~= nil and count(data.pets) == 5, ok and err.count or err)
+Mock.run(0.2)
+check("back to the bag", (Mock.request(ann, "putAway", "b")) and Income.slotOf(data, "b") == nil and count(data.stands) == 3)
+Mock.run(0.6)
+check("with a free stand nothing is spare", select(2, Mock.request(ann, "sellSpare")) == "standsFree")
+Mock.run(0.6)
+data.pets.h, data.pets.i = "Unicorn", "Unicorn"
+check("the best ones go to the stands", (Mock.request(ann, "placeBest")) and Income.slotOf(data, "h") and Income.slotOf(data, "i") and Income.slotOf(data, "c") and count(data.stands) == 4)
+Mock.run(30)
+Mock.request(ann, "collect", "")
+check("all stands at once", Income.waiting(data) == 0)
+Mock.run(20)
+waiting, data.coins = Income.waiting(data), 1e13
+local perSecond = Income.perSecond(data)
+Mock.request(ann, "buyUpgrade", "income")
+check("an upgrade does not change what is earned already", near(Income.waiting(data), waiting) and Income.perSecond(data) > perSecond, Income.waiting(data) .. " instead of " .. waiting)
+check("the sign shows the income", base:GetAttribute("Income") == math.floor(Income.perSecond(data)))
+Mock.run(3600 * 3, 5)
+local hours = Income.waiting(data) / Income.perSecond(data) / 3600 -- a little more when the event with double income came by
+check("a pet saves coins for two hours", hours > 1.99 and hours < 2.4, hours)
+Mock.request(ann, "collect", "")
+data.stats.bestDistance = 1e7
 
 section("quests and daily reward")
 local gems = data.gems
@@ -309,7 +374,7 @@ Mock.run(0.3)
 ok, err = Mock.request(ann, "claimQuest", "Story", "s1")
 check("not twice", not ok)
 Mock.run(0.3)
-ok, err = Mock.request(ann, "claimQuest", "Story", "s3")
+ok, err = Mock.request(ann, "claimQuest", "Story", "s4")
 check("story order", not ok)
 Mock.run(0.3)
 ok, err = Mock.request(ann, "claimQuest", "Achievements", "a7")
@@ -331,11 +396,17 @@ data.coins = 1e13
 Mock.run(0.6)
 ok, err = Mock.request(ann, "buyDecor", "globe")
 check("decor needs a base level", not ok and err == "needBaseLevel", err)
-for _ = 1, 3 do
+for _ = 1, 4 do
 	Mock.run(0.6)
 	Mock.request(ann, "upgradeBase")
 end
-check("base level 4", data.base.level == 4)
+check("base level 5", data.base.level == 5 and base:GetAttribute("Level") == 5)
+check("eleven stands, one more with the research", Stats.stands(data) == 11 and base:GetAttribute("Open") == 11 and (function()
+	data.tech.luck2, data.rp = true, 1000
+	Mock.run(0.3)
+	return (Mock.request(ann, "buyTech", "slot")) and base:GetAttribute("Open") == 12 and base.Built:FindFirstChild("StandLocked") == nil
+end)())
+check("buildings of the last level", base.Built:FindFirstChild("GoldGate") ~= nil)
 Mock.run(0.6)
 check("decor bought", (Mock.request(ann, "buyDecor", "planter")))
 Mock.run(0.6)
@@ -369,21 +440,62 @@ check("join group", (Mock.request(ann, "joinGroup")) and (Mock.request(bob, "joi
 Mock.run(12.5)
 check("both started", Mock.received(ann, "groupStart") ~= nil and Mock.received(bob, "groupStart") ~= nil)
 check("different pads", Mock.received(ann, "groupStart").pad ~= Mock.received(bob, "groupStart").pad)
+check("higher together", math.abs(Mock.received(bob, "groupStart").plan.height / Stats.flight(Data.get(bob)).height - 1.2) < 0.01)
 
 section("leaving in flight, saving, rejoining")
-Mock.run(12)
-local coins = Data.get(bob).coins
+Mock.run(4)
+Data.get(bob).pets.p = "Panda"
+Mock.request(bob, "placePet", "p", "")
 Mock.removePlayer(bob)
 Mock.run(3)
 local HttpDecode = Mock.services.HttpService
 local saved = HttpDecode:JSONDecode(Mock.stores.Profiles_v1.u_202)
-check("saved on leave", saved and saved.data.stats.launches == 1 and saved.data.coins > coins, saved and saved.data.coins)
+check("the egg of the flight is saved", saved and saved.data.stats.launches == 1 and saved.data.eggs.Earth2 == 1, saved and Mock.stores.Profiles_v1.u_202)
 check("lock released", saved.lock == nil)
-Mock.run(70)
-Mock.clearInbox(ann)
+Mock.run(600, 1)
 bob = Mock.addPlayer(202, "Bob")
 Mock.run(2)
-check("progress is back", Data.get(bob) and Data.get(bob).stats.launches == 1)
+local his = Data.get(bob)
+check("progress is back", his and his.stats.launches == 1 and his.eggs.Earth2 == 1)
+check("pets worked while he was away", near(Income.waiting(his), Stats.petIncome(his, "Panda") * 605) and near(bob:GetAttribute("AwayCoins"), Stats.petIncome(his, "Panda") * 603) and bob:GetAttribute("AwayTime") > 590, bob:GetAttribute("AwayCoins"))
+
+section("a save of the first version")
+Mock.stores.Profiles_v1.u_606 = HttpDecode:JSONEncode({
+	data = {
+		version = 1,
+		coins = 124,
+		gems = 10,
+		rp = 0,
+		rockets = { StarterRocket = true },
+		rocket = "StarterRocket",
+		upgrades = { fuel = 2, power = 4, speed = 2, control = 2, launch = 2, coins = 2 },
+		tech = { aero1 = true },
+		pets = {},
+		nextPet = 1,
+		equipped = {},
+		worlds = { Earth = true },
+		relics = {},
+		trials = {},
+		rebirths = 0,
+		stats = { launches = 5, bestDistance = 832.9, totalDistance = 3000, coinsEarned = 3804, flightCoins = 700, rings = 12, upgradesBought = 14, petsHatched = 0, raceWins = 0, meteors = 0 },
+		quests = { story = 4, day = 1, daily = { { id = "d9", from = 1, claimed = false } }, achievements = { a1 = true } },
+		daily = { day = 1, streak = 1 },
+		base = { level = 1, slots = {}, owned = {}, visitors = true },
+		settings = { music = 0.6, sounds = 0.8, effects = true, shake = true, quality = "auto", lang = "ru" },
+	},
+})
+local old = Mock.addPlayer(606, "Old")
+Mock.run(2)
+local kept = Data.get(old)
+check("coins, gems and records stay", kept and kept.coins == 124 and kept.gems == 10 and kept.stats.bestDistance == 832.9 and kept.stats.launches == 5)
+check("levels of the upgrades move over", kept.upgrades.fuel == 2 and kept.upgrades.power == 4 and kept.upgrades.speed == 2 and kept.upgrades.luck == 2 and kept.upgrades.twin == 2 and kept.upgrades.income == 2 and count(kept.upgrades) == 6)
+check("new parts are filled in", kept.version == 2 and type(kept.eggs) == "table" and type(kept.stands) == "table" and kept.stats.boosts == 0 and kept.companion == "")
+check("quests start with the egg", kept.quests.story == 2 and #kept.quests.daily == Quests.DAILY_COUNT and kept.quests.daily[1].id ~= "d9")
+flight, result = fly(old)
+check("and it flies", result and kept.eggs[result.egg] == flight.plan.eggs and Eggs.ById[result.egg].world == "Earth", result and result.egg)
+print(string.format("    height of an old player: %d m", Stats.flight(kept).height))
+Mock.removePlayer(old)
+Mock.run(2)
 
 section("rebirth")
 data.coins = 10
@@ -391,14 +503,16 @@ ok, err = Mock.request(ann, "rebirth")
 check("rebirth costs", not ok and err == "noCoins", err)
 data.coins = 1e12
 data.rockets.CosmicBeast = true
-local multiplier = Stats.coinMultiplier(data)
+local income = Stats.incomeFactor(data)
+local eggs = count(data.eggs)
 Mock.run(2.1)
 ok, err = Mock.request(ann, "rebirth")
 check("rebirth", ok and data.rebirths == 1 and data.coins == 0, err)
 check("coin rockets reset, gem rockets stay", not data.rockets.MiniExplorer and data.rockets.CosmicBeast and data.rocket == "StarterRocket")
 check("worlds and pets stay", data.worlds.Golden and next(data.pets) ~= nil)
 check("upgrades reset", next(data.upgrades) == nil)
-check("permanent multiplier", Stats.coinMultiplier(data) > multiplier * 0.99)
+check("eggs and stands stay", count(data.eggs) == eggs and count(data.stands) > 0)
+check("permanent multiplier", Stats.incomeFactor(data) > income * 0.99, Stats.incomeFactor(data) / income)
 
 section("events")
 local seenEvents = {}
@@ -414,7 +528,13 @@ for _ = 1, 900 do
 	if id and not seenEvents[id] then
 		seenEvents[id] = true
 		if id == "DoubleCoins" then
-			check("double coins", Event.coinMultiplier() == 2)
+			local saved0, base1 = Income.waiting(data), Stats.petIncome(data, "Unicorn")
+			check("double income", Income.event() == 2 and Income.rate(data, { pet = "h" }) == base1 * 2)
+			Mock.run(10)
+			local now = Income.waiting(data)
+			check("counted from the start of the event", near(now - saved0, Income.perSecond(data) * 10), now - saved0)
+			Mock.run(Mock.services.Workspace:GetAttribute("EventEnds") - Mock.now() + 1, 0.5)
+			check("kept after its end", Income.event() == 1 and Income.waiting(data) >= now, Income.waiting(data))
 		elseif id == "MeteorShower" then
 			Mock.run(10)
 			local objects = Mock.services.Workspace.EventObjects:GetChildren()
@@ -460,7 +580,7 @@ section("leaderboards")
 Mock.clearInbox(ann)
 Mock.run(130, 1)
 local boards = Mock.received(ann, "boards")
-check("five boards", boards and boards.Distance and boards.Launches and boards.Coins and boards.Rebirths and boards.RareRockets)
+check("five boards", boards and boards.Distance and boards.Launches and boards.Coins and boards.Rebirths and boards.Income)
 check("sorted, with names", boards.Distance[1].value >= boards.Distance[2].value and boards.Distance[1].name == "Ann")
 
 section("DataStore failures")

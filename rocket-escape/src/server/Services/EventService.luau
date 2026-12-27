@@ -10,6 +10,7 @@ local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
 local WorldService = require(script.Parent.WorldService)
+local PetService = require(script.Parent.PetService)
 
 local EventService = {}
 local current: string? = nil
@@ -21,15 +22,7 @@ local rng = Random.new()
 local objects = Instance.new("Folder")
 objects.Name = "EventObjects"
 
-function EventService.coinMultiplier(): number
-	return if current == "DoubleCoins" then 2 else 1
-end
-
-function EventService.current(): string?
-	return current
-end
-
--- score: distance compared with what this rocket normally flies, so beginners can win too.
+-- score: height compared with what this rocket normally flies, so beginners can win too.
 function EventService.submitRace(player: Player, score: number)
 	if current == "SpaceRace" and score > (race[player] or 0) then
 		race[player] = score
@@ -85,10 +78,10 @@ local function take(player: Player, id: string): (boolean, any?)
 		-- First come, first served.
 		pickups[id] = nil
 		pickup.part:Destroy()
-		reward = { coins = EconomyService.flightShare(player, Events.METEOR_FLIGHT_SHARE), rp = Events.METEOR_RP }
+		reward = { coins = EconomyService.earnings(player, Events.METEOR_SECONDS), rp = Events.METEOR_RP }
 		EconomyService.bump(player, "meteors")
 	else
-		reward = { coins = EconomyService.flightShare(player, Events.PORTAL_ORB_SHARE), rp = Events.PORTAL_ORB_RP }
+		reward = { coins = EconomyService.earnings(player, Events.PORTAL_ORB_SECONDS), rp = Events.PORTAL_ORB_RP }
 	end
 	EconomyService.give(player, reward)
 	return true, reward
@@ -107,8 +100,10 @@ function run.MeteorShower(duration: number)
 	task.wait(math.max(0, finish - os.clock()))
 end
 
+-- Pets earn twice as much, see Income.event. What they earned before and after is counted apart.
 function run.DoubleCoins(duration: number)
 	task.wait(duration)
+	PetService.settleAll(2)
 end
 
 function run.SpaceRace(duration: number)
@@ -194,6 +189,9 @@ function EventService.start()
 			end
 			local event = table.remove(bag, rng:NextInteger(1, #bag)) :: any
 			current = event.id
+			if event.id == "DoubleCoins" then
+				PetService.settleAll(1)
+			end
 			Workspace:SetAttribute("EventEnds", Workspace:GetServerTimeNow() + event.time)
 			Workspace:SetAttribute("EventId", event.id)
 			local ok, err = pcall(run[event.id], event.time)

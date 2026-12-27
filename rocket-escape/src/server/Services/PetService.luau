@@ -1,19 +1,24 @@
 --!strict
--- Capsules, pet inventory and equipping.
+-- Eggs, pets and the yard of a base: opening eggs, putting pets on the stands, collecting what they earn, selling.
 local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local GameConfig = require(Shared.Config.GameConfig)
+local Eggs = require(Shared.Config.Eggs)
 local Pets = require(Shared.Config.Pets)
-local Rarity = require(Shared.Config.Rarity)
 local Stats = require(Shared.Stats)
+local Income = require(Shared.Income)
 local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
+local BaseService = require(script.Parent.BaseService)
 
 local PetService = {}
 local rng = Random.new()
-local RARE = table.find(Rarity.Order, "Rare") :: number
+local RARE, LEGENDARY = 3, 5 -- ranks, see Config/Pets
+local NEST = 5 -- eggs that lie in the nest for everybody to see
+local AWAY_LEAST = 120 -- seconds of absence worth telling about
 
 local function count(map: { [any]: any }): number
 	local n = 0
@@ -23,117 +28,306 @@ local function count(map: { [any]: any }): number
 	return n
 end
 
--- Everybody sees the equipped pets of everybody.
+-- Everybody sees the pets and the eggs of a base: the clients draw them from its attributes (client/World/Yard).
 local function publish(player: Player, data: any)
-	local ids = {}
-	for _, uid in data.equipped do
-		table.insert(ids, data.pets[uid])
+	local base = BaseService.of(player)
+	if base then
+		local pets = {}
+		for slot, stand in data.stands do
+			pets[slot] = data.pets[stand.pet]
+		end
+		local eggs = {}
+		for i = #Eggs.List, 1, -1 do
+			for _ = 1, data.eggs[Eggs.List[i].id] or 0 do
+				if #eggs < NEST then
+					table.insert(eggs, Eggs.List[i].id)
+				end
+			end
+		end
+		base:SetAttribute("Pets", HttpService:JSONEncode(pets))
+		base:SetAttribute("Eggs", HttpService:JSONEncode(eggs))
+		base:SetAttribute("Income", math.floor(Income.perSecond(data)))
 	end
-	player:SetAttribute("Pets", HttpService:JSONEncode(ids))
-	DataService.mark(player, "equipped")
+	player:SetAttribute("Companion", data.pets[data.companion])
 end
 
-local function roll(capsule: any): string
-	local total = 0
-	for _, entry in capsule.pets do
-		total += entry[2]
+local function changed(player: Player, data: any)
+	publish(player, data)
+	DataService.mark(player, "stands", "pets", "eggs", "companion")
+end
+
+-- Writes down what the pets have earned. Call it before anything changes their income.
+function PetService.settle(player: Player, event: number?)
+	local data = DataService.get(player)
+	if not data then
+		return
 	end
-	local value = rng:NextNumber() * total
-	for _, entry in capsule.pets do
-		value -= entry[2]
+	local now = Income.now()
+	for _, stand in data.stands do
+		stand.saved = Income.saved(data, stand, now, event)
+		stand.since = now
+	end
+	DataService.mark(player, "stands")
+end
+
+function PetService.settleAll(event: number)
+	for _, player in Players:GetPlayers() do
+		PetService.settle(player, event)
+	end
+end
+
+-- The income has changed: the signs of the base show the new one.
+function PetService.refresh(player: Player)
+	local data = DataService.get(player)
+	if data then
+		publish(player, data)
+	end
+end
+
+function PetService.addEggs(player: Player, id: string, amount: number)
+	local data = DataService.get(player)
+	if data and Eggs.ById[id] then
+		data.eggs[id] = (data.eggs[id] or 0) + amount
+		EconomyService.bump(player, "eggs", amount)
+		changed(player, data)
+	end
+end
+
+local function roll(egg: Eggs.Egg, luck: number): Pets.Pet
+	local chances = Eggs.chances(egg, luck)
+	local value = rng:NextNumber() * 100
+	for _, entry in chances do
+		value -= entry.chance
 		if value <= 0 then
-			return entry[1]
+			return entry.pet
 		end
 	end
-	return capsule.pets[1][1]
+	return chances[1].pet
 end
 
 local function hatch(player: Player, id: string): (boolean, any?)
 	local data = DataService.get(player)
-	local capsule = Pets.CapsuleById[id]
-	if not data or not capsule then
+	local egg = Eggs.ById[id]
+	if not data or not egg then
 		return false, "badRequest"
-	elseif not data.worlds[capsule.world] then
-		return false, "worldLocked"
+	elseif (data.eggs[id] or 0) < 1 then
+		return false, "noEgg"
 	elseif count(data.pets) >= GameConfig.MAX_PETS then
 		return false, "petsFull"
-	elseif not EconomyService.spend(player, "coins", capsule.price) then
-		return false, "noCoins"
 	end
-	local petId = roll(capsule)
+	data.eggs[id] = if data.eggs[id] > 1 then data.eggs[id] - 1 else nil
+	local pet = roll(egg, Stats.luck(data))
 	local uid = tostring(data.nextPet)
 	data.nextPet += 1
-	data.pets[uid] = petId
-	if #data.equipped < Stats.petSlots(data) then
-		table.insert(data.equipped, uid)
-		publish(player, data)
+	data.pets[uid] = pet.id
+	local new = not data.found[pet.id]
+	if new then
+		PetService.settle(player) -- the collection raises the income
+		data.found[pet.id] = true
+		DataService.mark(player, "found")
 	end
-	DataService.mark(player, "pets")
 	EconomyService.bump(player, "petsHatched")
-	if (table.find(Rarity.Order, Pets.ById[petId].rarity) or 0) >= RARE then
+	if pet.rank >= RARE then
 		EconomyService.bump(player, "rarePets")
 	end
-	return true, petId
+	if pet.rank >= LEGENDARY then
+		EconomyService.bump(player, "legendaryPets")
+	end
+	changed(player, data)
+	return true, { pet = pet.id, uid = uid, new = new }
 end
 
-local function equip(player: Player, uid: string, on: boolean): (boolean, any?)
-	local data = DataService.get(player)
-	if not data or not data.pets[uid] then
-		return false, "badRequest"
+------------------------------------------------------------------ stands
+-- Empties the coins of a stand, the caller pays them out.
+local function empty(data: any, slot: string): number
+	local stand = data.stands[slot]
+	if not stand then
+		return 0
 	end
-	local index = table.find(data.equipped, uid)
-	if on and not index then
-		if #data.equipped >= Stats.petSlots(data) then
-			return false, "slotsFull"
-		end
-		table.insert(data.equipped, uid)
-	elseif not on and index then
-		table.remove(data.equipped, index)
-	end
-	publish(player, data)
-	return true
+	local now = Income.now()
+	local coins = math.floor(Income.saved(data, stand, now))
+	stand.saved, stand.since = 0, now
+	return coins
 end
 
-local function score(petId: string): number
-	local pet = Pets.ById[petId]
-	local total = 0
-	for kind, value in pet.bonus do
-		total += value * (if kind == "coins" then 1 elseif kind == "speed" then 1.6 elseif kind == "fuel" then 1.6 else 0.4)
+local function put(data: any, slot: string, uid: string)
+	data.stands[slot] = { pet = uid, saved = 0, since = Income.now() }
+	if data.companion == uid then
+		data.companion = ""
 	end
-	return total
 end
 
-local function equipBest(player: Player): (boolean, any?)
+-- slot "" = all stands
+local function collect(player: Player, slot: string): (boolean, any?)
 	local data = DataService.get(player)
 	if not data then
 		return false, "badRequest"
 	end
-	local uids = {}
-	for uid in data.pets do
-		table.insert(uids, uid)
+	local coins = 0
+	if slot == "" then
+		for name in data.stands do
+			coins += empty(data, name)
+		end
+	else
+		coins = empty(data, slot)
 	end
-	table.sort(uids, function(a: any, b: any): boolean
-		local x, y = score(data.pets[a]), score(data.pets[b])
-		return if x == y then a < b else x > y
-	end)
-	data.equipped = {}
-	for i = 1, math.min(#uids, Stats.petSlots(data)) do
-		data.equipped[i] = uids[i]
+	if coins < 1 then
+		return false, "noIncome"
 	end
-	publish(player, data)
-	return true
+	EconomyService.add(player, "coins", coins)
+	EconomyService.bump(player, "collects")
+	DataService.mark(player, "stands")
+	return true, coins
 end
 
-local function release(player: Player, uid: string): (boolean, any?)
+-- slot "" = a free stand, or the one of the weakest pet when the new one earns more
+local function place(player: Player, uid: string, slot: string): (boolean, any?)
 	local data = DataService.get(player)
 	if not data or not data.pets[uid] then
 		return false, "badRequest"
-	elseif table.find(data.equipped, uid) then
-		return false, "petEquipped"
 	end
+	if slot == "" then
+		local free = Income.freeSlot(data)
+		if not free then
+			local weakest, least = Income.weakest(data)
+			if not weakest or Stats.petIncome(data, data.pets[uid]) <= least then
+				return false, "standsFull"
+			end
+			free = weakest
+		end
+		slot = free :: string
+	end
+	local index = tonumber(slot)
+	if not index or index % 1 ~= 0 or index < 1 or index > Stats.stands(data) then
+		return false, "standLocked"
+	end
+	slot = tostring(index)
+	local from, other = Income.slotOf(data, uid), data.stands[slot]
+	if from == slot then
+		return true, slot
+	end
+	local coins = empty(data, slot)
+	if from then
+		-- Two pets change places.
+		coins += empty(data, from)
+		data.stands[from] = nil
+		if other then
+			put(data, from, other.pet)
+		end
+	end
+	put(data, slot, uid)
+	EconomyService.add(player, "coins", coins)
+	changed(player, data)
+	return true, slot
+end
+
+local function putAway(player: Player, uid: string): (boolean, any?)
+	local data = DataService.get(player)
+	local slot = data and Income.slotOf(data, uid)
+	if not data or not slot then
+		return false, "badRequest"
+	end
+	EconomyService.add(player, "coins", empty(data, slot))
+	data.stands[slot] = nil
+	changed(player, data)
+	return true
+end
+
+-- The pets that earn most go to the stands; those that already stand there stay where they are.
+local function placeBest(player: Player): (boolean, any?)
+	local data = DataService.get(player)
+	if not data then
+		return false, "badRequest"
+	end
+	local order: { string } = {}
+	for uid in data.pets do
+		table.insert(order, uid)
+	end
+	table.sort(order, function(a: string, b: string): boolean
+		local x, y = Stats.petIncome(data, data.pets[a]), Stats.petIncome(data, data.pets[b])
+		return if x == y then (tonumber(a) or 0) < (tonumber(b) or 0) else x > y
+	end)
+	local best = {}
+	for i = 1, math.min(#order, Stats.stands(data)) do
+		best[order[i]] = true
+	end
+	local coins = 0
+	for slot, stand in table.clone(data.stands) do
+		if best[stand.pet] then
+			best[stand.pet] = nil
+		else
+			coins += empty(data, slot)
+			data.stands[slot] = nil
+		end
+	end
+	for _, uid in order do
+		local free = if best[uid] then Income.freeSlot(data) else nil
+		if free then
+			put(data, free, uid)
+		end
+	end
+	EconomyService.add(player, "coins", coins)
+	changed(player, data)
+	return true
+end
+
+------------------------------------------------------------------ the bag
+local function drop(data: any, uid: string): number
+	local coins = Stats.sellPrice(data, data.pets[uid])
 	data.pets[uid] = nil
-	DataService.mark(player, "pets")
-	EconomyService.add(player, "gems", Pets.RELEASE_GEMS)
+	if data.companion == uid then
+		data.companion = ""
+	end
+	return coins
+end
+
+local function sell(player: Player, uid: string): (boolean, any?)
+	local data = DataService.get(player)
+	if not data or not data.pets[uid] then
+		return false, "badRequest"
+	elseif Income.slotOf(data, uid) then
+		return false, "petPlaced"
+	end
+	local coins = drop(data, uid)
+	EconomyService.add(player, "coins", coins)
+	EconomyService.bump(player, "petsSold")
+	changed(player, data)
+	return true, coins
+end
+
+-- Sells every pet of the bag that is weaker than all pets on the stands.
+local function sellSpare(player: Player): (boolean, any?)
+	local data = DataService.get(player)
+	if not data or Income.freeSlot(data) then
+		return false, "standsFree"
+	end
+	local _, least = Income.weakest(data)
+	local coins, sold = 0, 0
+	for uid, petId in table.clone(data.pets) do
+		if uid ~= data.companion and not Income.slotOf(data, uid) and Stats.petIncome(data, petId) <= least then
+			coins += drop(data, uid)
+			sold += 1
+		end
+	end
+	if sold == 0 then
+		return false, "noSpare"
+	end
+	EconomyService.add(player, "coins", coins)
+	EconomyService.bump(player, "petsSold", sold)
+	changed(player, data)
+	return true, { coins = coins, count = sold }
+end
+
+-- The pet that walks with the player; "" = nobody. It is only for beauty, so it cannot stand on the base.
+local function companion(player: Player, uid: string): (boolean, any?)
+	local data = DataService.get(player)
+	if not data or (uid ~= "" and not data.pets[uid]) then
+		return false, "badRequest"
+	elseif uid ~= "" and Income.slotOf(data, uid) then
+		return false, "petPlaced"
+	end
+	data.companion = uid
+	changed(player, data)
 	return true
 end
 
@@ -141,23 +335,44 @@ function PetService.start()
 	DataService.onReady(function(player, data)
 		-- Drop anything that no longer exists in the config.
 		for uid, id in table.clone(data.pets) do
-			if not Pets.ById[id] then
+			if Pets.ById[id] then
+				data.found[id] = true
+			else
 				data.pets[uid] = nil
 			end
 		end
-		local equipped = {}
-		for _, uid in data.equipped do
-			if data.pets[uid] and #equipped < Stats.petSlots(data) then
-				table.insert(equipped, uid)
+		local before, now, away = 0, Income.now(), 0
+		for slot, stand in table.clone(data.stands) do
+			if not data.pets[stand.pet] or (tonumber(slot) or math.huge) > Stats.stands(data) then
+				data.stands[slot] = nil
+			else
+				before += stand.saved
+				away = math.max(away, now - stand.since)
 			end
 		end
-		data.equipped = equipped
+		-- The pets worked while the owner was away; an event of this server does not count for that time.
+		PetService.settle(player, 1)
+		local earned = -before
+		for _, stand in data.stands do
+			earned += stand.saved
+		end
+		if away >= AWAY_LEAST and earned >= 1 then
+			player:SetAttribute("AwayTime", math.floor(math.min(away, Stats.awayTime(data))))
+			player:SetAttribute("AwayCoins", math.floor(earned))
+		end
+		if not data.pets[data.companion] then
+			data.companion = ""
+		end
 		publish(player, data)
 	end)
-	Router.on("hatch", { "string" }, 0.8, hatch)
-	Router.on("equipPet", { "string", "boolean" }, 0.05, equip)
-	Router.on("equipBest", {}, 0.5, equipBest)
-	Router.on("releasePet", { "string" }, 0.05, release)
+	Router.on("hatch", { "string" }, 0.5, hatch)
+	Router.on("collect", { "string" }, 0, collect)
+	Router.on("placePet", { "string", "string" }, 0.1, place)
+	Router.on("putAway", { "string" }, 0.1, putAway)
+	Router.on("placeBest", {}, 0.5, placeBest)
+	Router.on("sellPet", { "string" }, 0.05, sell)
+	Router.on("sellSpare", {}, 0.5, sellSpare)
+	Router.on("companion", { "string" }, 0.1, companion)
 end
 
 return PetService

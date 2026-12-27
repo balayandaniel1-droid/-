@@ -16,8 +16,8 @@ return {
 			icon = "Coin",
 			time = 180,
 			color = Color3.fromHex("FFC53D"),
-			name = { en = "Double Coins", ru = "Двойные монеты" },
-			desc = { en = "All flights pay twice as much!", ru = "Все полёты приносят вдвое больше!" },
+			name = { en = "Double Income", ru = "Двойной доход" },
+			desc = { en = "All pets earn twice as much!", ru = "Все питомцы приносят вдвое больше!" },
 		},
 		{
 			id = "SpaceRace",
@@ -25,7 +25,7 @@ return {
 			time = 180,
 			color = Color3.fromHex("397BFF"),
 			name = { en = "Space Race", ru = "Космическая гонка" },
-			desc = { en = "Who flies furthest for their rocket?", ru = "Кто выжмет из своей ракеты больше всех?" },
+			desc = { en = "Who flies highest for their rocket?", ru = "Кто выжмет из своей ракеты больше всех?" },
 		},
 		{
 			id = "GalaxyPortal",
@@ -37,11 +37,11 @@ return {
 		},
 	},
 	METEORS = 40,
-	METEOR_FLIGHT_SHARE = 0.05, -- one meteor is worth this share of an average flight
+	METEOR_SECONDS = 5, -- one meteor is worth what the pets of the player earn in this time
 	METEOR_RP = 1,
 	RACE_GEMS = { 25, 15, 10 },
 	RACE_JOIN_GEMS = 3,
 	PORTAL_ORBS = 30,
 	PORTAL_ORB_RP = 1,
-	PORTAL_ORB_SHARE = 0.06,
+	PORTAL_ORB_SECONDS = 6,
 }

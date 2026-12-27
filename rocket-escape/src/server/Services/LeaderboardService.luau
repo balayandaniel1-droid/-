@@ -4,14 +4,12 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Rockets = require(ReplicatedStorage.Shared.Config.Rockets)
-local Rarity = require(ReplicatedStorage.Shared.Config.Rarity)
+local Income = require(ReplicatedStorage.Shared.Income)
 local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 
 local LeaderboardService = {}
 local PERIOD, TOP = 120, 20
-local EPIC = table.find(Rarity.Order, "Epic") :: number
 
 local BOARDS: { [string]: (any) -> number } = {
 	Distance = function(data)
@@ -26,15 +24,8 @@ local BOARDS: { [string]: (any) -> number } = {
 	Rebirths = function(data)
 		return data.rebirths
 	end,
-	RareRockets = function(data)
-		local n = 0
-		for id in data.rockets do
-			local rocket = Rockets.ById[id]
-			if rocket and (table.find(Rarity.Order, rocket.rarity) or 0) >= EPIC then
-				n += 1
-			end
-		end
-		return n
+	Income = function(data)
+		return Income.perSecond(data) / Income.event()
 	end,
 }
 

@@ -7,128 +7,182 @@ local Rockets = req(shared.Config.Rockets)
 local Upgrades = req(shared.Config.Upgrades)
 local Worlds = req(shared.Config.Worlds)
 local Rebirth = req(shared.Config.Rebirth)
+local Eggs = req(shared.Config.Eggs)
+local Pets = req(shared.Config.Pets)
+local Base = req(shared.Config.Base)
+local Tech = req(shared.Config.Tech)
 local Stats = req(shared.Stats)
 local Model = req(shared.FlightModel)
-local Course = req(shared.FlightCourse)
 local Format = req(shared.Format)
 
--- A player of average skill: touches 55% of what he aims for, hits some rocks.
-local SKILL = 0.55
-local MENU_TIME = 16 -- seconds between flights
+local MENU = 12 -- seconds between flights: open the egg, place the pet, buy something
+local rng = ctx.env.Random.new(7)
 
-local function fly(profile, world, seed, tutorial)
-	local stats = Stats.flight(profile)
-	local state = Model.new(stats, 0)
-	local rng = ctx.env.Random.new(seed)
-	local options = { hazard = world.hazard, tutorial = tutorial }
-	local chunk, items = -1, {}
-	while not state.done do
-		Model.advance(state)
-		while state.s > (chunk + 0.3) * Course.CHUNK do
-			chunk += 1
-			for _, item in Course.chunk(seed, chunk, options) do
-				local chance = if item.kind == "rock" then 0.12 else SKILL
-				if rng:NextNumber() < chance then
-					table.insert(items, item)
+local function play(quiet)
+	local p = req(shared.ProfileTemplate)()
+	local seconds, flights, eggsOpened = 0, 0, 0
+	local marks = {}
+	local stands = {} -- pet ids, best first
+	local function income()
+		local sum = 0
+		for _, id in stands do
+			sum += Stats.petIncome(p, id)
+		end
+		return sum
+	end
+	local function log(event)
+		marks[event] = seconds
+		if not quiet then
+			print(
+				string.format(
+					"%-9s %-6d %-26s height %-9s egg %-9s income %-8s/s  coins %-8s rp %-5d gems %d",
+					string.format("%d:%02d:%02d", seconds // 3600, seconds // 60 % 60, seconds % 60),
+					flights,
+					event,
+					Format.distance(Stats.flight(p).height),
+					Eggs.at(Stats.flight(p).height).id,
+					Format.number(income()),
+					Format.number(p.coins),
+					p.rp,
+					p.gems
+				)
+			)
+		end
+	end
+	local function pay(price, currency)
+		if p[currency or "coins"] >= price then
+			p[currency or "coins"] -= price
+			return true
+		end
+		return false
+	end
+	while seconds < 3600 * 80 do
+		-- the flight
+		local flight = Stats.flight(p)
+		local height, boosts = Model.draw(flight.height, Stats.boostChance(p), rng, flights == 0)
+		local time = 2.4 + Model.LIFTOFF + Model.time(height) + Model.LANDING + MENU
+		seconds += time
+		flights += 1
+		p.coins += income() * time
+		local old, egg = Eggs.at(p.stats.bestDistance), Eggs.at(height)
+		p.stats.bestDistance = math.max(p.stats.bestDistance, height)
+		p.rp += table.find(Worlds.List, Worlds.ById[egg.world])
+		p.gems += Stats.flightGems(p) + 0.4 -- quests, relics, daily rewards on average
+		if egg.index > old.index then
+			p.gems += (egg.index - old.index) * 3
+			if not p.worlds[egg.world] then
+				p.worlds[egg.world] = true
+				log("WORLD " .. egg.world)
+			end
+		end
+		-- the eggs
+		for _ = 1, if rng:NextNumber() < Stats.twin(p) then 2 else 1 do
+			local value, got = rng:NextNumber() * 100, nil
+			for _, entry in Eggs.chances(egg, Stats.luck(p)) do
+				value -= entry.chance
+				got = got or (if value <= 0 then entry.pet else nil)
+			end
+			got = got or Pets.ByWorld[egg.world][1]
+			eggsOpened += 1
+			p.found[got.id] = true
+			table.insert(stands, got.id)
+			table.sort(stands, function(a, b)
+				return Pets.ById[a].income > Pets.ById[b].income
+			end)
+			if #stands > Stats.stands(p) then
+				p.coins += Stats.sellPrice(p, table.remove(stands) :: any)
+			end
+		end
+		if flights == 1 then
+			log("first egg")
+		end
+		-- research
+		for _, node in Tech.List do
+			if not p.tech[node.id] and (not node.needs or p.tech[node.needs]) and pay(node.cost, "rp") then
+				p.tech[node.id] = true
+				log("research " .. node.id)
+			end
+		end
+		-- the next rocket
+		local index, goal = Rockets.Index[p.rocket], nil
+		for k = index + 1, #Rockets.List do
+			local r = Rockets.List[k]
+			if r.rebirth <= p.rebirths and (r.currency == "coins" or p.gems >= r.price) then
+				goal = r
+				break
+			end
+		end
+		if goal and pay(goal.price, goal.currency) then
+			p.rocket = goal.id
+			log("rocket " .. goal.id)
+		end
+		local price = Rebirth.price(p.rebirths)
+		if (not goal or goal.price > price * 5) and p.rebirths < 3 and p.coins >= price then
+			p.rebirths += 1
+			p.coins, p.upgrades, p.rocket = 0, {}, Rockets.List[1].id
+			log("REBIRTH " .. p.rebirths)
+		end
+		-- the base
+		local nextLevel = Base.Levels[p.base.level + 1]
+		if nextLevel and #stands >= Stats.stands(p) and pay(nextLevel.price) then
+			p.base.level += 1
+			log("base level " .. p.base.level)
+		end
+		-- upgrades: whatever is cheap compared with the next goal
+		local limit = if goal and goal.price > price * 5 and p.rebirths < 3 then price * 0.1 elseif goal and goal.currency == "coins" then goal.price * 0.2 elseif not goal and p.rebirths < 3 then price * 0.1 else math.huge
+		for _ = 1, 60 do
+			local best, bestCost
+			for _, u in Upgrades.List do
+				local level = p.upgrades[u.id] or 0
+				local cost = Upgrades.price(u.id, level)
+				if level < u.max and cost < limit and cost <= p.coins * 0.6 and (not bestCost or cost < bestCost) then
+					best, bestCost = u.id, cost
 				end
 			end
-		end
-		for i = #items, 1, -1 do
-			if items[i].s <= state.s then
-				Model.apply(state, items[i].kind)
-				table.remove(items, i)
+			if not best or not pay(bestCost) then
+				break
 			end
+			p.upgrades[best] = (p.upgrades[best] or 0) + 1
 		end
-	end
-	return state
-end
-
-local profile = req(shared.ProfileTemplate)()
-local seconds, flights, world = 0, 0, Worlds.List[1]
-local lastBuy = 0
-print(string.format("%-7s %-7s %-28s %-12s %-10s %s", "time", "flights", "event", "distance", "coins/fl", "flight s"))
-local function log(event, state, coins)
-	print(
-		string.format(
-			"%-7s %-7d %-28s %-12s %-10s %.0f",
-			string.format("%d:%02d", seconds // 3600, seconds // 60 % 60),
-			flights,
-			event,
-			Format.distance(state.m),
-			Format.number(coins),
-			state.step / 30
-		)
-	)
-end
-for i = 1, 4000 do
-	local state = fly(profile, world, i, flights == 0)
-	local reward = Model.reward(state, world.coins)
-	flights += 1
-	seconds += state.step / 30 + MENU_TIME
-	profile.coins += reward.coins
-	profile.gems += reward.gems + 1.2 -- quests, dailies, relics on average
-	if flights == 1 then
-		log("first flight", state, reward.coins)
-	end
-	-- worlds
-	for _, w in Worlds.List do
-		if not profile.worlds[w.id] and state.m >= w.distance and profile.coins >= w.price then
-			profile.coins -= w.price
-			profile.worlds[w.id] = true
-			world = w
-			log("WORLD " .. w.id, state, reward.coins)
-		end
-	end
-	-- next rocket
-	local index = Rockets.Index[profile.rocket]
-	local nextRocket
-	for k = index + 1, #Rockets.List do
-		local r = Rockets.List[k]
-		if r.rebirth <= profile.rebirths and (r.currency == "coins" or profile.gems >= r.price) then
-			nextRocket = r
+		if p.stats.bestDistance >= Worlds.TOP then
 			break
 		end
 	end
-	if nextRocket and profile[nextRocket.currency] >= nextRocket.price then
-		profile[nextRocket.currency] -= nextRocket.price
-		profile.rocket = nextRocket.id
-		log("rocket " .. nextRocket.name, state, reward.coins)
-	elseif not nextRocket or index >= 9 then
-		if profile.coins >= Rebirth.price(profile.rebirths) and profile.rebirths < 4 and (not nextRocket or nextRocket.price > Rebirth.price(profile.rebirths) * 3) then
-			profile.rebirths += 1
-			profile.coins, profile.upgrades, profile.rocket = 0, {}, Rockets.List[1].id
-			world = Worlds.List[1]
-			for _, w in Worlds.List do
-				if profile.worlds[w.id] then
-					world = w
-				end
-			end
-			log("REBIRTH " .. profile.rebirths, state, reward.coins)
+	log("END")
+	if not quiet then
+		local up = {}
+		for id, l in p.upgrades do
+			table.insert(up, id .. "=" .. l)
 		end
+		local found = 0
+		for _ in p.found do
+			found += 1
+		end
+		print("upgrades at the end: " .. table.concat(up, " "))
+		print(string.format("%d flights, %d eggs, %d of 36 kinds, stands: %s", flights, eggsOpened, found, table.concat(stands, " ")))
 	end
-	-- upgrades: buy while cheap compared with the next goal
-	local goal = if nextRocket and nextRocket.currency == "coins" then nextRocket.price else math.huge
-	for _ = 1, 40 do
-		local best, bestPrice
-		for _, u in Upgrades.List do
-			local level = profile.upgrades[u.id] or 0
-			local price = Upgrades.price(u.id, level)
-			if u.id ~= "control" and level < u.max and price < goal * 0.12 and price <= profile.coins * 0.5 and (not bestPrice or price < bestPrice) then
-				best, bestPrice = u.id, price
-			end
+	return marks
+end
+
+play(false)
+-- several players: how much luck decides
+local sums = {}
+local GAMES = 12
+for _ = 1, GAMES do
+	for event, at in play(true) do
+		if string.find(event, "WORLD") or event == "END" or string.find(event, "REBIRTH") then
+			local entry = sums[event] or { n = 0, sum = 0, low = math.huge, high = 0 }
+			entry.n += 1
+			entry.sum += at
+			entry.low, entry.high = math.min(entry.low, at), math.max(entry.high, at)
+			sums[event] = entry
 		end
-		if not best then
-			break
-		end
-		profile.coins -= bestPrice
-		profile.upgrades[best] = (profile.upgrades[best] or 0) + 1
-	end
-	if profile.rocket == "UniverseOne" or seconds > 3600 * 60 then
-		break
 	end
 end
-local up = {}
-for id, l in profile.upgrades do
-	table.insert(up, id .. "=" .. l)
+print("\naverage of " .. GAMES .. " players, minutes:")
+for _, event in { "WORLD Moon", "WORLD Mars", "WORLD Crystal", "WORLD Ice", "REBIRTH 1", "WORLD Golden", "REBIRTH 2", "REBIRTH 3", "END" } do
+	local entry = sums[event]
+	if entry then
+		print(string.format("  %-14s %6.0f   (%.0f .. %.0f, %d players)", event, entry.sum / entry.n / 60, entry.low / 60, entry.high / 60, entry.n))
+	end
 end
-print("upgrades at the end: " .. table.concat(up, " "))
