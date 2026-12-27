@@ -7,9 +7,9 @@ local Kit = require(Client.UI.Kit)
 
 local function build(parent: Frame): () -> ()
 	local compact = Kit.compact
-	local gap = if compact then 6 else 10
+	local gap = if compact then 4 else 9
 	local updates = {}
-	local COUNT = 6
+	local COUNT = 7
 	local function row(order: number, key: string, icon: string): Frame
 		local frame = Kit.well({
 			Name = key,
@@ -17,7 +17,7 @@ local function build(parent: Frame): () -> ()
 			Size = UDim2.new(1, 0, 1 / COUNT, -gap * (COUNT - 1) / COUNT),
 			Parent = parent,
 		})
-		local size = if compact then 38 else 56
+		local size = if compact then 32 else 52
 		Kit.icon(icon, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(size, size), Parent = frame })
 		Kit.text(
 			Locale.t("set_" .. key),
@@ -27,7 +27,7 @@ local function build(parent: Frame): () -> ()
 		return frame
 	end
 	-- Ten steps, easy to hit with a finger.
-	local size = if compact then 36 else 50
+	local size = if compact then 33 else 50
 	local function volume(order: number, key: string, icon: string)
 		local frame = row(order, key, icon)
 		local function change(delta: number)
@@ -111,5 +111,5 @@ local function build(parent: Frame): () -> ()
 	end
 end
 
-Kit.window("Settings", "winSettings", Theme.Blue, { { id = "Settings", title = "winSettings", icon = "Gear", build = build } }, 800, 560)
+Kit.window("Settings", "winSettings", Theme.Blue, { { id = "Settings", title = "winSettings", icon = "Gear", build = build } }, 800, 620)
 return true

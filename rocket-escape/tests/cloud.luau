@@ -1,6 +1,5 @@
 -- Runs on a real Roblox server: python3 tools/roblox.py test [version]
 -- Starts every service, checks a DataStore round trip, all models, the map, the sounds and the ways on foot.
-local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local DataStoreService = game:GetService("DataStoreService")
 local LogService = game:GetService("LogService")
@@ -36,12 +35,14 @@ local ORDER = {
 	"WorldService",
 	"PetService",
 	"QuestService",
+	"GiftService",
 	"RebirthService",
 	"BaseService",
 	"EventService",
 	"LaunchService",
 	"LeaderboardService",
 	"ReportService",
+	"AssetService",
 }
 for _, name in ORDER do
 	try(name, function()
@@ -78,35 +79,34 @@ end)
 ---------------------------------------------------------------- models
 local Info = require(RS.Shared.ModelInfo) :: any
 local Library = require(RS.Shared.ModelLibrary) :: any
+local Models = game:GetService("ServerStorage").Models
 local models, triangles, operations = 0, 0, 0
 for name, info in Info do
-	for _, scale in { 1, 0.4, 2.5 } do
-		local model = Library.clone(name, CFrame.new(0, 500, 0), scale)
-		if not model then
-			problem(`{name} is missing`)
-			break
-		end
-		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
-		for _, part in model:GetChildren() do
-			if part:IsA("BasePart") and part ~= model.PrimaryPart then
-				local own = model.PrimaryPart.CFrame:ToObjectSpace(part.CFrame)
-				local x, y, z = own.XVector * part.Size.X / 2, own.YVector * part.Size.Y / 2, own.ZVector * part.Size.Z / 2
-				local half = x:Abs() + y:Abs() + z:Abs()
-				low, high = low:Min(own.Position - half), high:Max(own.Position + half)
-				if scale == 1 and part:IsA("PartOperation") then
-					operations += 1
-					triangles += part.TriangleCount
-				end
-				if not part.Anchored then
-					problem(`{name}: {part.Name} is not anchored`)
-				end
+	local model = Models:FindFirstChild(name)
+	if not model then
+		problem(`{name} is missing`)
+		continue
+	end
+	local root = model:FindFirstChild("Root")
+	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, part in model:GetChildren() do
+		if part:IsA("BasePart") and part ~= root then
+			local own = root.CFrame:ToObjectSpace(part.CFrame)
+			local x, y, z = own.XVector * part.Size.X / 2, own.YVector * part.Size.Y / 2, own.ZVector * part.Size.Z / 2
+			local half = x:Abs() + y:Abs() + z:Abs()
+			low, high = low:Min(own.Position - half), high:Max(own.Position + half)
+			if part:IsA("PartOperation") then
+				operations += 1
+				triangles += part.TriangleCount
+			end
+			if not part.Anchored then
+				problem(`{name}: {part.Name} is not anchored`)
 			end
 		end
-		local size, wanted = high - low, info.size * scale
-		if (size - wanted).Magnitude > 0.2 + wanted.Magnitude * 0.05 then
-			problem(`{name} x{scale}: size {size}, expected {wanted}`)
-		end
-		model:Destroy()
+	end
+	local size = high - low
+	if (size - info.size).Magnitude > 0.2 + info.size.Magnitude * 0.05 then
+		problem(`{name}: size {size}, expected {info.size}`)
 	end
 	models += 1
 end
@@ -114,15 +114,38 @@ out.models, out.parts, out.triangles = models, operations, triangles
 
 ---------------------------------------------------------------- map
 local map = workspace.Map
-local moving = 0
-for _, model in CollectionService:GetTagged("Moving") do
-	moving += 1
-	local root = model:FindFirstChild("Root")
-	if not root or (model:GetPivot().Position - root.Position).Magnitude > 0.01 then
-		problem(`{model:GetFullName()} turns around a wrong point`)
+-- What stands in the way: the client puts these things there (World.Scenery), here only their boxes.
+local HttpService = game:GetService("HttpService")
+local obstacles = 0
+local function furnish(name: string, origin: CFrame)
+	local list = game:GetService("ServerStorage").Places:FindFirstChild("Place" .. name)
+	if not list then
+		problem("no list of " .. name)
+		return
 	end
+	local place = HttpService:JSONDecode(list.Value)
+	local things = Instance.new("Model")
+	things.Name = "Things" .. name
+	for _, r in place.rows do
+		local model, turn = place.models[r[1]], r[6]
+		if not Models:FindFirstChild(model) then
+			problem(`{name}: no model {model}`)
+		end
+		if (r[8] or 0) % 2 == 0 then
+			local rotation = if type(turn) == "table"
+				then CFrame.fromEulerAnglesYXZ(math.rad(turn[1]), math.rad(turn[2]), math.rad(turn[3]))
+				else CFrame.Angles(0, math.rad(turn), 0)
+			Library.addHitboxes(things, model, origin * CFrame.new(r[3], r[4], r[5]) * rotation, r[7])
+		end
+	end
+	obstacles += #things:GetChildren()
+	things.Parent = workspace
 end
-out.moving = moving
+furnish("Base", map.PersonalBases.Base1.Center.CFrame)
+for _, world in require(RS.Shared.Config.Worlds).List :: any do
+	furnish(world.id, CFrame.identity)
+end
+out.obstacles = obstacles
 local loose = 0
 for _, part in map:GetDescendants() do
 	if part:IsA("BasePart") and not part.Anchored then

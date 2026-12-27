@@ -867,6 +867,9 @@ end
 function PARTS.others()
 	rich()
 	local bob = newPlayer(202, "Bob")
+	local own = Instance.new("Folder")
+	own.Name = "PlayerGui"
+	own.Parent = bob.Folder
 	table.insert(players.list, bob)
 	players.PlayerAdded:Fire(bob)
 	check(
