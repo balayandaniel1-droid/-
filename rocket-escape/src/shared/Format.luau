@@ -25,18 +25,30 @@ function Format.number(value: number): string
 	return sign .. text .. SUFFIX[tier + 1]
 end
 
+-- The client replaces the units when the language changes.
+Format.units = { m = "m", km = "km", ms = "m/s", kms = "km/s" }
+
+local function thousands(value: number): string
+	if value >= 100000 then
+		return Format.number(value)
+	elseif value >= 100 then
+		return tostring(math.floor(value))
+	end
+	return (string.gsub(string.format("%.1f", math.floor(value * 10) / 10), "%.0$", ""))
+end
+
 function Format.distance(meters: number): string
 	if meters < 10000 then
-		return string.format("%d m", math.floor(meters))
+		return `{math.floor(meters)} {Format.units.m}`
 	end
-	return Format.number(meters / 1000) .. " km"
+	return `{thousands(meters / 1000)} {Format.units.km}`
 end
 
 function Format.speed(value: number): string
 	if value < 10000 then
-		return string.format("%d m/s", math.floor(value))
+		return `{math.floor(value)} {Format.units.ms}`
 	end
-	return Format.number(value / 1000) .. " km/s"
+	return `{thousands(value / 1000)} {Format.units.kms}`
 end
 
 function Format.clock(seconds: number): string

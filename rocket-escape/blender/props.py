@@ -989,8 +989,8 @@ def IconStar(a):
 @prop()
 def IconHome(a):
     a.box("White", 2.8, 2.4, 2.1, at(z=-1.8), .12)
-    a.slab("Blue", [(-2.2, .1), (2.2, .1), (0, 2)], 3, bevel=.12)
-    a.box("Orange", .9, .4, 1.4, at(0, -1.15, -1.8), .05)
+    a.slab("Red", [(-2.2, .1), (2.2, .1), (0, 2)], 3, bevel=.12)
+    a.box("Gold", .9, .4, 1.4, at(0, -1.15, -1.8), .05)
 
 
 @prop()

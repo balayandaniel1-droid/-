@@ -48,10 +48,32 @@ local function fillBoards()
 			if place > 10 then
 				break
 			end
-			local row = Kit.frame({ Name = "Row" .. place, Size = UDim2.new(1, 0, 0.1, -4), BackgroundColor3 = if place % 2 == 0 then Kit.tint(Theme.Ink, 0.08) else Kit.tint(Theme.Ink, 0.14), corner = 6, LayoutOrder = place, Parent = screen.rows })
-			Kit.text(`{place}`, 26, { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(0, 44, 1, 0), TextColor3 = Leaderboard.medal(place), FontFace = Theme.FontHeavy, Parent = row })
-			Kit.text(entry.name, 24, { Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -290, 1, 0), TextColor3 = Theme.White, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row })
-			Kit.text(Leaderboard.value(screen.board.id, entry.value), 24, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.new(0, 220, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Gold, Parent = row })
+			local row = Kit.frame({
+				Name = "Row" .. place,
+				Size = UDim2.new(1, 0, 0.1, -4),
+				BackgroundColor3 = if place % 2 == 0 then Kit.tint(Theme.Ink, 0.08) else Kit.tint(Theme.Ink, 0.14),
+				corner = 6,
+				LayoutOrder = place,
+				Parent = screen.rows,
+			})
+			Kit.text(
+				`{place}`,
+				26,
+				{ Position = UDim2.fromOffset(12, 0), Size = UDim2.new(0, 44, 1, 0), TextColor3 = Leaderboard.medal(place), FontFace = Theme.FontHeavy, Parent = row }
+			)
+			Kit.text(
+				entry.name,
+				24,
+				{ Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -290, 1, 0), TextColor3 = Theme.White, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }
+			)
+			Kit.text(Leaderboard.value(screen.board.id, entry.value), 24, {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -14, 0, 0),
+				Size = UDim2.new(0, 220, 1, 0),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextColor3 = Theme.Gold,
+				Parent = row,
+			})
 		end
 	end
 end
@@ -63,7 +85,8 @@ local function leaderboards()
 				local frame = surface(part, "Board" .. board.id)
 				local head = Kit.frame({ Size = UDim2.new(1, 0, 0, 70), BackgroundColor3 = Theme.Blue, Parent = frame })
 				Kit.icon(board.icon, { Size = UDim2.fromOffset(64, 64), Position = UDim2.fromOffset(12, 3), Parent = head })
-				local title = Kit.text("", 38, { Position = UDim2.fromOffset(88, 0), Size = UDim2.new(1, -100, 1, 0), TextColor3 = Theme.White, FontFace = Theme.FontHeavy, Parent = head })
+				local title =
+					Kit.text("", 38, { Position = UDim2.fromOffset(88, 0), Size = UDim2.new(1, -100, 1, 0), TextColor3 = Theme.White, FontFace = Theme.FontHeavy, Parent = head })
 				local rows = Kit.frame({ Position = UDim2.fromOffset(14, 82), Size = UDim2.new(1, -28, 1, -92), Parent = frame }, { Kit.list(false, 4) })
 				table.insert(screens, { board = board, frame = frame, rows = rows, title = title })
 			end
@@ -127,9 +150,29 @@ local function bases()
 	for _, base in map:WaitForChild("PersonalBases"):GetChildren() do
 		local sign = base:FindFirstChild("Sign")
 		if sign and sign:IsA("BasePart") then
-			local gui = Kit.new("BillboardGui", { Name = "Sign" .. base.Name, Adornee = sign, Size = UDim2.new(26, 0, 7, 0), MaxDistance = 520, LightInfluence = 0, ResetOnSpawn = false, Parent = player:WaitForChild("PlayerGui") })
-			local title = Kit.text("", 10, { Size = UDim2.fromScale(1, 0.62), TextScaled = true, TextXAlignment = CENTER, FontFace = Theme.FontHeavy, TextColor3 = Theme.White, outline = 2, Parent = gui })
-			local sub = Kit.text("", 10, { Position = UDim2.fromScale(0, 0.62), Size = UDim2.fromScale(1, 0.38), TextScaled = true, TextXAlignment = CENTER, TextColor3 = Theme.Sky, outline = 1.5, Parent = gui })
+			local gui = Kit.new("BillboardGui", {
+				Name = "Sign" .. base.Name,
+				Adornee = sign,
+				Size = UDim2.new(26, 0, 7, 0),
+				MaxDistance = 520,
+				LightInfluence = 0,
+				ResetOnSpawn = false,
+				Parent = player:WaitForChild("PlayerGui"),
+			})
+			local title = Kit.text(
+				"",
+				10,
+				{ Size = UDim2.fromScale(1, 0.62), TextScaled = true, TextXAlignment = CENTER, FontFace = Theme.FontHeavy, TextColor3 = Theme.White, outline = 2, Parent = gui }
+			)
+			local sub = Kit.text("", 10, {
+				Position = UDim2.fromScale(0, 0.62),
+				Size = UDim2.fromScale(1, 0.38),
+				TextScaled = true,
+				TextXAlignment = CENTER,
+				TextColor3 = Theme.Sky,
+				outline = 1.5,
+				Parent = gui,
+			})
 			local site: Site = { base = base, title = title, sub = sub, rocket = nil, rocketId = nil }
 			table.insert(sites, site)
 			for _, name in { "Owner", "OwnerName", "Level" } do
@@ -170,13 +213,24 @@ local function statsPanel()
 				if part and part:IsA("BasePart") then
 					local frame = surface(part, "StatsPanel")
 					statsGui = frame
-					statsTitle = Kit.text("", 34, { Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame })
+					statsTitle = Kit.text(
+						"",
+						34,
+						{ Position = UDim2.fromOffset(18, 8), Size = UDim2.new(1, -36, 0, 44), TextColor3 = Theme.Gold, FontFace = Theme.FontHeavy, Parent = frame }
+					)
 					for i, key in { "launches", "best", "total", "rockets", "multiplier" } do
 						local y = 60 + (i - 1) * 42
 						statsRows[i] = {
 							key = key,
 							label = Kit.text("", 24, { Position = UDim2.fromOffset(18, y), Size = UDim2.new(0.6, -18, 0, 36), TextColor3 = Theme.White, Parent = frame }),
-							value = Kit.text("", 24, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -18, 0, y), Size = UDim2.new(0.4, 0, 0, 36), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Sky, Parent = frame }),
+							value = Kit.text("", 24, {
+								AnchorPoint = Vector2.new(1, 0),
+								Position = UDim2.new(1, -18, 0, y),
+								Size = UDim2.new(0.4, 0, 0, 36),
+								TextXAlignment = Enum.TextXAlignment.Right,
+								TextColor3 = Theme.Sky,
+								Parent = frame,
+							}),
 						}
 					end
 				end

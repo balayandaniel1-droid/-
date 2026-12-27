@@ -68,13 +68,34 @@ end
 
 local function currencies(parent: Frame)
 	local compact = Kit.compact
-	local row = Kit.frame({ Name = "Currencies", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 6 else 12), Size = UDim2.fromOffset(520, if compact then 34 else 44), Parent = parent }, { Kit.list(true, 10, "Center") })
+	local row = Kit.frame({
+		Name = "Currencies",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, if compact then 6 else 12),
+		Size = UDim2.fromOffset(520, if compact then 34 else 44),
+		Parent = parent,
+	}, { Kit.list(true, 10, "Center") })
 	for order, currency in Parts.Order do
 		local info = Parts.Currency[currency]
 		local height = if compact then 32 else 42
-		local pill = Kit.frame({ Name = currency, Size = UDim2.fromOffset(if compact then 116 else 148, height), BackgroundColor3 = Theme.Ink, corner = height // 2, stroke = { info.color, 2.5 }, LayoutOrder = order, Parent = row })
+		local pill = Kit.frame({
+			Name = currency,
+			Size = UDim2.fromOffset(if compact then 116 else 148, height),
+			BackgroundColor3 = Theme.Ink,
+			corner = height // 2,
+			stroke = { info.color, 2.5 },
+			LayoutOrder = order,
+			Parent = row,
+		})
 		local icon = Kit.icon(info.icon, { Size = UDim2.fromOffset(height + 4, height + 4), Position = UDim2.fromOffset(-6, -2), Parent = pill })
-		local label = Kit.text("0", if compact then 17 else 22, { Position = UDim2.fromOffset(height, 0), Size = UDim2.new(1, -height - 14, 1, 0), TextColor3 = Theme.White, FontFace = Theme.FontHeavy, TextXAlignment = Enum.TextXAlignment.Center, Parent = pill })
+		local label = Kit.text("0", if compact then 17 else 22, {
+			Position = UDim2.fromOffset(height, 0),
+			Size = UDim2.new(1, -height - 14, 1, 0),
+			TextColor3 = Theme.White,
+			FontFace = Theme.FontHeavy,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Parent = pill,
+		})
 		table.insert(updates, function()
 			local value = State.data[currency]
 			local before = shownCoins[currency]
@@ -90,7 +111,7 @@ end
 local function sides(parent: Frame)
 	local compact = Kit.compact
 	local size = if compact then 50 else 68
-	local gap = if compact then 9 else 14
+	local gap = 14
 	local function column(name: string, columns: number, rows: number, right: boolean): Frame
 		local frame = Kit.frame({
 			Name = name,
@@ -99,24 +120,36 @@ local function sides(parent: Frame)
 			Size = UDim2.fromOffset(columns * size + (columns - 1) * gap, rows * (size + 17 + (if compact then 2 else 6))),
 			Parent = parent,
 		})
-		Kit.new("UIGridLayout", { CellSize = UDim2.fromOffset(size, size + 15), CellPadding = UDim2.fromOffset(gap, if compact then 5 else 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = frame })
+		Kit.new(
+			"UIGridLayout",
+			{ CellSize = UDim2.fromOffset(size, size + 15), CellPadding = UDim2.fromOffset(gap, if compact then 5 else 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = frame }
+		)
 		return frame
 	end
 	local badges: { [string]: (number) -> () } = {}
 	local function tile(parentFrame: Frame, order: number, id: string, icon: string, color: Color3, window: string, tab: string?)
-		local frame, badge = Kit.tile({ name = id, icon = icon, text = Locale.t("hud" .. id), color = color, size = size, order = order, parent = parentFrame, onClick = function()
-			if Kit.openWindow() == window then
-				Kit.close()
-			else
-				Kit.open(window, tab)
-			end
-		end })
+		local frame, badge = Kit.tile({
+			name = id,
+			icon = icon,
+			text = Locale.t("hud" .. id),
+			color = color,
+			size = size,
+			order = order,
+			parent = parentFrame,
+			onClick = function()
+				if Kit.openWindow() == window then
+					Kit.close()
+				else
+					Kit.open(window, tab)
+				end
+			end,
+		})
 		badges[id] = badge
 		Hud.targets[id] = frame
 	end
 	local left = column("Left", 2, 3, false)
 	tile(left, 1, "Shop", "IconBasket", Theme.Green, "Rockets", "Shop")
-	tile(left, 2, "Rockets", "BlueComet", Theme.Blue, "Rockets", "Hangar")
+	tile(left, 2, "Rockets", "StarterRocket", Theme.Blue, "Rockets", "Hangar")
 	tile(left, 3, "Pets", "IconPaw", Theme.Orange, "Pets")
 	tile(left, 4, "Upgrades", "IconWrench", Theme.Violet, "Upgrades", "Upgrades")
 	tile(left, 5, "Quests", "IconScroll", Theme.Coin, "Quests")
@@ -152,14 +185,33 @@ end
 local function bottom(parent: Frame)
 	local compact = Kit.compact
 	local height = if compact then 54 else 76
-	local bar = Kit.frame({ Name = "Bottom", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if compact then -8 else -18), Size = UDim2.fromOffset(if compact then 500 else 720, height), Parent = parent }, { Kit.list(true, 12, "Center", "Bottom") })
+	local bar = Kit.frame({
+		Name = "Bottom",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, if compact then -8 else -18),
+		Size = UDim2.fromOffset(if compact then 500 else 720, height),
+		Parent = parent,
+	}, { Kit.list(true, 12, "Center", "Bottom") })
 	local side = if compact then 128 else 200
 	local info = Kit.frame({ Name = "World", Size = UDim2.fromOffset(side, height - 14), BackgroundColor3 = Theme.Ink, corner = 14, LayoutOrder = 1, Parent = bar })
 	local planet: ViewportFrame? = nil
 	local shown = ""
 	local x = height - 12
-	local title = Kit.text("", if compact then 13 else 18, { Position = UDim2.fromOffset(x, if compact then 2 else 6), Size = UDim2.new(1, -x - 6, 0.5, 0), TextColor3 = Theme.White, FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = info })
-	local bonus = Kit.text("", if compact then 11 else 14, { Position = UDim2.new(0, x, 0.5, if compact then -1 else 0), Size = UDim2.new(1, -x - 6, 0.4, 0), TextColor3 = Theme.Gold, TextTruncate = Enum.TextTruncate.AtEnd, Parent = info })
+	local title = Kit.text("", if compact then 13 else 18, {
+		Position = UDim2.fromOffset(x, if compact then 2 else 6),
+		Size = UDim2.new(1, -x - 6, 0.5, 0),
+		TextColor3 = Theme.White,
+		FontFace = Theme.FontHeavy,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = info,
+	})
+	local bonus = Kit.text("", if compact then 11 else 14, {
+		Position = UDim2.new(0, x, 0.5, if compact then -1 else 0),
+		Size = UDim2.new(1, -x - 6, 0.4, 0),
+		TextColor3 = Theme.Gold,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = info,
+	})
 	table.insert(updates, function()
 		local id = tostring(player:GetAttribute("World") or "Earth")
 		local world = Worlds.ById[id]
@@ -173,13 +225,33 @@ local function bottom(parent: Frame)
 		title.Text = if world then Locale.pick(world.name) else Locale.t("galaxy")
 		bonus.Text = if world then Locale.t("effCoins", Format.multiplier(world.coins)) else ""
 	end)
-	local launch = Kit.button({ name = "Launch", text = Locale.t("launch"), color = Theme.Orange, icon = "StarterRocket", textSize = if compact then 24 else 32, size = UDim2.fromOffset(if compact then 210 else 270, height), order = 2, parent = bar, onClick = Hud.launch })
+	local launch = Kit.button({
+		name = "Launch",
+		text = Locale.t("launch"),
+		color = Theme.Orange,
+		icon = "StarterRocket",
+		textSize = if compact then 24 else 32,
+		size = UDim2.fromOffset(if compact then 210 else 270, height),
+		order = 2,
+		parent = bar,
+		onClick = Hud.launch,
+	})
 	Hud.targets.Launch = launch.frame
-	Kit.button({ name = "Base", text = Locale.t("toBase"), color = Theme.Blue, icon = "IconHome", textSize = if compact then 14 else 19, size = UDim2.fromOffset(side, height - 14), order = 3, parent = bar, onClick = function()
-		if State.request("visit", player.UserId) then
-			Sound.play("world")
-		end
-	end })
+	Kit.button({
+		name = "Base",
+		text = Locale.t("toBase"),
+		color = Theme.Blue,
+		icon = "IconHome",
+		textSize = if compact then 14 else 19,
+		size = UDim2.fromOffset(side, height - 14),
+		order = 3,
+		parent = bar,
+		onClick = function()
+			if State.request("visit", player.UserId) then
+				Sound.play("world")
+			end
+		end,
+	})
 end
 
 -- Banner under the currencies: event, group launch, trial.
@@ -187,10 +259,24 @@ local group: { count: number, endsAt: number }? = nil
 local trial: any = nil
 local function banner(parent: Frame)
 	local compact = Kit.compact
-	local frame = Kit.new("TextButton", { Name = "Banner", AutoButtonColor = false, Text = "", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, if compact then 44 else 64), Size = UDim2.fromOffset(0, if compact then 32 else 40), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = Theme.Violet, corner = 12, padding = { 12, 0 }, Visible = false, Parent = parent }, { Kit.list(true, 8) })
+	local frame = Kit.new("TextButton", {
+		Name = "Banner",
+		AutoButtonColor = false,
+		Text = "",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, if compact then 44 else 64),
+		Size = UDim2.fromOffset(0, if compact then 32 else 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = Theme.Violet,
+		corner = 12,
+		padding = { 12, 0 },
+		Visible = false,
+		Parent = parent,
+	}, { Kit.list(true, 8) })
 	local icon: ViewportFrame? = nil
 	local shown = ""
-	local label = Kit.text("", if compact then 15 else 19, { Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = Theme.White, LayoutOrder = 2, Parent = frame })
+	local label =
+		Kit.text("", if compact then 15 else 19, { Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = Theme.White, LayoutOrder = 2, Parent = frame })
 	frame.Activated:Connect(function()
 		if EventsWindow.current() then
 			Kit.open("Events")

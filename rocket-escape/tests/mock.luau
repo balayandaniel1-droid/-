@@ -13,11 +13,17 @@ local EPOCH = 1_800_000_000
 local queue = {}
 local order = 0
 Mock.errors = {}
+Mock.seenErrors = {}
 
 local function resume(thread, ...)
 	local ok, err = coroutine.resume(thread, ...)
 	if not ok then
-		table.insert(Mock.errors, tostring(err) .. "\n" .. debug.traceback(thread))
+		local text = tostring(err)
+		if Mock.seenErrors[text] then
+			return
+		end
+		Mock.seenErrors[text] = true
+		table.insert(Mock.errors, text .. "\n" .. debug.traceback(thread))
 	end
 end
 
@@ -108,18 +114,87 @@ end
 local Inst = {}
 local methods = {}
 local EVENTS = {}
-for name in string.gmatch("PlayerAdded PlayerRemoving Heartbeat RenderStepped PreRender Stepped ChildAdded ChildRemoved DescendantAdded AncestryChanged Destroying Died CharacterAdded CharacterRemoving OnServerEvent OnClientEvent Triggered PromptTriggered Activated MouseEnter MouseLeave MouseButton1Down MouseButton1Up InputBegan InputEnded InputChanged FocusLost Completed Touched Changed Ended Loaded LastInputTypeChanged StateChanged", "%S+") do
+for name in
+	string.gmatch(
+		"PlayerAdded PlayerRemoving Heartbeat RenderStepped PreRender Stepped ChildAdded ChildRemoved DescendantAdded AncestryChanged Destroying Died CharacterAdded CharacterRemoving OnServerEvent OnClientEvent Triggered PromptTriggered Activated MouseEnter MouseLeave MouseButton1Down MouseButton1Up PromptShown PromptHidden InputBegan InputEnded InputChanged FocusLost Completed Touched Changed Ended Loaded LastInputTypeChanged StateChanged",
+		"%S+"
+	)
+do
 	EVENTS[name] = true
 end
 local SUPER = {
 	BasePart = { Part = true, SpawnLocation = true, MeshPart = true, WedgePart = true },
-	GuiObject = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, ViewportFrame = true, CanvasGroup = true, TextBox = true },
+	GuiObject = {
+		Frame = true,
+		TextLabel = true,
+		TextButton = true,
+		ImageLabel = true,
+		ImageButton = true,
+		ScrollingFrame = true,
+		ViewportFrame = true,
+		CanvasGroup = true,
+		TextBox = true,
+	},
 	GuiButton = { TextButton = true, ImageButton = true },
-	Folder = {}, Model = {},
+	Folder = {},
+	Model = {},
 }
 local tags = {} -- [tag] = { [instance] = true }
 local tagAdded, tagRemoved = {}, {}
 local DEFAULTS = {}
+
+-- Strict mode: instances behave like the real API (tests/api.json is cut from Roblox's API dump):
+-- unknown, read-only or deprecated properties and wrong value types are errors.
+local Api = serde.decode("json", fs.readFile(Loader.root .. "tests/api.json"))
+Mock.strict = false
+local NUMBER = { float = true, double = true, int = true, int64 = true }
+local function problem(class, key, value)
+	local info = Api[class]
+	if not info then
+		return "class " .. class .. " is not in tests/api.json"
+	end
+	local prop = info.props[key]
+	if not prop then
+		return key .. " is not a property of " .. class
+	elseif prop[3] then
+		return class .. "." .. key .. " is read-only"
+	elseif prop[4] then
+		return class .. "." .. key .. " is deprecated"
+	elseif value == nil then
+		return if prop[2] == "Class" then nil else class .. "." .. key .. " cannot be nil"
+	end
+	local kind, category = typeof(value), prop[2]
+	local ok = true
+	if category == "Primitive" then
+		ok = if NUMBER[prop[1]] then kind == "number" and value == value else kind == (if prop[1] == "bool" then "boolean" else "string")
+	elseif category == "Enum" then
+		ok = kind == "EnumItem" and string.find(tostring(value), "Enum." .. prop[1] .. ".", 1, true) ~= nil
+	elseif category == "Class" then
+		ok = kind == "table"
+	elseif category == "DataType" then
+		ok = kind == prop[1] or prop[1] == "ContentId" and kind == "string" or prop[1] == "Content"
+	end
+	return if ok then nil else `{class}.{key} got {kind} {tostring(value)}, expected {prop[1]}`
+end
+local ZERO = {
+	Visible = true,
+	Enabled = true,
+	BackgroundTransparency = 0,
+	Rotation = 0,
+	ZIndex = 1,
+	LayoutOrder = 0,
+	TextTransparency = 0,
+	Transparency = 0,
+	Volume = 0.5,
+	PlaybackSpeed = 1,
+	Scale = 1,
+	FieldOfView = 70,
+	RichText = false,
+	TextWrapped = false,
+	ClipsDescendants = false,
+	Text = "",
+	TextSize = 14,
+}
 
 local function isDescendant(inst, root)
 	local p = inst
@@ -201,6 +276,22 @@ function Inst.__index(self, key)
 	if extra and extra[key] ~= nil then
 		return extra[key]
 	end
+	if Mock.strict and rawget(self, "_strict") then
+		if key == "AbsoluteSize" or key == "AbsolutePosition" then
+			return if key == "AbsoluteSize" then roblox.Vector2.new(100, 50) else roblox.Vector2.new(-1000, -1000)
+		elseif key == "WorldPosition" then
+			return (props.Parent.CFrame * roblox.CFrame.new(props.Position or roblox.Vector3.zero)).Position
+		elseif ZERO[key] ~= nil then
+			return ZERO[key]
+		end
+		local class = rawget(self, "_class")
+		local info = Api[class]
+		if info and not info.props[key] then
+			error(`{key} is not a valid member of {class} "{props.Name}"`, 2)
+		elseif info and info.props[key][2] ~= "Class" then
+			error(`the mock has no default for {class}.{key}`, 2)
+		end
+	end
 	return nil
 end
 
@@ -215,6 +306,12 @@ function Inst.__newindex(self, key, value)
 	if key == "Extra" then
 		rawset(self, "_extra", value)
 		return
+	end
+	if Mock.strict and rawget(self, "_strict") then
+		local text = problem(rawget(self, "_class"), key, value)
+		if text then
+			error(text, 2)
+		end
 	end
 	local old = props[key]
 	props[key] = value
@@ -361,6 +458,7 @@ function methods.ClearAllChildren(self)
 end
 function methods.Clone(self)
 	local copy = Mock.new(self.ClassName)
+	rawset(copy, "_strict", rawget(self, "_strict"))
 	for key, value in rawget(self, "_props") do
 		if key ~= "Parent" then
 			rawget(copy, "_props")[key] = value
@@ -430,7 +528,7 @@ function methods.FireClient(self, player, ...)
 	local args = copyValue({ ... })
 	table.insert(Mock.inbox[player] or {}, { args[1], args[2] })
 	if Mock.localPlayer == player then
-		self.OnClientEvent:Fire(...)
+		self.OnClientEvent:Fire(table.unpack(args))
 	end
 end
 function methods.FireAllClients(self, ...)
@@ -443,16 +541,26 @@ function methods.FireServer(self, ...)
 end
 function methods.InvokeServer(self, ...)
 	task.wait(0.05)
-	return self.OnServerInvoke(Mock.localPlayer, ...)
+	local args = { ... }
+	for i = 1, select("#", ...) do
+		args[i] = copyValue(args[i])
+	end
+	local ok, result = self.OnServerInvoke(Mock.localPlayer, table.unpack(args, 1, select("#", ...)))
+	return ok, copyValue(result)
 end
 
 ---------------------------------------------------------------- services
 local services = {}
 Mock.services = services
+local game = Mock.new("DataModel", "game")
+function Mock.inGame(inst)
+	rawget(inst, "_props").Parent = game
+end
 local function service(name, extra)
 	local s = Mock.new(name, name)
 	s.Extra = extra or {}
 	services[name] = s
+	Mock.inGame(s)
 	return s
 end
 local function methodTable(name, list)
@@ -601,9 +709,11 @@ local function getStore(_, name)
 			table.sort(list, function(a, b)
 				return a.value > b.value
 			end)
-			return { GetCurrentPage = function()
-				return list
-			end }
+			return {
+				GetCurrentPage = function()
+					return list
+				end,
+			}
 		end,
 	}
 end
@@ -611,10 +721,16 @@ methodTable("DataStoreService", { GetDataStore = getStore, GetOrderedDataStore =
 
 local workspace = methodTable("Workspace", {
 	GetServerTimeNow = function()
-		return clock
+		return (if Mock.realTime then EPOCH else 0) + clock
 	end,
 	Raycast = function()
 		return nil
+	end,
+	BulkMoveTo = function(_, parts, cframes)
+		assert(#parts == #cframes, "BulkMoveTo: lists of different length")
+		for i, part in parts do
+			part.CFrame = cframes[i]
+		end
 	end,
 })
 workspace.Gravity = 196.2
@@ -623,6 +739,9 @@ camera.CFrame = roblox.CFrame.new()
 camera.FieldOfView = 70
 camera.ViewportSize = roblox.Vector2.new(1280, 720)
 camera.Parent = workspace
+local terrain = Mock.new("Terrain", "Terrain")
+terrain.Parent = workspace
+workspace.Terrain = terrain
 workspace.CurrentCamera = camera
 service("ReplicatedStorage")
 service("ServerScriptService")
@@ -634,16 +753,25 @@ service("ProximityPromptService")
 service("ContentProvider").Extra = { PreloadAsync = function() end }
 service("TextService").Extra = {}
 service("LocalizationService").RobloxLocaleId = "ru-ru"
-service("GuiService").Extra = { GetGuiInset = function()
-	return roblox.Vector2.new(0, 58), roblox.Vector2.new()
-end, IsTenFootInterface = function()
-	return false
-end }
-service("UserInputService").Extra = { TouchEnabled = false, KeyboardEnabled = true, IsKeyDown = function()
-	return false
-end, GetFocusedTextBox = function() end, GetGamepadState = function()
-	return {}
-end }
+service("GuiService").Extra = {
+	GetGuiInset = function()
+		return roblox.Vector2.new(0, 58), roblox.Vector2.new()
+	end,
+	IsTenFootInterface = function()
+		return false
+	end,
+}
+service("UserInputService").Extra = {
+	TouchEnabled = false,
+	KeyboardEnabled = true,
+	IsKeyDown = function()
+		return false
+	end,
+	GetFocusedTextBox = function() end,
+	GetGamepadState = function()
+		return {}
+	end,
+}
 service("ContextActionService").Extra = { BindAction = function() end, UnbindAction = function() end, BindActionAtPriority = function() end }
 service("TweenService").Extra = {
 	Create = function(_, inst, _, goal)
@@ -657,12 +785,67 @@ service("TweenService").Extra = {
 		return a
 	end,
 }
-service("AssetService")
+service("EncodingService").Extra = {
+	Base64Decode = function(_, source)
+		local text = buffer.tostring(source)
+		local code = {}
+		for i, c in { string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", 1, -1) } do
+			code[c] = i - 1
+		end
+		local size = #text // 4 * 3 - (if string.sub(text, -2) == "==" then 2 elseif string.sub(text, -1) == "=" then 1 else 0)
+		local out = buffer.create(#text // 4 * 3)
+		for i = 1, #text, 4 do
+			local a, b, c, d = string.byte(text, i, i + 3)
+			local n = code[a] * 262144 + code[b] * 4096 + (code[c] or 0) * 64 + (code[d] or 0)
+			local at = (i - 1) // 4 * 3
+			buffer.writeu8(out, at, n // 65536)
+			buffer.writeu8(out, at + 1, n // 256 % 256)
+			buffer.writeu8(out, at + 2, n % 256)
+		end
+		local exact = buffer.create(size)
+		buffer.copy(exact, 0, out, 0, size)
+		return exact
+	end,
+}
+-- Mock.meshes = false: the device has no EditableMesh, the game must fall back to simple parts.
+Mock.meshes = false
+Mock.onMesh = nil
+service("AssetService").Extra = {
+	CreateEditableMesh = function()
+		if not Mock.meshes then
+			return nil
+		end
+		local mesh = { vertices = {}, normals = {}, faces = {}, faceNormals = {} }
+		function mesh:AddVertex(p)
+			table.insert(self.vertices, p)
+			return #self.vertices
+		end
+		function mesh:AddNormal(n)
+			table.insert(self.normals, n)
+			return #self.normals
+		end
+		function mesh:AddTriangle(a, b, c)
+			table.insert(self.faces, { a, b, c })
+			return #self.faces
+		end
+		function mesh:SetFaceNormals(face, ids)
+			self.faceNormals[face] = ids
+		end
+		return mesh
+	end,
+	CreateMeshPartAsync = function(_, content)
+		if Mock.onMesh then
+			Mock.onMesh(content.mesh)
+		end
+		local part = Mock.new("MeshPart")
+		part.Size = roblox.Vector3.new(1, 1, 1)
+		return part
+	end,
+}
 service("InsertService")
 service("MarketplaceService")
 service("StarterPlayer")
 
-local game = Mock.new("DataModel", "game")
 game.JobId = "job-1"
 game.PlaceId = 1
 game.Extra = {
@@ -686,18 +869,25 @@ Mock.globals = {
 	game = game,
 	workspace = workspace,
 	task = task,
-	Instance = { new = function(class, parent)
-		local inst = Mock.new(class)
-		if parent then
-			inst.Parent = parent
-		end
-		return inst
-	end },
-	os = { clock = function()
-		return clock
-	end, time = function()
-		return math.floor(EPOCH + clock)
-	end, date = os.date },
+	Instance = {
+		new = function(class, parent)
+			local inst = Mock.new(class)
+			rawset(inst, "_strict", Mock.strict)
+			if parent then
+				inst.Parent = parent
+			end
+			return inst
+		end,
+	},
+	os = {
+		clock = function()
+			return clock
+		end,
+		time = function()
+			return math.floor(EPOCH + clock)
+		end,
+		date = os.date,
+	},
 	warn = function(...)
 		local text = {}
 		for _, v in { ... } do
@@ -713,12 +903,21 @@ Mock.globals = {
 			print(...)
 		end
 	end,
-	TweenInfo = { new = function(...)
-		return { ... }
-	end },
-	RaycastParams = { new = function()
-		return {}
-	end },
+	Content = {
+		fromObject = function(mesh)
+			return { mesh = mesh }
+		end,
+	},
+	TweenInfo = {
+		new = function(...)
+			return { ... }
+		end,
+	},
+	RaycastParams = {
+		new = function()
+			return {}
+		end,
+	},
 	typeof = function(v)
 		if type(v) == "table" and getmetatable(v) == Inst then
 			return "Instance"

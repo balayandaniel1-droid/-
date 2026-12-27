@@ -108,7 +108,13 @@ local function scan()
 	local now = os.clock()
 	for _, relic in CollectionService:GetTagged("Relic") do
 		local id = relic:GetAttribute("RelicId")
-		if relic:IsA("BasePart") and type(id) == "string" and not State.data.relics[id] and (asked[relic] or 0) < now and (relic.Position - root.Position).Magnitude < RELIC_RADIUS then
+		if
+			relic:IsA("BasePart")
+			and type(id) == "string"
+			and not State.data.relics[id]
+			and (asked[relic] or 0) < now
+			and (relic.Position - root.Position).Magnitude < RELIC_RADIUS
+		then
 			asked[relic] = now + 3
 			task.spawn(function()
 				local ok, reward = State.request("relic", id)

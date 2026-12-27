@@ -23,17 +23,44 @@ local function site(parent: Frame): () -> ()
 	local panel = Kit.frame({ Size = UDim2.new(0, side, 1, 0), BackgroundColor3 = Theme.Card, corner = 16, Parent = parent })
 	local size = if compact then 70 else 130
 	Kit.icon("Hangar", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(size * 1.4, size), Parent = panel })
-	local level = Kit.text("", if compact then 17 else 22, { Position = UDim2.fromOffset(12, size + 4), Size = UDim2.new(1, -24, 0, 28), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontHeavy, Parent = panel })
-	local slots = Kit.text("", if compact then 12 else 15, { Position = UDim2.fromOffset(12, size + (if compact then 28 else 34)), Size = UDim2.new(1, -24, 0, 20), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.Muted, Parent = panel })
-	local upgrade = Kit.button({ anchor = Vector2.new(0, 1), position = UDim2.new(0, 10, 1, if compact then -54 else -66), size = UDim2.new(1, -20, 0, if compact then 42 else 50), textSize = if compact then 15 else 18, color = Theme.Green, icon = "Coin", always = true, parent = panel, onClick = function()
-		if State.request("upgradeBase") then
-			Sound.play("rebirth")
-			Kit.pop(panel, 1.04)
-		end
-	end })
-	local visitors = Kit.button({ anchor = Vector2.new(0, 1), position = UDim2.new(0, 10, 1, -8), size = UDim2.new(1, -20, 0, if compact then 40 else 48), textSize = if compact then 13 else 16, parent = panel, onClick = function()
-		State.request("visitors", not State.data.base.visitors)
-	end })
+	local level = Kit.text(
+		"",
+		if compact then 17 else 22,
+		{ Position = UDim2.fromOffset(12, size + 4), Size = UDim2.new(1, -24, 0, 28), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontHeavy, Parent = panel }
+	)
+	local slots = Kit.text("", if compact then 12 else 15, {
+		Position = UDim2.fromOffset(12, size + (if compact then 28 else 34)),
+		Size = UDim2.new(1, -24, 0, 20),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Theme.Muted,
+		Parent = panel,
+	})
+	local upgrade = Kit.button({
+		anchor = Vector2.new(0, 1),
+		position = UDim2.new(0, 10, 1, if compact then -54 else -66),
+		size = UDim2.new(1, -20, 0, if compact then 42 else 50),
+		textSize = if compact then 15 else 18,
+		color = Theme.Green,
+		icon = "Coin",
+		always = true,
+		parent = panel,
+		onClick = function()
+			if State.request("upgradeBase") then
+				Sound.play("rebirth")
+				Kit.pop(panel, 1.04)
+			end
+		end,
+	})
+	local visitors = Kit.button({
+		anchor = Vector2.new(0, 1),
+		position = UDim2.new(0, 10, 1, -8),
+		size = UDim2.new(1, -20, 0, if compact then 40 else 48),
+		textSize = if compact then 13 else 16,
+		parent = panel,
+		onClick = function()
+			State.request("visitors", not State.data.base.visitors)
+		end,
+	})
 
 	local x = side + 12
 	Kit.text(Locale.t("pickSlot"), 14, { Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x, 0, 18), TextColor3 = Theme.Muted, Parent = parent })
@@ -42,6 +69,7 @@ local function site(parent: Frame): () -> ()
 	for i = 1, 8 do
 		local key = tostring(i)
 		local card = Parts.card({ name = "Slot" .. i, size = UDim2.new(1 / 8, -6, 1, -6), corner = 10, order = i, parent = row })
+		card.FontFace, card.TextSize, card.TextColor3 = Theme.FontHeavy, 24, Theme.Grey
 		local mark = Parts.outline(card)
 		local shown: string? = nil
 		local picture: ViewportFrame? = nil
@@ -70,28 +98,49 @@ local function site(parent: Frame): () -> ()
 					picture = Kit.icon(model, { Size = UDim2.fromScale(0.84, 0.84), Position = UDim2.fromScale(0.08, 0.08), Parent = card })
 				end
 			end
+			card.Text = if open and not model then "+" else ""
 			card.BackgroundColor3 = if open then Theme.Card else Theme.Line
 			mark(slot == key and open)
 		end
 	end
 	local top = if compact then 76 else 96
-	local grid = Kit.scroll({ position = UDim2.fromOffset(x, top), size = UDim2.new(1, -x, 1, -top), grid = if compact then Vector2.new(122, 112) else Vector2.new(146, 150), gap = 9, parent = parent })
+	local grid = Kit.scroll({
+		position = UDim2.fromOffset(x, top),
+		size = UDim2.new(1, -x, 1, -top),
+		grid = if compact then Vector2.new(122, 112) else Vector2.new(146, 150),
+		gap = 9,
+		parent = parent,
+	})
 	local cards = {}
 	for order, decor in Base.Decor do
 		local card = Kit.frame({ Name = decor.id, BackgroundColor3 = Theme.Card, corner = 14, LayoutOrder = order, Parent = grid })
 		Kit.icon(decor.model, { Size = UDim2.new(1, -8, 1, if compact then -58 else -74), Position = UDim2.fromOffset(4, 3), Parent = card })
-		Kit.text(Locale.pick(decor.name), if compact then 12 else 14, { Position = UDim2.new(0, 4, 1, if compact then -55 else -70), Size = UDim2.new(1, -8, 0, 18), TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card })
-		local button = Kit.button({ anchor = Vector2.new(0, 1), position = UDim2.new(0, 7, 1, -5), size = UDim2.new(1, -14, 0, if compact then 32 else 42), textSize = if compact then 13 else 15, always = true, parent = card, onClick = function()
-			local base = State.data.base
-			if base.owned[decor.id] then
-				if State.request("placeDecor", slot, if base.slots[slot] == decor.id then "" else decor.id) then
-					Sound.play("buy")
+		Kit.text(Locale.pick(decor.name), if compact then 12 else 14, {
+			Position = UDim2.new(0, 4, 1, if compact then -55 else -70),
+			Size = UDim2.new(1, -8, 0, 18),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Parent = card,
+		})
+		local button = Kit.button({
+			anchor = Vector2.new(0, 1),
+			position = UDim2.new(0, 7, 1, -5),
+			size = UDim2.new(1, -14, 0, if compact then 32 else 42),
+			textSize = if compact then 13 else 15,
+			always = true,
+			parent = card,
+			onClick = function()
+				local base = State.data.base
+				if base.owned[decor.id] then
+					if State.request("placeDecor", slot, if base.slots[slot] == decor.id then "" else decor.id) then
+						Sound.play("buy")
+					end
+				elseif State.request("buyDecor", decor.id) then
+					Sound.play("reward")
+					Kit.pop(card, 1.08)
 				end
-			elseif State.request("buyDecor", decor.id) then
-				Sound.play("reward")
-				Kit.pop(card, 1.08)
-			end
-		end })
+			end,
+		})
 		cards[order] = function()
 			local base = State.data.base
 			if base.owned[decor.id] then
@@ -128,7 +177,11 @@ end
 local function guests(parent: Frame): () -> ()
 	local compact = Kit.compact
 	local list = Kit.scroll({ gap = 8, parent = parent })
-	local empty = Kit.text(Locale.t("nobody"), 18, { Position = UDim2.fromOffset(0, 90), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.Muted, Parent = parent })
+	local empty = Kit.text(
+		Locale.t("nobody"),
+		18,
+		{ Position = UDim2.fromOffset(0, 90), Size = UDim2.new(1, 0, 0, 30), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.Muted, Parent = parent }
+	)
 	return function()
 		for _, child in list:GetChildren() do
 			if child:IsA("Frame") then
@@ -143,16 +196,43 @@ local function guests(parent: Frame): () -> ()
 			if type(owner) == "number" and owner ~= Players.LocalPlayer.UserId then
 				count += 1
 				local open = base:GetAttribute("Visitors") ~= false
-				local row = Kit.frame({ Name = base.Name, Size = UDim2.new(1, -4, 0, if compact then 48 else 60), BackgroundColor3 = Theme.Card, corner = 14, LayoutOrder = count, Parent = list })
+				local row = Kit.frame({
+					Name = base.Name,
+					Size = UDim2.new(1, -4, 0, if compact then 48 else 60),
+					BackgroundColor3 = Theme.Card,
+					corner = 14,
+					LayoutOrder = count,
+					Parent = list,
+				})
 				Kit.icon("Hangar", { Size = UDim2.fromOffset(56, 44), Position = UDim2.new(0, 8, 0.5, -22), Parent = row })
-				Kit.text(tostring(base:GetAttribute("OwnerName") or "?"), 18, { Position = UDim2.fromOffset(74, 0), Size = UDim2.new(1, -330, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row })
-				Kit.text(Locale.t("baseLevel", base:GetAttribute("Level") or 1), 15, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -170, 0, 0), Size = UDim2.new(0, 120, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = Theme.Muted, Parent = row })
-				Kit.button({ text = Locale.t(if open then "visit" else "closed"), enabled = open, anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -8, 0.5, 0), size = UDim2.fromOffset(150, 40), textSize = 16, parent = row, onClick = function()
-					if State.request("visit", owner) then
-						Sound.play("world")
-						Kit.close()
-					end
-				end })
+				Kit.text(
+					tostring(base:GetAttribute("OwnerName") or "?"),
+					18,
+					{ Position = UDim2.fromOffset(74, 0), Size = UDim2.new(1, -330, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row }
+				)
+				Kit.text(Locale.t("baseLevel", base:GetAttribute("Level") or 1), 15, {
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -170, 0, 0),
+					Size = UDim2.new(0, 120, 1, 0),
+					TextXAlignment = Enum.TextXAlignment.Right,
+					TextColor3 = Theme.Muted,
+					Parent = row,
+				})
+				Kit.button({
+					text = Locale.t(if open then "visit" else "closed"),
+					enabled = open,
+					anchor = Vector2.new(1, 0.5),
+					position = UDim2.new(1, -8, 0.5, 0),
+					size = UDim2.fromOffset(150, 40),
+					textSize = 16,
+					parent = row,
+					onClick = function()
+						if State.request("visit", owner) then
+							Sound.play("world")
+							Kit.close()
+						end
+					end,
+				})
 			end
 		end
 		empty.Visible = count == 0

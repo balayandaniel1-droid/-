@@ -94,7 +94,13 @@ do
 	point(port, "Arrival", polar(O, 180, 58, 0.5) * CFrame.Angles(0, 0, 0), V(6, 1, 6))
 
 	-- shops: angle 0 is +Z, players arrive at -Z
-	for _, s in { { "ShopRockets", -42, "Rockets", "Rockets", "Ракеты" }, { "ShopUpgrades", 0, "Upgrades", "Upgrades", "Улучшения" }, { "ShopPets", 42, "Pets", "Pets", "Питомцы" } } do
+	for _, s in
+		{
+			{ "ShopRockets", -42, "Rockets", "Rockets", "Ракеты" },
+			{ "ShopUpgrades", 0, "Upgrades", "Upgrades", "Улучшения" },
+			{ "ShopPets", 42, "Pets", "Pets", "Питомцы" },
+		}
+	do
 		local cf = polar(O, s[2], 138, 0)
 		prop(port, s[1], cf, 1.25)
 		local desk = point(port, s[1] .. "Desk", cf * CFrame.new(0, 5, -22), V(12, 4, 6))
@@ -120,7 +126,7 @@ do
 		local cf = polar(O, angle, 250, 0)
 		pad(pads, "Pad" .. i, cf)
 		Kit.road(ground, polar(O, angle, 172).Position, polar(O, angle, 226).Position, 14, 0, "AEBCE0", "65DFFF")
-		prop(port, "Gantry", cf * CFrame.new(23, 0.6, 6) , 1)
+		prop(port, "Gantry", cf * CFrame.new(23, 0.6, 6), 1)
 	end
 	local console = polar(O, -107, 156, 0)
 	disc(ground, console.Position, 13, 0.5, 2, "397BFF")
@@ -181,7 +187,7 @@ do
 			part(floor, V(3, 0.42, 5), B(0, 0.15, -60 + k * 8), "FFE9A8", { shadow = false })
 		end
 		point(base, "Center", B(0, 0.2, 0), V(4, 1, 4))
-		local sp = Kit.part(base, V(12, 1, 12), B(0, 0.1, -48) , "397BFF", { class = "SpawnLocation", name = "Spawn" })
+		local sp = Kit.part(base, V(12, 1, 12), B(0, 0.1, -48), "397BFF", { class = "SpawnLocation", name = "Spawn" })
 		sp.Neutral = false
 		sp.Enabled = true
 		sp.AllowTeamChangeOnTouch = false
@@ -324,7 +330,19 @@ do
 	table.insert(avoid, { O + V(110, 0, -44), 58 })
 	table.insert(avoid, { O + V(-84, 0, -56), 26 })
 	-- trial: a slalom through the arches, over two rows of stones
-	local track = { V(-40, 0, 60), V(-96, 0, 40), V(-160, 0, 60), V(-196, 0, 0), V(-170, 0, -70), V(-120, 0, -130), V(-50, 0, -170), V(20, 0, -190), V(90, 0, -180), V(150, 0, -130), V(190, 0, -60) }
+	local track = {
+		V(-40, 0, 60),
+		V(-96, 0, 40),
+		V(-160, 0, 60),
+		V(-196, 0, 0),
+		V(-170, 0, -70),
+		V(-120, 0, -130),
+		V(-50, 0, -170),
+		V(20, 0, -190),
+		V(90, 0, -180),
+		V(150, 0, -130),
+		V(190, 0, -60),
+	}
 	local points = {}
 	for i, v in track do
 		points[i] = O + v
@@ -351,7 +369,13 @@ do
 	for i = 0, 26 do
 		local a = i * 9 - 60
 		local cf = polar(O, a, 205 + math.sin(i * 0.8) * 18, 0.3)
-		part(ground, V(34, 0.4, 16), cf * CFrame.Angles(0, math.rad(math.cos(i * 0.8) * 14), 0), if i % 2 == 0 then "65DFFF" else "7DE6FF", { material = "Neon", shadow = false, collide = false })
+		part(
+			ground,
+			V(34, 0.4, 16),
+			cf * CFrame.Angles(0, math.rad(math.cos(i * 0.8) * 14), 0),
+			if i % 2 == 0 then "65DFFF" else "7DE6FF",
+			{ material = "Neon", shadow = false, collide = false }
+		)
 	end
 	local cap = O + V(-46, 0, 78)
 	disc(ground, cap, 9, 1, 2, "FF6FC1")
@@ -365,7 +389,13 @@ do
 		table.insert(avoid, { pos, 16 })
 	end
 	trial(folder, "Crystal", points, "Start the trial", "Начать испытание")
-	Kit.scatter(folder, O, 9, { { "VioletShroom", 16, 1, 2.2, 18 }, { "CrystalCluster", 30, 0.8, 2.2, 11 }, { "SpiralPlant", 22, 0.9, 1.9, 9 }, { "GlowBulb", 34, 0.7, 1.5, 7 }, { "GrassTuft", 60, 1, 2, 3, true } }, 64, 318, avoid)
+	Kit.scatter(folder, O, 9, {
+		{ "VioletShroom", 16, 1, 2.2, 18 },
+		{ "CrystalCluster", 30, 0.8, 2.2, 11 },
+		{ "SpiralPlant", 22, 0.9, 1.9, 9 },
+		{ "GlowBulb", 34, 0.7, 1.5, 7 },
+		{ "GrassTuft", 60, 1, 2, 3, true },
+	}, 64, 318, avoid)
 	for i, f in { { -200, 110, 150 }, { 220, 130, -40 }, { 40, 150, -300 } } do
 		prop(folder, "CrystalCluster", Kit.at(O.X + f[1], f[2], O.Z + f[3], i * 40) * CFrame.Angles(math.pi, 0, 0), 2.6, { solid = false, attributes = { Float = 4 } })
 	end
@@ -406,14 +436,36 @@ do
 		end
 		table.insert(avoid, { cf.Position, 34 })
 	end
-	local track = { V(-34, 0, 72), V(-90, 0, 60), V(-150, 0, 20), V(-190, 0, -50), V(-150, 0, -120), V(-90, 0, -160), V(-20, 0, -180), V(50, 0, -150), V(80, 0, -90), V(76, 0, -20), V(66, 0, 50), V(72, 0, 122), V(88, 0, 196) }
+	local track = {
+		V(-34, 0, 72),
+		V(-90, 0, 60),
+		V(-150, 0, 20),
+		V(-190, 0, -50),
+		V(-150, 0, -120),
+		V(-90, 0, -160),
+		V(-20, 0, -180),
+		V(50, 0, -150),
+		V(80, 0, -90),
+		V(76, 0, -20),
+		V(66, 0, 50),
+		V(72, 0, 122),
+		V(88, 0, 196),
+	}
 	local points = {}
 	for i, v in track do
 		points[i] = O + v
 		table.insert(avoid, { O + v, 14 })
 	end
 	trial(folder, "Ice", points, "Start the trial", "Начать испытание")
-	Kit.scatter(folder, O, 13, { { "SnowPine", 44, 0.9, 2.1, 10 }, { "IceSpikes", 26, 0.8, 2, 11 }, { "SnowMound", 14, 0.8, 1.8, 14, true }, { "RockSmall", 14, 0.8, 1.6, 4, true } }, 66, 262, avoid)
+	Kit.scatter(
+		folder,
+		O,
+		13,
+		{ { "SnowPine", 44, 0.9, 2.1, 10 }, { "IceSpikes", 26, 0.8, 2, 11 }, { "SnowMound", 14, 0.8, 1.8, 14, true }, { "RockSmall", 14, 0.8, 1.6, 4, true } },
+		66,
+		262,
+		avoid
+	)
 	relics(folder, "Ice", { O + V(-120, 0.4, -110), O + V(90, 0.2, 206), O + V(172, 0, -60), O + V(-100, 0, 160), O + V(-10, 0, -240) })
 end
 
@@ -458,7 +510,15 @@ do
 		table.insert(avoid, { points[#points], 14 })
 	end
 	trial(folder, "Golden", points, "Start the trial", "Начать испытание")
-	Kit.scatter(folder, O, 17, { { "GoldTree", 40, 1, 2, 13 }, { "GoldPillar", 14, 0.7, 1.3, 9 }, { "RockSmall", 16, 0.8, 1.6, 4, true }, { "Obelisk", 8, 0.5, 0.8, 14 } }, 72, 322, avoid)
+	Kit.scatter(
+		folder,
+		O,
+		17,
+		{ { "GoldTree", 40, 1, 2, 13 }, { "GoldPillar", 14, 0.7, 1.3, 9 }, { "RockSmall", 16, 0.8, 1.6, 4, true }, { "Obelisk", 8, 0.5, 0.8, 14 } },
+		72,
+		322,
+		avoid
+	)
 	for i, f in { { -230, 120, 90 }, { 240, 140, -90 } } do
 		prop(folder, "Astrolabe", Kit.at(O.X + f[1], f[2], O.Z + f[3], i * 60), 2.2, { solid = false, attributes = { Float = 4 } })
 	end

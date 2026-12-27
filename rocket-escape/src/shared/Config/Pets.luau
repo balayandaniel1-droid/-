@@ -29,9 +29,30 @@ local List: { Pet } = {
 
 -- { pet, weight in % }
 local Capsules: { Capsule } = {
-	{ id = "Orbit", model = "CapsuleOrbit", name = { en = "Orbit Capsule", ru = "Орбитальная капсула" }, price = 1500, world = "Earth", pets = { { "BabyAlien", 38 }, { "MoonBunny", 34 }, { "SpaceCat", 14 }, { "CometPup", 9 }, { "MiniAstronaut", 4 }, { "StarRobot", 1 } } },
-	{ id = "Crystal", model = "CapsuleCrystal", name = { en = "Crystal Capsule", ru = "Кристальная капсула" }, price = 2500000, world = "Crystal", pets = { { "CometPup", 40 }, { "AsteroidTurtle", 30 }, { "MiniAstronaut", 15 }, { "GalaxyFox", 9 }, { "StarRobot", 4.5 }, { "CrystalAxolotl", 1.5 } } },
-	{ id = "Golden", model = "CapsuleGolden", name = { en = "Golden Capsule", ru = "Золотая капсула" }, price = 2000000000, world = "Golden", pets = { { "GalaxyFox", 45 }, { "StarRobot", 30 }, { "CrystalAxolotl", 12 }, { "SolarPhoenix", 9.4 }, { "CosmicDragon", 3 }, { "NebulaMonster", 0.6 } } },
+	{
+		id = "Orbit",
+		model = "CapsuleOrbit",
+		name = { en = "Orbit Capsule", ru = "Орбитальная капсула" },
+		price = 1500,
+		world = "Earth",
+		pets = { { "BabyAlien", 38 }, { "MoonBunny", 34 }, { "SpaceCat", 14 }, { "CometPup", 9 }, { "MiniAstronaut", 4 }, { "StarRobot", 1 } },
+	},
+	{
+		id = "Crystal",
+		model = "CapsuleCrystal",
+		name = { en = "Crystal Capsule", ru = "Кристальная капсула" },
+		price = 2500000,
+		world = "Crystal",
+		pets = { { "CometPup", 40 }, { "AsteroidTurtle", 30 }, { "MiniAstronaut", 15 }, { "GalaxyFox", 9 }, { "StarRobot", 4.5 }, { "CrystalAxolotl", 1.5 } },
+	},
+	{
+		id = "Golden",
+		model = "CapsuleGolden",
+		name = { en = "Golden Capsule", ru = "Золотая капсула" },
+		price = 2000000000,
+		world = "Golden",
+		pets = { { "GalaxyFox", 45 }, { "StarRobot", 30 }, { "CrystalAxolotl", 12 }, { "SolarPhoenix", 9.4 }, { "CosmicDragon", 3 }, { "NebulaMonster", 0.6 } },
+	},
 }
 
 local ById: { [string]: Pet } = {}

@@ -47,28 +47,37 @@ end
 function Controls.enable()
 	Controls.disable()
 	GuiService.TouchControlsEnabled = false
-	table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
-		if input.UserInputType == Enum.UserInputType.Touch and not processed and not touch then
-			touch = input
-			origin = Vector2.new(input.Position.X, input.Position.Y)
-			drag = Vector2.zero
-		end
-	end))
-	table.insert(connections, UserInputService.InputChanged:Connect(function(input)
-		if input == touch then
-			local delta = Vector2.new(input.Position.X, input.Position.Y) - origin
-			drag = limit(Vector2.new(delta.X, -delta.Y) / DRAG_PIXELS)
-		elseif input.KeyCode == Enum.KeyCode.Thumbstick1 then
-			local value = Vector2.new(input.Position.X, input.Position.Y)
-			stick = if value.Magnitude > DEAD_ZONE then value else Vector2.zero
-		end
-	end))
-	table.insert(connections, UserInputService.InputEnded:Connect(function(input)
-		if input == touch then
-			touch = nil
-			drag = Vector2.zero
-		end
-	end))
+	table.insert(
+		connections,
+		UserInputService.InputBegan:Connect(function(input, processed)
+			if input.UserInputType == Enum.UserInputType.Touch and not processed and not touch then
+				touch = input
+				origin = Vector2.new(input.Position.X, input.Position.Y)
+				drag = Vector2.zero
+			end
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService.InputChanged:Connect(function(input)
+			if input == touch then
+				local delta = Vector2.new(input.Position.X, input.Position.Y) - origin
+				drag = limit(Vector2.new(delta.X, -delta.Y) / DRAG_PIXELS)
+			elseif input.KeyCode == Enum.KeyCode.Thumbstick1 then
+				local value = Vector2.new(input.Position.X, input.Position.Y)
+				stick = if value.Magnitude > DEAD_ZONE then value else Vector2.zero
+			end
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService.InputEnded:Connect(function(input)
+			if input == touch then
+				touch = nil
+				drag = Vector2.zero
+			end
+		end)
+	)
 end
 
 function Controls.disable()

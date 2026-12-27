@@ -123,16 +123,17 @@ local function begin(player: Player, pad: BasePart, world: string, bonus: number
 	player:SetAttribute("Flying", true)
 	root.Anchored = true
 	Router.pushAll("launch", { user = player.UserId, rocket = data.rocket, pad = pad.CFrame, liftoff = liftoff })
-	return true, {
-		seed = flight.seed,
-		options = options,
-		stats = stats,
-		rocket = data.rocket,
-		pad = pad.CFrame,
-		liftoff = liftoff,
-		begin = flight.begin,
-		world = world,
-	}
+	return true,
+		{
+			seed = flight.seed,
+			options = options,
+			stats = stats,
+			rocket = data.rocket,
+			pad = pad.CFrame,
+			liftoff = liftoff,
+			begin = flight.begin,
+			world = world,
+		}
 end
 
 local function restore(player: Player, flight: Flight)

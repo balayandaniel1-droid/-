@@ -72,11 +72,14 @@ if not ok then
 end
 check("launch accepted", ok, err)
 local info = err
-check("second launch refused", (function()
-	Mock.run(0.6)
-	local again, why = Mock.request(ann, "launch")
-	return not again and why == "flying"
-end)())
+check(
+	"second launch refused",
+	(function()
+		Mock.run(0.6)
+		local again, why = Mock.request(ann, "launch")
+		return not again and why == "flying"
+	end)()
+)
 check("anchored in flight", rootOf(ann).Anchored == true)
 check("teleport refused in flight", not (Mock.request(ann, "travel", "Earth")))
 
@@ -228,7 +231,7 @@ for _, world in Worlds.List do
 		check("relic exists " .. world.id .. i, relic ~= nil)
 		rootOf(ann).CFrame = relic.CFrame
 		Mock.run(0.4)
-		if (Mock.request(ann, "relic", world.id .. "_" .. i)) then
+		if Mock.request(ann, "relic", world.id .. "_" .. i) then
 			relicCount += 1
 		end
 	end
@@ -399,7 +402,11 @@ section("events")
 local seenEvents = {}
 local Event = ctx.require(server.Services.EventService)
 local meteors = 0
-for _ = 1, 4 * 90 do
+for _ = 1, 900 do
+	-- The bag may be half empty at the start, so all four can take almost two rounds.
+	if seenEvents.MeteorShower and seenEvents.DoubleCoins and seenEvents.GalaxyPortal and seenEvents.SpaceRace then
+		break
+	end
 	Mock.run(5, 0.5)
 	local id = Mock.services.Workspace:GetAttribute("EventId")
 	if id and not seenEvents[id] then

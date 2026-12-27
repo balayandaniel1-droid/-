@@ -82,14 +82,15 @@ local function refresh()
 	for board in BOARDS do
 		local store = stores[board]
 		local rows = {}
-		local ok = store ~= nil and pcall(function()
-			for _, entry in store:GetSortedAsync(false, TOP):GetCurrentPage() do
-				local userId = tonumber(entry.key)
-				if userId then
-					table.insert(rows, { user = userId, name = nameOf(userId), value = entry.value })
+		local ok = store ~= nil
+			and pcall(function()
+				for _, entry in store:GetSortedAsync(false, TOP):GetCurrentPage() do
+					local userId = tonumber(entry.key)
+					if userId then
+						table.insert(rows, { user = userId, name = nameOf(userId), value = entry.value })
+					end
 				end
-			end
-		end)
+			end)
 		if not ok or #rows == 0 then
 			-- No access or an empty table: rank the players of this server.
 			table.clear(rows)

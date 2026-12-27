@@ -16,7 +16,15 @@ Kit.start()
 local loading = Kit.screen("Loading", 100)
 local cover = Kit.frame({ Name = "Cover", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Ink, Parent = loading })
 Kit.icon("StarterRocket", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.fromOffset(190, 190), Parent = cover }, { spin = true })
-Kit.text("ROCKET ESCAPE", 48, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.4, 110), Size = UDim2.fromOffset(700, 60), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontHeavy, TextColor3 = Theme.White, Parent = cover })
+Kit.text("ROCKET ESCAPE", 48, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = UDim2.new(0.5, 0, 0.4, 110),
+	Size = UDim2.fromOffset(700, 60),
+	TextXAlignment = Enum.TextXAlignment.Center,
+	FontFace = Theme.FontHeavy,
+	TextColor3 = Theme.White,
+	Parent = cover,
+})
 
 State.start()
 while not State.data do

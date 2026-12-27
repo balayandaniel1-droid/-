@@ -29,7 +29,18 @@ end
 
 -- Pills "+100", "+5"
 function Parts.rewards(reward: { [string]: number }, props: { [any]: any }): Frame
-	local row = Kit.frame({ Name = "Rewards", Size = props.size or UDim2.fromOffset(0, 26), AutomaticSize = if props.size then Enum.AutomaticSize.None else Enum.AutomaticSize.X, Position = props.position, AnchorPoint = props.anchor, LayoutOrder = props.order, Parent = props.parent } :: { [any]: any }, { Kit.list(true, 6, props.align) })
+	local row = Kit.frame(
+		{
+			Name = "Rewards",
+			Size = props.size or UDim2.fromOffset(0, 26),
+			AutomaticSize = if props.size then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
+			Position = props.position,
+			AnchorPoint = props.anchor,
+			LayoutOrder = props.order,
+			Parent = props.parent,
+		} :: { [any]: any },
+		{ Kit.list(true, 6, props.align) }
+	)
 	for i, currency in Parts.Order do
 		local amount = reward[currency]
 		if amount and amount > 0 then

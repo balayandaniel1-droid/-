@@ -3,6 +3,8 @@
 local LocalizationService = game:GetService("LocalizationService")
 local Settings = require(script.Parent.Settings)
 local Texts = require(script.Parent.Texts)
+local Format = require(game:GetService("ReplicatedStorage").Shared.Format)
+local State = require(script.Parent.State)
 
 local Locale = {}
 
@@ -19,6 +21,17 @@ function Locale.language(): string
 	end
 	return "en"
 end
+
+local UNITS = {
+	en = { m = "m", km = "km", ms = "m/s", kms = "km/s" },
+	ru = { m = "м", km = "км", ms = "м/с", kms = "км/с" },
+}
+Format.units = UNITS[Locale.language()]
+State.changed:connect(function(fields)
+	if fields.settings then
+		Format.units = UNITS[Locale.language()]
+	end
+end)
 
 -- { en = "...", ru = "..." } -> text
 function Locale.pick(value: any): string

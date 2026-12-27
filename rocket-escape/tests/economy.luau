@@ -48,7 +48,17 @@ local seconds, flights, world = 0, 0, Worlds.List[1]
 local lastBuy = 0
 print(string.format("%-7s %-7s %-28s %-12s %-10s %s", "time", "flights", "event", "distance", "coins/fl", "flight s"))
 local function log(event, state, coins)
-	print(string.format("%-7s %-7d %-28s %-12s %-10s %.0f", string.format("%d:%02d", seconds // 3600, seconds // 60 % 60), flights, event, Format.distance(state.m), Format.number(coins), state.step / 30))
+	print(
+		string.format(
+			"%-7s %-7d %-28s %-12s %-10s %.0f",
+			string.format("%d:%02d", seconds // 3600, seconds // 60 % 60),
+			flights,
+			event,
+			Format.distance(state.m),
+			Format.number(coins),
+			state.step / 30
+		)
+	)
 end
 for i = 1, 4000 do
 	local state = fly(profile, world, i, flights == 0)
@@ -89,7 +99,9 @@ for i = 1, 4000 do
 			profile.coins, profile.upgrades, profile.rocket = 0, {}, Rockets.List[1].id
 			world = Worlds.List[1]
 			for _, w in Worlds.List do
-				if profile.worlds[w.id] then world = w end
+				if profile.worlds[w.id] then
+					world = w
+				end
 			end
 			log("REBIRTH " .. profile.rebirths, state, reward.coins)
 		end
@@ -105,7 +117,9 @@ for i = 1, 4000 do
 				best, bestPrice = u.id, price
 			end
 		end
-		if not best then break end
+		if not best then
+			break
+		end
 		profile.coins -= bestPrice
 		profile.upgrades[best] = (profile.upgrades[best] or 0) + 1
 	end
@@ -114,5 +128,7 @@ for i = 1, 4000 do
 	end
 end
 local up = {}
-for id, l in profile.upgrades do table.insert(up, id .. "=" .. l) end
+for id, l in profile.upgrades do
+	table.insert(up, id .. "=" .. l)
+end
 print("upgrades at the end: " .. table.concat(up, " "))

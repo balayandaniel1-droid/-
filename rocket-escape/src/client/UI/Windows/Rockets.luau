@@ -15,18 +15,34 @@ local Parts = require(Client.UI.Parts)
 local Toast = require(Client.UI.Toast)
 
 local STATS: { { key: string, text: string, share: (number) -> number } } = {
-	{ key = "speed", text = "statSpeed", share = function(v: number)
-		return (math.log10(v) - 1.4) / 3.5 -- 45 .. 76 000 m/s
-	end },
-	{ key = "power", text = "statPower", share = function(v: number)
-		return v / 1.3
-	end },
-	{ key = "fuel", text = "statFuel", share = function(v: number)
-		return v / 30
-	end },
-	{ key = "control", text = "statControl", share = function(v: number)
-		return v / 78
-	end },
+	{
+		key = "speed",
+		text = "statSpeed",
+		share = function(v: number)
+			return (math.log10(v) - 1.4) / 3.5 -- 45 .. 76 000 m/s
+		end,
+	},
+	{
+		key = "power",
+		text = "statPower",
+		share = function(v: number)
+			return v / 1.3
+		end,
+	},
+	{
+		key = "fuel",
+		text = "statFuel",
+		share = function(v: number)
+			return v / 30
+		end,
+	},
+	{
+		key = "control",
+		text = "statControl",
+		share = function(v: number)
+			return v / 78
+		end,
+	},
 }
 
 local function build(parent: Frame, hangar: boolean): () -> ()
@@ -46,21 +62,50 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 		update()
 	end)
 	pick("All")
-	local grid = Kit.scroll({ position = UDim2.fromOffset(0, 42), size = UDim2.new(1, -side - 14, 1, -42), grid = if compact then Vector2.new(150, 150) else Vector2.new(188, 186), gap = 12, parent = parent })
+	local grid = Kit.scroll({
+		position = UDim2.fromOffset(0, 42),
+		size = UDim2.new(1, -side - 14, 1, -42),
+		grid = if compact then Vector2.new(150, 150) else Vector2.new(188, 186),
+		gap = 12,
+		parent = parent,
+	})
 
 	-- Right side: the selected rocket.
-	local panel = Kit.frame({ Name = "Detail", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.new(0, side, 1, 0), BackgroundColor3 = Theme.Card, corner = 16, Parent = parent })
-	local previewHeight = if compact then 92 else 190
-	local preview = Kit.frame({ Name = "Preview", Size = UDim2.new(1, -16, 0, previewHeight), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = Theme.Panel, corner = 12, Parent = panel })
-	local name = Kit.text("", if compact then 18 else 22, { Position = UDim2.fromOffset(12, previewHeight + 12), Size = UDim2.new(1, -24, 0, 26), FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = panel })
-	local about = Kit.text("", 13, { Position = UDim2.fromOffset(12, previewHeight + 36), Size = UDim2.new(1, -24, 0, if compact then 18 else 34), TextWrapped = not compact, TextTruncate = Enum.TextTruncate.AtEnd, TextYAlignment = Enum.TextYAlignment.Top, FontFace = Theme.FontText, TextColor3 = Theme.Muted, Parent = panel })
+	local panel = Kit.frame({
+		Name = "Detail",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromScale(1, 0),
+		Size = UDim2.new(0, side, 1, 0),
+		BackgroundColor3 = Theme.Card,
+		corner = 16,
+		Parent = parent,
+	})
+	local previewHeight = if compact then 92 else 156
+	local preview =
+		Kit.frame({ Name = "Preview", Size = UDim2.new(1, -16, 0, previewHeight), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = Theme.Panel, corner = 12, Parent = panel })
+	local name = Kit.text(
+		"",
+		if compact then 18 else 22,
+		{ Position = UDim2.fromOffset(12, previewHeight + 12), Size = UDim2.new(1, -24, 0, 26), FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = panel }
+	)
+	local about = Kit.text("", 13, {
+		Position = UDim2.fromOffset(12, previewHeight + 36),
+		Size = UDim2.new(1, -24, 0, if compact then 18 else 34),
+		TextWrapped = not compact,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		FontFace = Theme.FontText,
+		TextColor3 = Theme.Muted,
+		Parent = panel,
+	})
 	local bars = {}
 	local top = previewHeight + (if compact then 58 else 76)
-	local step = if compact then 22 else 34
+	local step = if compact then 22 else 32
 	for i, stat in STATS do
 		local y = top + (i - 1) * step
 		Kit.text(Locale.t(stat.text), 13, { Position = UDim2.fromOffset(12, y), Size = UDim2.new(0.5, 0, 0, 16), Parent = panel })
-		local value = Kit.text("", 13, { Position = UDim2.new(0.4, 0, 0, y), Size = UDim2.new(0.6, -12, 0, 16), TextXAlignment = Enum.TextXAlignment.Right, RichText = true, Parent = panel })
+		local value =
+			Kit.text("", 13, { Position = UDim2.new(0.4, 0, 0, y), Size = UDim2.new(0.6, -12, 0, 16), TextXAlignment = Enum.TextXAlignment.Right, RichText = true, Parent = panel })
 		local _, set = Kit.bar({ position = UDim2.fromOffset(12, y + (if compact then 15 else 18)), size = UDim2.new(1, -24, 0, if compact then 5 else 9), parent = panel })
 		bars[i] = { value = value, set = set }
 	end
@@ -110,7 +155,10 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 		about.Text = Locale.pick(rocket.desc)
 		for i, stat in STATS do
 			local mine, own = (rocket :: any)[stat.key], (current :: any)[stat.key]
-			local text = if stat.key == "speed" then Format.speed(mine) elseif stat.key == "fuel" then `{mine} {Locale.t("sec")}` else tostring(math.floor(mine * (if stat.key == "power" then 100 else 1)))
+			local text = if stat.key == "speed"
+				then Format.speed(mine)
+				elseif stat.key == "fuel" then `{mine} {Locale.t("sec")}`
+				else tostring(math.floor(mine * (if stat.key == "power" then 100 else 1)))
 			if rocket.id ~= current.id and mine ~= own then
 				local better = mine > own
 				text ..= `  <font color="#{if better then "1E9E45" else "D9332F"}">{if better then "+" else "−"}{Format.number(math.abs(mine / own - 1) * 100)}%</font>`
@@ -136,8 +184,18 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 		local picture = Kit.frame({ Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 6), Parent = card })
 		local icon: ViewportFrame? = nil
 		local locked: boolean? = nil
-		local title = Kit.text(rocket.name, 16, { Position = UDim2.new(0, 6, 1, -52), Size = UDim2.new(1, -12, 0, 20), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Theme.FontHeavy, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card })
-		local foot = Kit.frame({ Position = UDim2.new(0, 8, 1, -31), Size = UDim2.new(1, -16, 0, 24), corner = 8, BackgroundColor3 = color, Parent = card }, { Kit.list(true, 4, "Center") })
+		local title = Kit.text(rocket.name, 16, {
+			Position = UDim2.new(0, 6, 1, -52),
+			Size = UDim2.new(1, -12, 0, 20),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = Theme.FontHeavy,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Parent = card,
+		})
+		local foot = Kit.frame(
+			{ Position = UDim2.new(0, 8, 1, -31), Size = UDim2.new(1, -16, 0, 24), corner = 8, BackgroundColor3 = color, Parent = card },
+			{ Kit.list(true, 4, "Center") }
+		)
 		local footIcon: ViewportFrame? = nil
 		local footText = Kit.text("", 15, { Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = Theme.White, LayoutOrder = 2, Parent = foot })
 		local footKind = ""
@@ -169,11 +227,21 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 						footIcon = nil
 					end
 					if kind == "price" or kind == "lock" then
-						footIcon = Kit.icon(if kind == "lock" then "IconLock" else Parts.priceIcon(rocket.currency), { Size = UDim2.fromOffset(20, 20), LayoutOrder = 1, Parent = foot })
+						footIcon =
+							Kit.icon(if kind == "lock" then "IconLock" else Parts.priceIcon(rocket.currency), { Size = UDim2.fromOffset(20, 20), LayoutOrder = 1, Parent = foot })
 					end
 				end
-				footText.Text = if kind == "on" then Locale.t("equipped") elseif kind == "own" then Locale.t("owned") elseif kind == "lock" then Locale.t("rebirthShort", rocket.rebirth) else Format.number(rocket.price)
-				foot.BackgroundColor3 = if kind == "on" then Theme.Blue elseif kind == "own" then Theme.Muted elseif kind == "lock" then Theme.Ink elseif Parts.canPay(rocket.currency, rocket.price) then Theme.Green else Theme.Grey
+				footText.Text = if kind == "on"
+					then Locale.t("equipped")
+					elseif kind == "own" then Locale.t("owned")
+					elseif kind == "lock" then Locale.t("rebirthShort", rocket.rebirth)
+					else Format.number(rocket.price)
+				foot.BackgroundColor3 = if kind == "on"
+					then Theme.Blue
+					elseif kind == "own" then Theme.Muted
+					elseif kind == "lock" then Theme.Ink
+					elseif Parts.canPay(rocket.currency, rocket.price) then Theme.Green
+					else Theme.Grey
 				card.Visible = (filter == "All" or filter == rocket.rarity) and (not hangar or owned)
 				mark(selected == rocket.id)
 			end,
@@ -206,11 +274,19 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 end
 
 Kit.window("Rockets", "winRockets", "StarterRocket", Theme.Blue, {
-	{ id = "Shop", title = "tabShop", build = function(parent)
-		return build(parent, false)
-	end },
-	{ id = "Hangar", title = "tabHangar", build = function(parent)
-		return build(parent, true)
-	end },
+	{
+		id = "Shop",
+		title = "tabShop",
+		build = function(parent)
+			return build(parent, false)
+		end,
+	},
+	{
+		id = "Hangar",
+		title = "tabHangar",
+		build = function(parent)
+			return build(parent, true)
+		end,
+	},
 })
 return true

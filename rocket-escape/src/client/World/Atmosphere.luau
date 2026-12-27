@@ -29,13 +29,33 @@ local bloom = child("BloomEffect", Lighting) :: BloomEffect
 local clouds: Clouds? = nil
 
 type Look = {
-	clock: number, ambient: Color3, outdoor: Color3, brightness: number, haze: number, density: number,
-	color: Color3, decay: Color3, stars: number, clouds: number, sun: Color3, saturation: number,
+	clock: number,
+	ambient: Color3,
+	outdoor: Color3,
+	brightness: number,
+	haze: number,
+	density: number,
+	color: Color3,
+	decay: Color3,
+	stars: number,
+	clouds: number,
+	sun: Color3,
+	saturation: number,
 }
 
 local SPACE: Look = {
-	clock = 0, ambient = Color3.fromHex("6A72A8"), outdoor = Color3.fromHex("7A84C0"), brightness = 2.2, haze = 0, density = 0,
-	color = Color3.fromHex("20284A"), decay = Color3.fromHex("10142A"), stars = 5000, clouds = 0, sun = Color3.fromHex("E8EEFF"), saturation = 0.15,
+	clock = 0,
+	ambient = Color3.fromHex("6A72A8"),
+	outdoor = Color3.fromHex("7A84C0"),
+	brightness = 2.2,
+	haze = 0,
+	density = 0,
+	color = Color3.fromHex("20284A"),
+	decay = Color3.fromHex("10142A"),
+	stars = 5000,
+	clouds = 0,
+	sun = Color3.fromHex("E8EEFF"),
+	saturation = 0.15,
 }
 local GALAXY: Look = table.clone(SPACE)
 GALAXY.ambient = Color3.fromHex("8A62C8")

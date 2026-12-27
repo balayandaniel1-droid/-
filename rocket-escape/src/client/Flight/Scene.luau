@@ -93,7 +93,11 @@ function Scene.scenery(self: any)
 	local rng = self.rng :: Random
 	local low = Settings.low()
 	local function put(name: string, s: number, x: number, y: number, scale: number)
-		Models.create(name, CFrame.new(Scene.point(s, x, y)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), { scale = scale, parent = self.folder, shadow = false })
+		Models.create(
+			name,
+			CFrame.new(Scene.point(s, x, y)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)),
+			{ scale = scale, parent = self.folder, shadow = false }
+		)
 	end
 	local function aside(near: number, far: number): (number, number)
 		local angle, distance = rng:NextNumber(0, math.pi * 2), rng:NextNumber(near, far)

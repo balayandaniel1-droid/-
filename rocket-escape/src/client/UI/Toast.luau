@@ -30,7 +30,16 @@ function Toast.show(text: string, color: Color3?, icon: string?)
 	if #shown >= 3 then
 		shown[1]:Destroy()
 	end
-	local frame = Kit.frame({ Name = "Toast", Size = UDim2.fromOffset(0, 44), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = color or Theme.Ink, corner = 14, padding = { 16, 0 }, LayoutOrder = count, Parent = parent }, { Kit.list(true, 8) })
+	local frame = Kit.frame({
+		Name = "Toast",
+		Size = UDim2.fromOffset(0, 44),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = color or Theme.Ink,
+		corner = 14,
+		padding = { 16, 0 },
+		LayoutOrder = count,
+		Parent = parent,
+	}, { Kit.list(true, 8) })
 	if icon then
 		Kit.icon(icon, { Size = UDim2.fromOffset(36, 36), LayoutOrder = 1, Parent = frame })
 	end
@@ -60,7 +69,10 @@ end
 
 function Toast.start()
 	local root = Kit.screen("Toasts", 60)
-	local holder = Kit.frame({ Name = "List", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(500, 200), Parent = root }, { Kit.list(false, 8, "Center") })
+	local holder = Kit.frame(
+		{ Name = "List", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(500, 200), Parent = root },
+		{ Kit.list(false, 8, "Center") }
+	)
 	list = holder
 	local lastError, lastAt = "", 0
 	State.failed:connect(function(key)

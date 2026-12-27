@@ -88,8 +88,8 @@ end
 -- outline: thickness of a dark outline around the letters
 function Kit.text(text: string, size: number, props: Props?): TextLabel
 	local settings: Props = props or {}
-	local outline = settings.outline
-	settings.outline = nil
+	local outline, corner = settings.outline, settings.corner
+	settings.outline, settings.corner = nil, nil
 	local label = new("TextLabel", {
 		BackgroundTransparency = 1,
 		FontFace = Theme.Font,
@@ -101,6 +101,9 @@ function Kit.text(text: string, size: number, props: Props?): TextLabel
 	})
 	for name, value in settings do
 		label[name] = value
+	end
+	if corner then
+		new("UICorner", { CornerRadius = UDim.new(0, corner), Parent = label })
 	end
 	if outline then
 		new("UIStroke", { Color = Theme.Ink, Thickness = outline, LineJoinMode = Enum.LineJoinMode.Round, Parent = label })
@@ -198,7 +201,8 @@ function Kit.button(props: Props): Button
 		AnchorPoint = props.anchor or Vector2.zero,
 		LayoutOrder = props.order or 0,
 	})
-	local base = Kit.frame({ Name = "Lip", Size = UDim2.new(1, 0, 1, -lip), Position = UDim2.fromOffset(0, lip), corner = 11, BackgroundColor3 = Kit.darker(color), Parent = holder })
+	local base =
+		Kit.frame({ Name = "Lip", Size = UDim2.new(1, 0, 1, -lip), Position = UDim2.fromOffset(0, lip), corner = 11, BackgroundColor3 = Kit.darker(color), Parent = holder })
 	local face = new("TextButton", {
 		Name = "Face",
 		Size = UDim2.new(1, 0, 1, -lip),
@@ -302,10 +306,41 @@ function Kit.tile(props: Props): (Frame, (count: number) -> ())
 	local size = props.size or 66
 	local color = props.color or Theme.Blue
 	local holder = Kit.frame({ Name = props.name or "Tile", Size = UDim2.fromOffset(size, size + 15), LayoutOrder = props.order or 0, Parent = props.parent })
-	local face = new("TextButton", { Name = "Face", Size = UDim2.fromOffset(size, size), BackgroundColor3 = color, AutoButtonColor = false, Text = "", corner = 16, stroke = { Theme.White, 3 }, Parent = holder })
+	local face = new("TextButton", {
+		Name = "Face",
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = color,
+		AutoButtonColor = false,
+		Text = "",
+		corner = 16,
+		stroke = { Theme.White, 3 },
+		Parent = holder,
+	})
 	Kit.icon(props.icon, { Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.5, 0.47), AnchorPoint = Vector2.new(0.5, 0.5), Parent = face })
-	Kit.text(props.text, 14, { Position = UDim2.new(0.5, 0, 0, size - 9), AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(size + 24, 20), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.White, FontFace = Theme.FontHeavy, outline = 2, ZIndex = 3, Parent = holder })
-	local badge = Kit.text("", 13, { Name = "Badge", Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -13, 0, -9), BackgroundTransparency = 0, BackgroundColor3 = Theme.Red, TextColor3 = Theme.White, TextXAlignment = Enum.TextXAlignment.Center, corner = nil, Visible = false, ZIndex = 4, Parent = holder })
+	Kit.text(props.text, if size < 60 then 12 else 14, {
+		Position = UDim2.new(0.5, 0, 0, size - 9),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(size + 24, 20),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = Theme.White,
+		FontFace = Theme.FontHeavy,
+		outline = 2,
+		ZIndex = 3,
+		Parent = holder,
+	})
+	local badge = Kit.text("", 13, {
+		Name = "Badge",
+		Size = UDim2.fromOffset(22, 22),
+		Position = UDim2.new(1, -13, 0, -9),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Theme.Red,
+		TextColor3 = Theme.White,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		corner = nil,
+		Visible = false,
+		ZIndex = 4,
+		Parent = holder,
+	})
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = badge })
 	local scale = new("UIScale", { Parent = face })
 	face.MouseEnter:Connect(function()
@@ -320,22 +355,37 @@ function Kit.tile(props: Props): (Frame, (count: number) -> ())
 		props.onClick()
 	end)
 	local shown = 0
-	return holder, function(count: number)
-		badge.Visible = count > 0
-		badge.Text = if count > 9 then "9+" else tostring(count)
-		if count > shown then
-			Kit.pop(badge, 1.5)
+	return holder,
+		function(count: number)
+			badge.Visible = count > 0
+			badge.Text = if count > 9 then "9+" else tostring(count)
+			if count > shown then
+				Kit.pop(badge, 1.5)
+			end
+			shown = count
 		end
-		shown = count
-	end
 end
 
 ---------------------------------------------------------------- small parts
 -- Returns the frame and a setter(share 0..1, text).
 function Kit.bar(props: Props): (Frame, (share: number, text: string?) -> ())
-	local frame = Kit.frame({ Name = "Bar", Size = props.size or UDim2.new(1, 0, 0, 16), Position = props.position, AnchorPoint = props.anchor, LayoutOrder = props.order, BackgroundColor3 = props.back or Theme.Line, corner = 8, ClipsDescendants = true, Parent = props.parent } :: Props)
+	local frame = Kit.frame({
+		Name = "Bar",
+		Size = props.size or UDim2.new(1, 0, 0, 16),
+		Position = props.position,
+		AnchorPoint = props.anchor,
+		LayoutOrder = props.order,
+		BackgroundColor3 = props.back or Theme.Line,
+		corner = 8,
+		ClipsDescendants = true,
+		Parent = props.parent,
+	} :: Props)
 	local fill = Kit.frame({ Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = props.color or Theme.Green, corner = 8, Parent = frame })
-	local label = Kit.text("", props.textSize or 12, { Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.White, outline = 1.5, ZIndex = 2, Parent = frame })
+	local label = Kit.text(
+		"",
+		props.textSize or 12,
+		{ Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = Theme.White, outline = 1.5, ZIndex = 2, Parent = frame }
+	)
 	return frame, function(share: number, text: string?)
 		Kit.tween(fill, 0.25, { Size = UDim2.fromScale(math.clamp(share, 0, 1), 1) })
 		label.Text = text or ""
@@ -357,7 +407,11 @@ function Kit.pill(icon: string, text: string, props: Props?): (Frame, TextLabel)
 		Parent = settings.parent,
 	}, { Kit.list(true, 4) })
 	Kit.icon(icon, { Size = UDim2.fromOffset(height - 4, height - 4), LayoutOrder = 1, Parent = frame })
-	local label = Kit.text(text, math.floor(height * 0.6), { Size = UDim2.fromOffset(0, height), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = settings.textColor or Theme.White, LayoutOrder = 2, Parent = frame })
+	local label = Kit.text(
+		text,
+		math.floor(height * 0.6),
+		{ Size = UDim2.fromOffset(0, height), AutomaticSize = Enum.AutomaticSize.X, TextColor3 = settings.textColor or Theme.White, LayoutOrder = 2, Parent = frame }
+	)
 	return frame, label
 end
 
@@ -395,7 +449,15 @@ end
 -- Row of small round chips; returns a function that selects one.
 export type Chip = { id: string, text: string, color: Color3? }
 function Kit.chips(list: { Chip }, props: Props, onPick: (string) -> ()): (GuiObject, (string) -> ())
-	local row = Kit.scroll({ name = "Chips", horizontal = true, size = props.size or UDim2.new(1, 0, 0, 36), position = props.position, gap = 6, padding = { 2, 2 }, parent = props.parent })
+	local row = Kit.scroll({
+		name = "Chips",
+		horizontal = true,
+		size = props.size or UDim2.new(1, 0, 0, 36),
+		position = props.position,
+		gap = 6,
+		padding = { 2, 2 },
+		parent = props.parent,
+	})
 	local buttons: { [string]: { any } } = {}
 	local function select(id: string)
 		for key, entry in buttons do
@@ -463,7 +525,10 @@ function Kit.layout()
 		return
 	end
 	local compact = size.Y < 500
-	local wanted = if compact then math.min(size.Y / 430, size.X / 780) elseif size.Y < 900 then math.min(size.Y / 760, size.X / 1180) else math.min(size.Y / 860, size.X / 1180, 1.8)
+	local wanted = if compact
+		then math.min(size.Y / 430, size.X / 780)
+		elseif size.Y < 900 then math.min(size.Y / 760, size.X / 1180)
+		else math.min(size.Y / 860, size.X / 1180, 1.8)
 	Kit.compact = compact
 	Kit.scale = math.max(wanted, 0.45)
 	Kit.width = size.X / Kit.scale
@@ -487,8 +552,17 @@ end
 ---------------------------------------------------------------- windows
 export type Tab = { id: string, title: string, build: (parent: Frame) -> () -> () }
 type Window = {
-	name: string, title: string, icon: string, color: Color3, tabs: { Tab }, width: number, height: number,
-	frame: Frame?, tab: string?, pages: { [string]: { frame: Frame, update: () -> () } }, select: ((string) -> ())?,
+	name: string,
+	title: string,
+	icon: string,
+	color: Color3,
+	tabs: { Tab },
+	width: number,
+	height: number,
+	frame: Frame?,
+	tab: string?,
+	pages: { [string]: { frame: Frame, update: () -> () } },
+	select: ((string) -> ())?,
 }
 local windows: { [string]: Window } = {}
 local opened: string? = nil
@@ -497,7 +571,8 @@ local shade: TextButton? = nil
 Kit.windowChanged = Signal.new() -- name or nil
 
 function Kit.window(name: string, title: string, icon: string, color: Color3, tabs: { Tab }, width: number?, height: number?)
-	windows[name] = { name = name, title = title, icon = icon, color = color, tabs = tabs, width = width or 940, height = height or 580, frame = nil, tab = nil, pages = {}, select = nil }
+	windows[name] =
+		{ name = name, title = title, icon = icon, color = color, tabs = tabs, width = width or 940, height = height or 580, frame = nil, tab = nil, pages = {}, select = nil }
 end
 
 function Kit.openWindow(): string?
@@ -533,8 +608,31 @@ local function create(window: Window, parent: Frame)
 	local header = Kit.frame({ Name = "Header", Size = UDim2.new(1, 0, 0, head), BackgroundColor3 = window.color, corner = 18, Parent = frame })
 	Kit.frame({ Name = "Square", Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -20), BackgroundColor3 = window.color, Parent = header })
 	Kit.icon(window.icon, { Size = UDim2.fromOffset(head + 6, head + 6), Position = UDim2.fromOffset(12, -8), ZIndex = 2, Parent = header })
-	Kit.text(Locale.t(window.title), if compact then 24 else 30, { Name = "Title", Position = UDim2.fromOffset(head + 26, 0), Size = UDim2.new(1, -150, 1, 0), FontFace = Theme.FontHeavy, TextColor3 = Theme.White, outline = 2.5, ZIndex = 2, Parent = header })
-	local close = new("TextButton", { Name = "Close", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(head - 12, head - 12), BackgroundColor3 = Theme.Red, AutoButtonColor = false, FontFace = Theme.FontHeavy, Text = "X", TextSize = if compact then 20 else 26, TextColor3 = Theme.White, corner = 12, ZIndex = 2, Parent = header })
+	Kit.text(Locale.t(window.title), if compact then 24 else 30, {
+		Name = "Title",
+		Position = UDim2.fromOffset(head + 26, 0),
+		Size = UDim2.new(1, -150, 1, 0),
+		FontFace = Theme.FontHeavy,
+		TextColor3 = Theme.White,
+		outline = 2.5,
+		ZIndex = 2,
+		Parent = header,
+	})
+	local close = new("TextButton", {
+		Name = "Close",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(head - 12, head - 12),
+		BackgroundColor3 = Theme.Red,
+		AutoButtonColor = false,
+		FontFace = Theme.FontHeavy,
+		Text = "X",
+		TextSize = if compact then 20 else 26,
+		TextColor3 = Theme.White,
+		corner = 12,
+		ZIndex = 2,
+		Parent = header,
+	})
 	close.Activated:Connect(function()
 		Kit.close()
 	end)
@@ -546,7 +644,19 @@ local function create(window: Window, parent: Frame)
 	if many then
 		local row = Kit.frame({ Name = "Tabs", Position = UDim2.fromOffset(14, top), Size = UDim2.new(1, -28, 0, tabHeight), Parent = frame }, { Kit.list(true, 8) })
 		for i, tab in window.tabs do
-			local button = new("TextButton", { Name = tab.id, Size = UDim2.new(1 / #window.tabs, -8 + 8 / #window.tabs, 1, 0), AutoButtonColor = false, FontFace = Theme.FontHeavy, Text = Locale.t(tab.title), TextSize = if compact then 16 else 18, BackgroundColor3 = Theme.Card, TextColor3 = Theme.Ink, LayoutOrder = i, corner = 11, Parent = row })
+			local button = new("TextButton", {
+				Name = tab.id,
+				Size = UDim2.new(1 / #window.tabs, -8 + 8 / #window.tabs, 1, 0),
+				AutoButtonColor = false,
+				FontFace = Theme.FontHeavy,
+				Text = Locale.t(tab.title),
+				TextSize = if compact then 16 else 18,
+				BackgroundColor3 = Theme.Card,
+				TextColor3 = Theme.Ink,
+				LayoutOrder = i,
+				corner = 11,
+				Parent = row,
+			})
 			buttons[tab.id] = button
 			button.Activated:Connect(function()
 				Sound.play("click")
@@ -612,8 +722,11 @@ function Kit.open(name: string, tab: string?)
 	end
 	if not layer then
 		layer = Kit.screen("Windows", 20)
-		shade = new("TextButton", { Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.55, AutoButtonColor = false, Text = "", Parent = layer })
-		;(shade :: TextButton).Activated:Connect(function()
+		shade = new(
+			"TextButton",
+			{ Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Theme.Ink, BackgroundTransparency = 0.55, AutoButtonColor = false, Text = "", Parent = layer }
+		);
+		(shade :: TextButton).Activated:Connect(function()
 			Kit.close()
 		end)
 	end

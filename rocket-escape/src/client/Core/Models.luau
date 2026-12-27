@@ -44,11 +44,8 @@ local function build(text: string, size: Vector3): MeshPart?
 	local ids: { number }, normals: { number } = table.create(vertices) :: any, table.create(vertices) :: any
 	for i = 0, vertices - 1 do
 		local at = 4 + i * 9
-		ids[i + 1] = mesh:AddVertex(Vector3.new(
-			buffer.readi16(data, at) / 65534 * size.X,
-			buffer.readi16(data, at + 2) / 65534 * size.Y,
-			buffer.readi16(data, at + 4) / 65534 * size.Z
-		))
+		ids[i + 1] =
+			mesh:AddVertex(Vector3.new(buffer.readi16(data, at) / 65534 * size.X, buffer.readi16(data, at + 2) / 65534 * size.Y, buffer.readi16(data, at + 4) / 65534 * size.Z))
 		normals[i + 1] = mesh:AddNormal(Vector3.new(buffer.readi8(data, at + 6), buffer.readi8(data, at + 7), buffer.readi8(data, at + 8)).Unit)
 	end
 	local base = 4 + vertices * 9

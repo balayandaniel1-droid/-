@@ -58,9 +58,7 @@ function Stats.upgradeFactor(profile: any, id: string): number
 end
 
 function Stats.coinMultiplier(profile: any): number
-	return (1 + Stats.upgradeFactor(profile, "coins"))
-		* (1 + petSum(profile, "coins") + sum(profile, "coins"))
-		* (1 + profile.rebirths * Rebirth.COIN_BONUS)
+	return (1 + Stats.upgradeFactor(profile, "coins")) * (1 + petSum(profile, "coins") + sum(profile, "coins")) * (1 + profile.rebirths * Rebirth.COIN_BONUS)
 end
 
 function Stats.petSlots(profile: any): number

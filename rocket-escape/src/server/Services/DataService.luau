@@ -179,7 +179,9 @@ local function join(player: Player)
 			warn("[Data] DataStore is unavailable in Studio, progress will not be saved")
 		else
 			-- Never let anybody play on an empty profile that could overwrite the real one.
-			player:Kick("Не удалось загрузить сохранение. Зайди ещё раз через минуту. / Could not load your save, please rejoin in a minute.")
+			player:Kick(
+				"Не удалось загрузить сохранение. Зайди ещё раз через минуту. / Could not load your save, please rejoin in a minute."
+			)
 			return
 		end
 	end

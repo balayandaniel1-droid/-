@@ -4,7 +4,7 @@ local luau = require("@lune/luau")
 local roblox = require("@lune/roblox")
 local process = require("@lune/process")
 
-local Loader = {}
+local Loader = { meshes = false } -- meshes = true: read the geometry too
 Loader.root = (process.env.RE_ROOT or process.cwd) :: string
 if string.sub(Loader.root, -1) ~= "/" then
 	Loader.root ..= "/"
@@ -56,7 +56,7 @@ function Loader.tree(path: string, name: string, parent: any?): any
 			local base = string.gsub(string.gsub(string.gsub(entry, "%.luau$", ""), "%.server$", ""), "%.client$", "")
 			local node = newNode(base, full, false, root)
 			-- Read now: Lune's file functions yield, which must not happen inside the simulated game.
-			if not string.find(full, "MeshData") then
+			if Loader.meshes or not string.find(full, "MeshData") then
 				rawset(node, "_source", fs.readFile(Loader.root .. full))
 			end
 			root._children[base] = node
@@ -68,11 +68,21 @@ end
 function Loader.context(globals: { [string]: any }?)
 	local cache = {}
 	local env = {
-		Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = roblox.CFrame, Color3 = roblox.Color3,
-		UDim2 = roblox.UDim2, UDim = roblox.UDim, Enum = roblox.Enum, NumberRange = roblox.NumberRange,
-		NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
-		ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
-		Rect = roblox.Rect, Font = roblox.Font, PhysicalProperties = roblox.PhysicalProperties,
+		Vector3 = roblox.Vector3,
+		Vector2 = roblox.Vector2,
+		CFrame = roblox.CFrame,
+		Color3 = roblox.Color3,
+		UDim2 = roblox.UDim2,
+		UDim = roblox.UDim,
+		Enum = roblox.Enum,
+		NumberRange = roblox.NumberRange,
+		NumberSequence = roblox.NumberSequence,
+		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+		ColorSequence = roblox.ColorSequence,
+		ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
+		Rect = roblox.Rect,
+		Font = roblox.Font,
+		PhysicalProperties = roblox.PhysicalProperties,
 	}
 	-- Deterministic stand-in for Roblox's Random (same interface, different generator).
 	env.Random = {

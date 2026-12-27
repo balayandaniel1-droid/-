@@ -22,13 +22,30 @@ local function build(parent: Frame): () -> ()
 			Settings.set(key, math.clamp(math.floor(((Settings.get(key) or 0) + delta) * 10 + 0.5) / 10, 0, 1))
 		end
 		local size = height - 14
-		Kit.button({ text = "−", textSize = 24, anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -268, 0.5, 0), size = UDim2.fromOffset(46, size), parent = frame, onClick = function()
-			change(-0.1)
-		end })
-		local _, set = Kit.bar({ anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -62, 0.5, 0), size = UDim2.fromOffset(198, 22), color = Theme.Blue, textSize = 14, parent = frame })
-		Kit.button({ text = "+", textSize = 24, anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -8, 0.5, 0), size = UDim2.fromOffset(46, size), parent = frame, onClick = function()
-			change(0.1)
-		end })
+		Kit.button({
+			text = "−",
+			textSize = 24,
+			anchor = Vector2.new(1, 0.5),
+			position = UDim2.new(1, -268, 0.5, 0),
+			size = UDim2.fromOffset(46, size),
+			parent = frame,
+			onClick = function()
+				change(-0.1)
+			end,
+		})
+		local _, set =
+			Kit.bar({ anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -62, 0.5, 0), size = UDim2.fromOffset(198, 22), color = Theme.Blue, textSize = 14, parent = frame })
+		Kit.button({
+			text = "+",
+			textSize = 24,
+			anchor = Vector2.new(1, 0.5),
+			position = UDim2.new(1, -8, 0.5, 0),
+			size = UDim2.fromOffset(46, size),
+			parent = frame,
+			onClick = function()
+				change(0.1)
+			end,
+		})
 		table.insert(updates, function()
 			local value = Settings.get(key) or 0
 			set(value, `{math.floor(value * 100 + 0.5)}%`)
@@ -36,11 +53,21 @@ local function build(parent: Frame): () -> ()
 	end
 	local function choice(order: number, key: string, options: { { value: any, text: string } })
 		local frame = row(order, key)
-		local holder = Kit.frame({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.new(0.5, 0, 1, -12), Parent = frame }, { Kit.list(true, 6, "Right") })
+		local holder = Kit.frame(
+			{ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.new(0.5, 0, 1, -12), Parent = frame },
+			{ Kit.list(true, 6, "Right") }
+		)
 		for i, option in options do
-			local button = Kit.button({ text = Locale.t(option.text), textSize = if compact then 14 else 16, size = UDim2.new(1 / 3, -6, 1, 0), order = i, parent = holder, onClick = function()
-				Settings.set(key, option.value)
-			end })
+			local button = Kit.button({
+				text = Locale.t(option.text),
+				textSize = if compact then 14 else 16,
+				size = UDim2.new(1 / 3, -6, 1, 0),
+				order = i,
+				parent = holder,
+				onClick = function()
+					Settings.set(key, option.value)
+				end,
+			})
 			table.insert(updates, function()
 				button:set({ color = if Settings.get(key) == option.value then Theme.Blue else Theme.Grey })
 			end)

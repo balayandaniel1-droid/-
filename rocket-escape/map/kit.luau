@@ -45,7 +45,15 @@ function Kit.part(parent, size, cframe, hex, options)
 	p.Parent = parent
 	if (options.transparency or 0) < 1 then
 		local c = { cframe:GetComponents() }
-		table.insert(Kit.dump, { k = "part", shape = options.shape or "Block", size = { size.X, size.Y, size.Z }, cf = c, color = p.Color:ToHex(), mat = options.material or "SmoothPlastic", tr = options.transparency or 0 })
+		table.insert(Kit.dump, {
+			k = "part",
+			shape = options.shape or "Block",
+			size = { size.X, size.Y, size.Z },
+			cf = c,
+			color = p.Color:ToHex(),
+			mat = options.material or "SmoothPlastic",
+			tr = options.transparency or 0,
+		})
 	end
 	return p
 end

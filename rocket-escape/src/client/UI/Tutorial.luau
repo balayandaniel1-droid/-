@@ -99,19 +99,52 @@ local function show(id: string?)
 	end
 	local compact = Kit.compact
 	local width = if compact then 430 else 560
-	local frame = Kit.frame({ Name = "Tutorial", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, if compact then -72 else -112), Size = UDim2.fromOffset(width, if compact then 72 else 96), BackgroundColor3 = Theme.White, corner = 18, stroke = { Theme.Blue, 4 }, Parent = parent })
+	local frame = Kit.frame({
+		Name = "Tutorial",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, if compact then -72 else -112),
+		Size = UDim2.fromOffset(width, if compact then 72 else 96),
+		BackgroundColor3 = Theme.White,
+		corner = 18,
+		stroke = { Theme.Blue, 4 },
+		Parent = parent,
+	})
 	box = frame
 	local size = if compact then 62 else 86
 	Kit.icon(info.icon, { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(6, 5), Parent = frame })
 	local right = if info.nextButton then (if compact then 104 else 130) else 44
-	Kit.text(Locale.t(info.text, player.DisplayName), if compact then 14 else 18, { Position = UDim2.fromOffset(size + 14, 0), Size = UDim2.new(1, -size - 24 - right, 1, 0), TextWrapped = true, Parent = frame })
+	Kit.text(
+		Locale.t(info.text, player.DisplayName),
+		if compact then 14 else 18,
+		{ Position = UDim2.fromOffset(size + 14, 0), Size = UDim2.new(1, -size - 24 - right, 1, 0), TextWrapped = true, Parent = frame }
+	)
 	if info.nextButton then
-		Kit.button({ text = Locale.t("next"), color = Theme.Blue, textSize = if compact then 15 else 19, anchor = Vector2.new(1, 0.5), position = UDim2.new(1, -10, 0.5, 0), size = UDim2.fromOffset(right - 14, if compact then 42 else 52), parent = frame, onClick = function()
-			seen[id] = true
-			update()
-		end })
+		Kit.button({
+			text = Locale.t("next"),
+			color = Theme.Blue,
+			textSize = if compact then 15 else 19,
+			anchor = Vector2.new(1, 0.5),
+			position = UDim2.new(1, -10, 0.5, 0),
+			size = UDim2.fromOffset(right - 14, if compact then 42 else 52),
+			parent = frame,
+			onClick = function()
+				seen[id] = true
+				update()
+			end,
+		})
 	else
-		local skip = Kit.new("TextButton", { Text = "X", FontFace = Theme.FontHeavy, TextSize = 16, TextColor3 = Theme.Muted, BackgroundColor3 = Theme.Panel, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(28, 28), corner = 14, Parent = frame })
+		local skip = Kit.new("TextButton", {
+			Text = "X",
+			FontFace = Theme.FontHeavy,
+			TextSize = 16,
+			TextColor3 = Theme.Muted,
+			BackgroundColor3 = Theme.Panel,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -8, 0, 8),
+			Size = UDim2.fromOffset(28, 28),
+			corner = 14,
+			Parent = frame,
+		})
 		skip.Activated:Connect(function()
 			seen[id] = true
 			update()

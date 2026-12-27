@@ -12,15 +12,21 @@ local PetFollow = {}
 -- y: height above the ground, move(t, speed) -> extra offset and tilt
 type Motion = { y: number, move: (number, number) -> CFrame }
 local function hop(height: number, rate: number): Motion
-	return { y = 0, move = function(t, speed)
-		local beat = math.abs(math.sin(t * rate)) * height * math.clamp(speed / 12, 0.12, 1)
-		return CFrame.new(0, beat, 0) * CFrame.Angles(math.cos(t * rate * 2) * 0.12 * math.min(speed / 12, 1), 0, 0)
-	end }
+	return {
+		y = 0,
+		move = function(t, speed)
+			local beat = math.abs(math.sin(t * rate)) * height * math.clamp(speed / 12, 0.12, 1)
+			return CFrame.new(0, beat, 0) * CFrame.Angles(math.cos(t * rate * 2) * 0.12 * math.min(speed / 12, 1), 0, 0)
+		end,
+	}
 end
 local function fly(y: number, rate: number, sway: number): Motion
-	return { y = y, move = function(t, speed)
-		return CFrame.new(math.sin(t * rate * 0.5) * sway, math.sin(t * rate) * 0.45, 0) * CFrame.Angles(-math.min(speed / 60, 0.35), 0, math.sin(t * rate * 0.5) * 0.18)
-	end }
+	return {
+		y = y,
+		move = function(t, speed)
+			return CFrame.new(math.sin(t * rate * 0.5) * sway, math.sin(t * rate) * 0.45, 0) * CFrame.Angles(-math.min(speed / 60, 0.35), 0, math.sin(t * rate * 0.5) * 0.18)
+		end,
+	}
 end
 local MOTION: { [string]: Motion } = {
 	BabyAlien = hop(1.1, 7),
@@ -30,17 +36,26 @@ local MOTION: { [string]: Motion } = {
 	GalaxyFox = hop(1.2, 8),
 	AsteroidTurtle = fly(0.4, 1.6, 0.2),
 	CrystalAxolotl = fly(1.6, 2.6, 0.7),
-	MiniAstronaut = { y = 1.8, move = function(t)
-		return CFrame.new(0, math.sin(t * 1.4) * 0.5, 0) * CFrame.Angles(math.sin(t * 0.9) * 0.25, 0, math.cos(t * 0.7) * 0.3)
-	end },
-	StarRobot = { y = 1.4, move = function(t, speed)
-		return CFrame.new(0, math.sin(t * 5) * 0.12, 0) * CFrame.Angles(-math.min(speed / 50, 0.4), math.sin(t * 1.3) * 0.3, 0)
-	end },
+	MiniAstronaut = {
+		y = 1.8,
+		move = function(t)
+			return CFrame.new(0, math.sin(t * 1.4) * 0.5, 0) * CFrame.Angles(math.sin(t * 0.9) * 0.25, 0, math.cos(t * 0.7) * 0.3)
+		end,
+	},
+	StarRobot = {
+		y = 1.4,
+		move = function(t, speed)
+			return CFrame.new(0, math.sin(t * 5) * 0.12, 0) * CFrame.Angles(-math.min(speed / 50, 0.4), math.sin(t * 1.3) * 0.3, 0)
+		end,
+	},
 	SolarPhoenix = fly(3.4, 4.5, 1),
 	CosmicDragon = fly(3, 2.8, 1.5),
-	NebulaMonster = { y = 1.2, move = function(t)
-		return CFrame.new(math.sin(t * 1.1) * 0.6, math.sin(t * 2.2) * 0.5, 0) * CFrame.Angles(0, math.sin(t * 0.8) * 0.5, math.sin(t * 3) * 0.08)
-	end },
+	NebulaMonster = {
+		y = 1.2,
+		move = function(t)
+			return CFrame.new(math.sin(t * 1.1) * 0.6, math.sin(t * 2.2) * 0.5, 0) * CFrame.Angles(0, math.sin(t * 0.8) * 0.5, math.sin(t * 3) * 0.08)
+		end,
+	},
 }
 local DEFAULT = hop(1, 8)
 
