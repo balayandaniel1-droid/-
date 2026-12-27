@@ -1,0 +1,37 @@
+{
+  "name": "RocketEscape",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 24,
+        "CharacterJumpHeight": 10,
+        "CharacterUseJumpPower": false,
+        "CameraMaxZoomDistance": 60
+      },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false,
+        "FallenPartsDestroyHeight": -400
+      },
+      "Map": { "$path": "assets/Map.rbxm" }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic",
+        "Ambient": [0.42, 0.42, 0.62],
+        "OutdoorAmbient": [0.5, 0.52, 0.72],
+        "Brightness": 2.6,
+        "ClockTime": 14.2,
+        "GeographicLatitude": 28,
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.4
+      }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}

@@ -1,0 +1,874 @@
+-- A small Roblox stand-in: instances, signals, services and a virtual clock.
+-- It is not the engine: physics, rendering and replication details can only be checked in Studio.
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local fs = require("@lune/fs")
+local Loader = require("./loader")
+
+local Mock = {}
+
+---------------------------------------------------------------- virtual time
+local clock = 1000
+local EPOCH = 1_800_000_000
+local queue = {}
+local order = 0
+Mock.errors = {}
+
+local function resume(thread, ...)
+	local ok, err = coroutine.resume(thread, ...)
+	if not ok then
+		table.insert(Mock.errors, tostring(err) .. "\n" .. debug.traceback(thread))
+	end
+end
+
+local function schedule(at, thread, ...)
+	order += 1
+	table.insert(queue, { at = at, order = order, thread = thread, args = { ... } })
+end
+
+local task = {}
+function task.spawn(fn, ...)
+	local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+	resume(thread, ...)
+	return thread
+end
+function task.defer(fn, ...)
+	local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+	schedule(clock, thread, ...)
+	return thread
+end
+function task.delay(seconds, fn, ...)
+	local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+	schedule(clock + (seconds or 0), thread, ...)
+	return thread
+end
+function task.wait(seconds)
+	local started = clock
+	schedule(clock + math.max(seconds or 0, 1 / 60), coroutine.running())
+	coroutine.yield()
+	return clock - started
+end
+function task.cancel(thread)
+	for i = #queue, 1, -1 do
+		if queue[i].thread == thread then
+			table.remove(queue, i)
+		end
+	end
+	pcall(coroutine.close, thread)
+end
+Mock.task = task
+
+function Mock.now()
+	return clock
+end
+
+---------------------------------------------------------------- signals
+local Signal = {}
+Signal.__index = Signal
+function Mock.signal()
+	return setmetatable({ list = {}, waiting = {} }, Signal)
+end
+function Signal:Connect(fn)
+	local connection = { Connected = true }
+	local entry = { fn = fn }
+	function connection.Disconnect()
+		connection.Connected = false
+		local i = table.find(self.list, entry)
+		if i then
+			table.remove(self.list, i)
+		end
+	end
+	table.insert(self.list, entry)
+	return connection
+end
+function Signal:Once(fn)
+	local c
+	c = self:Connect(function(...)
+		c:Disconnect()
+		fn(...)
+	end)
+	return c
+end
+function Signal:Wait()
+	table.insert(self.waiting, coroutine.running())
+	return coroutine.yield()
+end
+function Signal:Fire(...)
+	for _, entry in table.clone(self.list) do
+		task.spawn(entry.fn, ...)
+	end
+	local waiting = self.waiting
+	self.waiting = {}
+	for _, thread in waiting do
+		resume(thread, ...)
+	end
+end
+
+---------------------------------------------------------------- instances
+local Inst = {}
+local methods = {}
+local EVENTS = {}
+for name in string.gmatch("PlayerAdded PlayerRemoving Heartbeat RenderStepped PreRender Stepped ChildAdded ChildRemoved DescendantAdded AncestryChanged Destroying Died CharacterAdded CharacterRemoving OnServerEvent OnClientEvent Triggered PromptTriggered Activated MouseEnter MouseLeave MouseButton1Down MouseButton1Up InputBegan InputEnded InputChanged FocusLost Completed Touched Changed Ended Loaded LastInputTypeChanged StateChanged", "%S+") do
+	EVENTS[name] = true
+end
+local SUPER = {
+	BasePart = { Part = true, SpawnLocation = true, MeshPart = true, WedgePart = true },
+	GuiObject = { Frame = true, TextLabel = true, TextButton = true, ImageLabel = true, ImageButton = true, ScrollingFrame = true, ViewportFrame = true, CanvasGroup = true, TextBox = true },
+	GuiButton = { TextButton = true, ImageButton = true },
+	Folder = {}, Model = {},
+}
+local tags = {} -- [tag] = { [instance] = true }
+local tagAdded, tagRemoved = {}, {}
+local DEFAULTS = {}
+
+local function isDescendant(inst, root)
+	local p = inst
+	while p do
+		if p == root then
+			return true
+		end
+		p = rawget(p, "_props").Parent
+	end
+	return false
+end
+
+function Mock.new(class, name)
+	local self = setmetatable({ _class = class, _props = { Name = name or class }, _children = {}, _attr = {}, _signals = {}, _changed = {}, _attrChanged = {} }, Inst)
+	for key, value in DEFAULTS[class] or {} do
+		self._props[key] = value
+	end
+	return self
+end
+
+local function setParent(self, parent)
+	local props = rawget(self, "_props")
+	local old = props.Parent
+	if old == parent then
+		return
+	end
+	if rawget(self, "_dead") and parent then
+		error("The Parent property of " .. props.Name .. " is locked", 3)
+	end
+	if old then
+		local list = rawget(old, "_children")
+		table.remove(list, table.find(list, self))
+	end
+	props.Parent = parent
+	if parent then
+		assert(type(parent) == "table", "bad parent")
+		if rawget(parent, "_children") and getmetatable(parent) == Inst then
+			table.insert(rawget(parent, "_children"), self)
+			parent.ChildAdded:Fire(self)
+			local p = parent
+			while p and getmetatable(p) == Inst do
+				if rawget(p, "_signals").DescendantAdded then
+					p.DescendantAdded:Fire(self)
+				end
+				p = rawget(p, "_props").Parent
+			end
+		end
+	end
+	if rawget(self, "_signals").AncestryChanged then
+		self.AncestryChanged:Fire(self, parent)
+	end
+end
+
+function Inst.__index(self, key)
+	local method = methods[key]
+	if method then
+		return method
+	end
+	local props = rawget(self, "_props")
+	if key == "ClassName" then
+		return rawget(self, "_class")
+	elseif props[key] ~= nil then
+		return props[key]
+	elseif key == "Position" and props.CFrame then
+		return props.CFrame.Position
+	elseif EVENTS[key] then
+		local signals = rawget(self, "_signals")
+		signals[key] = signals[key] or Mock.signal()
+		return signals[key]
+	elseif key == "Parent" or key == "OnServerInvoke" or key == "PrimaryPart" or key == "Character" or key == "RespawnLocation" then
+		return nil
+	end
+	for _, child in rawget(self, "_children") do
+		if rawget(child, "_props") and rawget(child, "_props").Name == key then
+			return child
+		end
+	end
+	local extra = rawget(self, "_extra")
+	if extra and extra[key] ~= nil then
+		return extra[key]
+	end
+	return nil
+end
+
+function Inst.__newindex(self, key, value)
+	if key == "Parent" then
+		return setParent(self, value)
+	end
+	local props = rawget(self, "_props")
+	if key == "Position" and SUPER.BasePart[rawget(self, "_class")] then
+		key, value = "CFrame", roblox.CFrame.new(value)
+	end
+	if key == "Extra" then
+		rawset(self, "_extra", value)
+		return
+	end
+	local old = props[key]
+	props[key] = value
+	if old ~= value then
+		local changed = rawget(self, "_changed")[key]
+		if changed then
+			changed:Fire()
+		end
+	end
+end
+
+function Inst.__tostring(self)
+	return rawget(self, "_props").Name
+end
+
+function methods.IsA(self, class)
+	local own = rawget(self, "_class")
+	return own == class or class == "Instance" or (SUPER[class] ~= nil and SUPER[class][own] == true)
+end
+function methods.GetChildren(self)
+	return table.clone(rawget(self, "_children"))
+end
+function methods.GetDescendants(self)
+	local list = {}
+	local function walk(node)
+		for _, child in rawget(node, "_children") do
+			table.insert(list, child)
+			walk(child)
+		end
+	end
+	walk(self)
+	return list
+end
+function methods.FindFirstChild(self, name, recursive)
+	for _, child in rawget(self, "_children") do
+		if child.Name == name then
+			return child
+		end
+	end
+	if recursive then
+		for _, child in self:GetDescendants() do
+			if child.Name == name then
+				return child
+			end
+		end
+	end
+	local extra = rawget(self, "_extra")
+	return extra and extra[name]
+end
+function methods.FindFirstChildOfClass(self, class)
+	for _, child in rawget(self, "_children") do
+		if child.ClassName == class then
+			return child
+		end
+	end
+	return nil
+end
+function methods.FindFirstChildWhichIsA(self, class)
+	for _, child in rawget(self, "_children") do
+		if child:IsA(class) then
+			return child
+		end
+	end
+	return nil
+end
+function methods.FindFirstAncestorWhichIsA(self, class)
+	local p = self.Parent
+	while p do
+		if p:IsA(class) then
+			return p
+		end
+		p = p.Parent
+	end
+	return nil
+end
+function methods.WaitForChild(self, name, timeout)
+	local limit = clock + (timeout or 30)
+	while true do
+		local child = self:FindFirstChild(name)
+		if child or clock > limit then
+			if not child and not timeout then
+				error("Infinite yield possible on " .. self.Name .. ":WaitForChild(" .. name .. ")", 2)
+			end
+			return child
+		end
+		task.wait(0.05)
+	end
+end
+function methods.IsDescendantOf(self, other)
+	return self ~= other and isDescendant(self, other)
+end
+function methods.GetAttribute(self, name)
+	return rawget(self, "_attr")[name]
+end
+function methods.GetAttributes(self)
+	return table.clone(rawget(self, "_attr"))
+end
+function methods.SetAttribute(self, name, value)
+	local attr = rawget(self, "_attr")
+	assert(type(value) ~= "table", "attribute cannot be a table")
+	if attr[name] ~= value then
+		attr[name] = value
+		local changed = rawget(self, "_attrChanged")[name]
+		if changed then
+			changed:Fire()
+		end
+	end
+end
+function methods.GetAttributeChangedSignal(self, name)
+	local map = rawget(self, "_attrChanged")
+	map[name] = map[name] or Mock.signal()
+	return map[name]
+end
+function methods.GetPropertyChangedSignal(self, name)
+	local map = rawget(self, "_changed")
+	map[name] = map[name] or Mock.signal()
+	return map[name]
+end
+function methods.Destroy(self)
+	if rawget(self, "_dead") then
+		return
+	end
+	if rawget(self, "_signals").Destroying then
+		self.Destroying:Fire()
+	end
+	setParent(self, nil)
+	rawset(self, "_dead", true)
+	for tag, set in tags do
+		if set[self] then
+			set[self] = nil
+			if tagRemoved[tag] then
+				tagRemoved[tag]:Fire(self)
+			end
+		end
+	end
+	for _, child in self:GetChildren() do
+		child:Destroy()
+	end
+end
+function methods.ClearAllChildren(self)
+	for _, child in self:GetChildren() do
+		child:Destroy()
+	end
+end
+function methods.Clone(self)
+	local copy = Mock.new(self.ClassName)
+	for key, value in rawget(self, "_props") do
+		if key ~= "Parent" then
+			rawget(copy, "_props")[key] = value
+		end
+	end
+	for key, value in rawget(self, "_attr") do
+		rawget(copy, "_attr")[key] = value
+	end
+	for _, child in rawget(self, "_children") do
+		child:Clone().Parent = copy
+	end
+	return copy
+end
+function methods.PivotTo(self, cframe)
+	if self:IsA("BasePart") then
+		self.CFrame = cframe
+		return
+	end
+	local root = self.PrimaryPart or self:FindFirstChild("HumanoidRootPart")
+	rawget(self, "_props").Pivot = cframe
+	if root then
+		root.CFrame = cframe
+	end
+end
+function methods.GetPivot(self)
+	return rawget(self, "_props").Pivot or (self.PrimaryPart and self.PrimaryPart.CFrame) or self.CFrame or roblox.CFrame.new()
+end
+function methods.ScaleTo() end
+function methods.TakeDamage() end
+function methods.Play(self)
+	rawget(self, "_props").IsPlaying = true
+	if self.ClassName == "Tween" then
+		self.Completed:Fire()
+	end
+end
+methods.Stop = function(self)
+	rawget(self, "_props").IsPlaying = false
+end
+methods.Cancel = function() end
+methods.Emit = function() end
+methods.CaptureFocus = function() end
+
+---------------------------------------------------------------- remotes: values are copied like over the network
+local function copyValue(value, depth)
+	depth = depth or 0
+	assert(depth < 12, "remote payload is too deep")
+	if type(value) == "table" and getmetatable(value) ~= Inst then
+		local out = {}
+		local hasString, hasNumber = false, false
+		for k, v in value do
+			hasString = hasString or type(k) == "string"
+			hasNumber = hasNumber or type(k) == "number"
+			assert(type(k) == "string" or type(k) == "number", "bad key in a remote payload")
+			assert(type(v) ~= "function", "function in a remote payload")
+			out[k] = copyValue(v, depth + 1)
+		end
+		assert(not (hasString and hasNumber), "mixed keys are lost in a remote payload")
+		return out
+	end
+	return value
+end
+Mock.copyValue = copyValue
+Mock.inbox = {} -- [player] = { { name, data } }
+
+function methods.FireClient(self, player, ...)
+	assert(getmetatable(player) == Inst and player.ClassName == "Player", "FireClient: player expected")
+	local args = copyValue({ ... })
+	table.insert(Mock.inbox[player] or {}, { args[1], args[2] })
+	if Mock.localPlayer == player then
+		self.OnClientEvent:Fire(...)
+	end
+end
+function methods.FireAllClients(self, ...)
+	for _, player in Mock.services.Players:GetPlayers() do
+		self:FireClient(player, ...)
+	end
+end
+function methods.FireServer(self, ...)
+	self.OnServerEvent:Fire(Mock.localPlayer, table.unpack(copyValue({ ... })))
+end
+function methods.InvokeServer(self, ...)
+	task.wait(0.05)
+	return self.OnServerInvoke(Mock.localPlayer, ...)
+end
+
+---------------------------------------------------------------- services
+local services = {}
+Mock.services = services
+local function service(name, extra)
+	local s = Mock.new(name, name)
+	s.Extra = extra or {}
+	services[name] = s
+	return s
+end
+local function methodTable(name, list)
+	-- service specific methods are plain functions stored in extra
+	local s = service(name)
+	s.Extra = list
+	return s
+end
+
+local playersList = {}
+methodTable("Players", {
+	GetPlayers = function()
+		return table.clone(playersList)
+	end,
+	GetPlayerByUserId = function(_, id)
+		for _, p in playersList do
+			if p.UserId == id then
+				return p
+			end
+		end
+		return nil
+	end,
+	GetNameFromUserIdAsync = function(_, id)
+		return "User" .. id
+	end,
+})
+Mock.studio = false
+methodTable("RunService", {
+	IsServer = function()
+		return Mock.side ~= "client"
+	end,
+	IsClient = function()
+		return Mock.side == "client"
+	end,
+	IsStudio = function()
+		return Mock.studio
+	end,
+	BindToRenderStep = function(_, name, _, fn)
+		Mock.renderSteps[name] = fn
+	end,
+	UnbindFromRenderStep = function(_, name)
+		Mock.renderSteps[name] = nil
+	end,
+})
+Mock.renderSteps = {}
+methodTable("HttpService", {
+	JSONEncode = function(_, v)
+		return if type(v) == "table" and next(v) == nil then "[]" else serde.encode("json", v)
+	end,
+	JSONDecode = function(_, v)
+		return serde.decode("json", v)
+	end,
+	GenerateGUID = function()
+		return "guid-" .. tostring(math.random(1e9))
+	end,
+})
+local function tagSignal(map, tag)
+	map[tag] = map[tag] or Mock.signal()
+	return map[tag]
+end
+local function addTag(inst, tag)
+	tags[tag] = tags[tag] or {}
+	if not tags[tag][inst] then
+		tags[tag][inst] = true
+		if tagAdded[tag] then
+			task.defer(function()
+				tagAdded[tag]:Fire(inst)
+			end)
+		end
+	end
+end
+methodTable("CollectionService", {
+	AddTag = function(_, inst, tag)
+		addTag(inst, tag)
+	end,
+	HasTag = function(_, inst, tag)
+		return tags[tag] ~= nil and tags[tag][inst] == true
+	end,
+	GetTagged = function(_, tag)
+		local list = {}
+		for inst in tags[tag] or {} do
+			table.insert(list, inst)
+		end
+		table.sort(list, function(a, b)
+			return a.Name < b.Name
+		end)
+		return list
+	end,
+	GetInstanceAddedSignal = function(_, tag)
+		return tagSignal(tagAdded, tag)
+	end,
+	GetInstanceRemovedSignal = function(_, tag)
+		return tagSignal(tagRemoved, tag)
+	end,
+})
+function methods.AddTag(self, tag)
+	addTag(self, tag)
+end
+function methods.HasTag(self, tag)
+	return tags[tag] ~= nil and tags[tag][self] == true
+end
+
+-- DataStore with failure injection
+Mock.stores = {}
+Mock.storeFailures = 0 -- how many next calls fail
+Mock.storeCalls = 0
+local function storeCall()
+	task.wait(0.05)
+	Mock.storeCalls += 1
+	if Mock.storeFailures > 0 then
+		Mock.storeFailures -= 1
+		error("502: API Services rejected request with error. HTTP 500")
+	end
+end
+local function getStore(_, name)
+	if Mock.storeOff then
+		error("You must publish this place to the web to access DataStore.")
+	end
+	Mock.stores[name] = Mock.stores[name] or {}
+	local data = Mock.stores[name]
+	return {
+		GetAsync = function(_, key)
+			storeCall()
+			return data[key] and serde.decode("json", data[key])
+		end,
+		SetAsync = function(_, key, value)
+			storeCall()
+			data[key] = serde.encode("json", value)
+		end,
+		UpdateAsync = function(_, key, fn)
+			storeCall()
+			local value = fn(data[key] and serde.decode("json", data[key]))
+			if value ~= nil then
+				copyValue(value)
+				data[key] = serde.encode("json", value)
+				return serde.decode("json", data[key])
+			end
+			return nil
+		end,
+		GetSortedAsync = function()
+			storeCall()
+			local list = {}
+			for key, value in data do
+				table.insert(list, { key = key, value = serde.decode("json", value) })
+			end
+			table.sort(list, function(a, b)
+				return a.value > b.value
+			end)
+			return { GetCurrentPage = function()
+				return list
+			end }
+		end,
+	}
+end
+methodTable("DataStoreService", { GetDataStore = getStore, GetOrderedDataStore = getStore })
+
+local workspace = methodTable("Workspace", {
+	GetServerTimeNow = function()
+		return clock
+	end,
+	Raycast = function()
+		return nil
+	end,
+})
+workspace.Gravity = 196.2
+local camera = Mock.new("Camera", "CurrentCamera")
+camera.CFrame = roblox.CFrame.new()
+camera.FieldOfView = 70
+camera.ViewportSize = roblox.Vector2.new(1280, 720)
+camera.Parent = workspace
+workspace.CurrentCamera = camera
+service("ReplicatedStorage")
+service("ServerScriptService")
+service("Lighting")
+service("SoundService")
+service("StarterGui").Extra = { SetCoreGuiEnabled = function() end, SetCore = function() end }
+service("Debris").Extra = { AddItem = function() end }
+service("ProximityPromptService")
+service("ContentProvider").Extra = { PreloadAsync = function() end }
+service("TextService").Extra = {}
+service("LocalizationService").RobloxLocaleId = "ru-ru"
+service("GuiService").Extra = { GetGuiInset = function()
+	return roblox.Vector2.new(0, 58), roblox.Vector2.new()
+end, IsTenFootInterface = function()
+	return false
+end }
+service("UserInputService").Extra = { TouchEnabled = false, KeyboardEnabled = true, IsKeyDown = function()
+	return false
+end, GetFocusedTextBox = function() end, GetGamepadState = function()
+	return {}
+end }
+service("ContextActionService").Extra = { BindAction = function() end, UnbindAction = function() end, BindActionAtPriority = function() end }
+service("TweenService").Extra = {
+	Create = function(_, inst, _, goal)
+		local tween = Mock.new("Tween")
+		for key, value in goal do
+			inst[key] = value
+		end
+		return tween
+	end,
+	GetValue = function(_, a)
+		return a
+	end,
+}
+service("AssetService")
+service("InsertService")
+service("MarketplaceService")
+service("StarterPlayer")
+
+local game = Mock.new("DataModel", "game")
+game.JobId = "job-1"
+game.PlaceId = 1
+game.Extra = {
+	GetService = function(_, name)
+		assert(services[name], "no service " .. name)
+		return services[name]
+	end,
+	BindToClose = function(_, fn)
+		Mock.onClose = fn
+	end,
+	IsLoaded = function()
+		return true
+	end,
+}
+Mock.game = game
+
+---------------------------------------------------------------- globals for the loaded scripts
+Mock.warnings = {}
+Mock.quiet = true
+Mock.globals = {
+	game = game,
+	workspace = workspace,
+	task = task,
+	Instance = { new = function(class, parent)
+		local inst = Mock.new(class)
+		if parent then
+			inst.Parent = parent
+		end
+		return inst
+	end },
+	os = { clock = function()
+		return clock
+	end, time = function()
+		return math.floor(EPOCH + clock)
+	end, date = os.date },
+	warn = function(...)
+		local text = {}
+		for _, v in { ... } do
+			table.insert(text, tostring(v))
+		end
+		table.insert(Mock.warnings, table.concat(text, " "))
+		if not Mock.quiet then
+			print("WARN", ...)
+		end
+	end,
+	print = function(...)
+		if not Mock.quiet then
+			print(...)
+		end
+	end,
+	TweenInfo = { new = function(...)
+		return { ... }
+	end },
+	RaycastParams = { new = function()
+		return {}
+	end },
+	typeof = function(v)
+		if type(v) == "table" and getmetatable(v) == Inst then
+			return "Instance"
+		end
+		return typeof(v)
+	end,
+}
+
+-- rbxm -> mock instances
+local PROPS = { "Name", "Size", "CFrame", "Color", "Transparency", "Anchored", "CanCollide", "ActionText", "ObjectText", "MaxActivationDistance" }
+function Mock.import(source)
+	local inst = Mock.new(source.ClassName)
+	for _, prop in PROPS do
+		local ok, value = pcall(function()
+			return source[prop]
+		end)
+		if ok and value ~= nil then
+			inst[prop] = value
+		end
+	end
+	for key, value in source:GetAttributes() do
+		inst:SetAttribute(key, value)
+	end
+	for _, tag in source:GetTags() do
+		addTag(inst, tag)
+	end
+	for _, child in source:GetChildren() do
+		Mock.import(child).Parent = inst
+	end
+	return inst
+end
+
+function Mock.loadMap()
+	local map = roblox.deserializeModel(fs.readFile(Loader.root .. "assets/Map.rbxm"))[1]
+	Mock.import(map).Parent = workspace
+end
+
+function Mock.boot()
+	Mock.shared = Loader.tree("src/shared", "Shared")
+	services.ReplicatedStorage.Extra = { Shared = Mock.shared }
+end
+
+function Mock.addPlayer(userId, name)
+	local player = Mock.new("Player", name)
+	player.UserId = userId
+	player.DisplayName = name
+	player.Extra = {
+		GetNetworkPing = function()
+			return 0.05
+		end,
+		RequestStreamAroundAsync = function() end,
+		Kick = function(self, message)
+			Mock.kicked = message
+			Mock.removePlayer(self)
+		end,
+		LoadCharacterAsync = function(self)
+			if self.Character then
+				self.Character:Destroy()
+			end
+			local character = Mock.new("Model", name)
+			local humanoid = Mock.new("Humanoid")
+			humanoid.Health = 100
+			humanoid.Parent = character
+			local root = Mock.new("Part", "HumanoidRootPart")
+			local spot = self.RespawnLocation
+			root.CFrame = if spot then spot.CFrame + roblox.Vector3.new(0, 4, 0) else roblox.CFrame.new()
+			root.Parent = character
+			character.PrimaryPart = root
+			character.Parent = workspace
+			self.Character = character
+			self.CharacterAdded:Fire(character)
+		end,
+	}
+	Mock.inbox[player] = {}
+	table.insert(playersList, player)
+	player.Parent = services.Players
+	services.Players.PlayerAdded:Fire(player)
+	return player
+end
+
+function Mock.removePlayer(player)
+	table.remove(playersList, table.find(playersList, player))
+	services.Players.PlayerRemoving:Fire(player)
+	player.Parent = nil
+end
+
+-- Runs everything scheduled within the next `seconds` of virtual time.
+function Mock.run(seconds, frame)
+	local finish = clock + seconds
+	local step = frame or 1 / 30
+	local nextFrame = clock + step
+	while true do
+		local best, bestIndex = nil, nil
+		for i, entry in queue do
+			if not best or entry.at < best.at or (entry.at == best.at and entry.order < best.order) then
+				best, bestIndex = entry, i
+			end
+		end
+		local at = math.min(best and best.at or math.huge, nextFrame)
+		if at > finish then
+			clock = finish
+			return
+		end
+		clock = math.max(clock, at)
+		if best and best.at <= nextFrame then
+			table.remove(queue, bestIndex)
+			resume(best.thread, table.unpack(best.args))
+		else
+			nextFrame += step
+			services.RunService.Heartbeat:Fire(step)
+			if Mock.side == "client" then
+				services.RunService.PreRender:Fire(step)
+				services.RunService.RenderStepped:Fire(step)
+				for _, fn in table.clone(Mock.renderSteps) do
+					task.spawn(fn, step)
+				end
+			end
+		end
+	end
+end
+
+-- Client request as the Router sees it.
+function Mock.request(player, ...)
+	local remote = services.ReplicatedStorage.Remotes.Request
+	local result
+	local args = copyValue({ ... })
+	task.spawn(function()
+		result = { remote.OnServerInvoke(player, table.unpack(args)) }
+	end)
+	local limit = 0
+	while not result and limit < 200 do
+		Mock.run(0.05)
+		limit += 1
+	end
+	assert(result, "no answer from the server")
+	return result[1], result[2]
+end
+
+function Mock.received(player, name)
+	local last = nil
+	for _, message in Mock.inbox[player] do
+		if message[1] == name then
+			last = message[2]
+		end
+	end
+	return last
+end
+
+function Mock.clearInbox(player)
+	table.clear(Mock.inbox[player])
+end
+
+return Mock
