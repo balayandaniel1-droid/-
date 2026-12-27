@@ -162,7 +162,7 @@ local function fly(camera: Camera, dt: number)
 	cameraAt = cameraAt:Lerp(position, 1 - math.exp(-5 * dt))
 	shake = math.max(0, shake - dt * 3)
 	local rate = math.min(sim.v / info.stats.speed, 1.7)
-	local distance = 23 + rate * 3
+	local distance = 18 + rate * 3
 	local eye = Scene.point(s - distance, cameraAt.X * 0.82, cameraAt.Y * 0.82 + 5.5)
 	local aim = Scene.point(s + 45, cameraAt.X * 0.9, cameraAt.Y * 0.9 + 1)
 	camera.CFrame = CFrame.lookAt(eye, aim) * CFrame.Angles(0, 0, -velocity.X * 0.06) * shakeOffset(shake + (if sim.boost > 0 then 0.35 else 0.06))

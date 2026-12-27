@@ -443,6 +443,10 @@ for _ = 1, 900 do
 		end
 	end
 end
+-- The portal may be the last event of the loop: wait until it closes.
+if ann:GetAttribute("World") == "Galaxy" then
+	Mock.run(105, 0.5)
+end
 check("returned from the portal", ann:GetAttribute("World") == "Earth", ann:GetAttribute("World"))
 local n = 0
 for _ in seenEvents do

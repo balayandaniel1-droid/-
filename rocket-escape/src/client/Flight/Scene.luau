@@ -16,7 +16,8 @@ local Exhaust = require(script.Parent.Exhaust)
 local Scene = {}
 Scene.__index = Scene
 
-local ORIGIN = Vector3.new(-8000, 3000, 7500)
+-- Behind the backs of all the worlds: the flight goes towards -Z and never sees the map.
+local ORIGIN = Vector3.new(0, 3000, -3000)
 local AHEAD, BEHIND = 430, 30
 local LOOK: { [string]: { any } } = { -- model, scale, spin in rad/s
 	coin = { "Coin", 1, 3 },
@@ -55,7 +56,7 @@ function Scene.new(info: any)
 	local model = Models.create(rocket.id, CFrame.new(Scene.point(0, 0, 0)), { scale = scale, dynamic = true, parent = folder, shadow = false })
 	local root = model.PrimaryPart :: BasePart
 	local exhaust = Exhaust.attach(root, rocket.id, scale)
-	exhaust:speed(1.6)
+	exhaust:hold()
 
 	local spark = Instance.new("ParticleEmitter")
 	spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"

@@ -1,6 +1,7 @@
 // Draws the interface trees written by `RE_SHOTS=<dir> lune run tests/client` as pictures.
 //   node tests/ui/shoot.mjs <dir with .json> <dir with icons> <out dir> <font .woff2> [filter]
 // The layout below repeats Roblox's rules (UDim2, UIPadding, UIListLayout, UIGridLayout, UIScale, AutomaticSize).
+// `RE_HTML=<file>` also saves all the screens as one static page of editable layers (used for the Figma file).
 // It also reports texts that do not fit into their boxes.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -10,6 +11,7 @@ const [, , dir, icons, out, font, filter] = process.argv
 
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json') && (!filter || new RegExp(filter).test(f)))
 fs.mkdirSync(out, { recursive: true })
+const saved = {}
 const cache = {}
 const picture = (name) => {
   if (!(name in cache)) {
@@ -94,6 +96,7 @@ function draw({ scene, pics }) {
   function paint(n, parent, trail) {
     const p = n.props, el = document.createElement('div'), s = el.style
     const here = trail + '/' + p.Name
+    el.setAttribute('aria-label', p.Name)
     s.cssText = `position:absolute;left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px;z-index:${p.ZIndex ?? 1};box-sizing:border-box;isolation:isolate`
     if (p.BackgroundColor3 && (p.BackgroundTransparency ?? 0) < 1) s.background = css(p.BackgroundColor3, 1 - (p.BackgroundTransparency ?? 0))
     const corner = of(n, 'UICorner')?.props.CornerRadius
@@ -111,7 +114,8 @@ function draw({ scene, pics }) {
       img.style.cssText = `position:absolute;left:${(n.w - n.h) / 2}px;top:0;width:${n.h}px;height:${n.h}px;opacity:${1 - (p.ImageTransparency ?? 0)};background-size:100% 100%`
       if (!src) { img.style.background = 'magenta'; problems.push('no picture of ' + n.model) }
       else if (n.silhouette) { img.style.background = 'rgb(150,160,185)'; img.style.webkitMaskImage = `url(${src})`; img.style.webkitMaskSize = '100% 100%' }
-      else img.style.backgroundImage = `url(${src})`
+      else img.classList.add('m-' + n.model)
+      img.setAttribute('aria-label', 'Model ' + n.model)
       s.overflow = 'hidden'
       el.append(img)
     }
@@ -129,7 +133,7 @@ function draw({ scene, pics }) {
       if (high > n.h + 4) problems.push(`text is too high (${Math.round(high)} > ${Math.round(n.h)}): "${plain(p.Text)}" ${here}`)
       const x = p.TextXAlignment || 'Center', y = p.TextYAlignment || 'Center'
       box.style.cssText = `position:absolute;left:${pad[0]}px;width:${w}px;top:${y === 'Top' ? 0 : y === 'Bottom' ? n.h - high : (n.h - high) / 2}px;font:${fontOf(p, size)};line-height:${row}px;color:${css(p.TextColor3 || [0, 0, 0], 1 - (p.TextTransparency ?? 0))};text-align:${x.toLowerCase()};white-space:${p.TextWrapped ? 'pre-wrap' : 'pre'};${p.TextTruncate === 'AtEnd' ? 'overflow:hidden;text-overflow:ellipsis;' : ''}`
-      if (stroke) { box.style.webkitTextStroke = `${(stroke.props.Thickness ?? 1) * 2}px ${css(stroke.props.Color)}`; box.style.paintOrder = 'stroke fill' }
+      if (stroke) { box.style.webkitTextStroke = `${(stroke.props.Thickness ?? 1) * 2}px ${css(stroke.props.Color, 1 - (stroke.props.Transparency ?? 0))}`; box.style.paintOrder = 'stroke fill' }
       if (!p.TextWrapped && x !== 'Left' && text.width > w) box.style.marginLeft = `${x === 'Center' ? (w - text.width) / 2 : w - text.width}px`, box.style.width = text.width + 'px'
       if (p.RichText) box.innerHTML = p.Text.replace(/<font color="(#\w+)">/g, '<span style="color:$1">').replace(/<\/font>/g, '</span>')
       else box.textContent = p.Text
@@ -149,6 +153,7 @@ function draw({ scene, pics }) {
   return [...new Set(problems)]
 }
 
+const sheet = (pics) => Object.entries(pics).map(([n, src]) => `.m-${n}{background-image:url(${src})}`).join('')
 const names = (node, set) => { if (node.model) set.add(node.model); for (const c of node.children || []) names(c, set); return set }
 const browser = await chromium.launch()
 const face = `@font-face{font-family:Nunito;src:url(data:font/woff2;base64,${fs.readFileSync(font).toString('base64')});font-weight:200 1000}` +
@@ -163,11 +168,18 @@ await Promise.all([0, 1, 2, 3].map(async () => {
     for (const s of scene.screens) for (const n of names(s, new Set())) pics[n] = picture(n)
     const back = path.join(icons, '_' + scene.back + '.png')
     const image = fs.existsSync(back) ? `url(data:image/png;base64,${fs.readFileSync(back).toString('base64')})` : 'linear-gradient(#4b8fff,#b9e4ff)'
-    await page.setContent(`<style>${face}body{margin:0}#root{position:absolute;inset:0;overflow:hidden;background:${image};background-size:cover}</style><div id=root></div>`)
+    await page.setContent(`<style>${face}${sheet(pics)}body{margin:0}#root{position:absolute;inset:0;overflow:hidden;background:${image};background-size:cover}</style><div id=root></div>`)
     await page.evaluate(() => Promise.all([400, 600, 700, 800, 900].flatMap((w) => [document.fonts.load(`${w} 20px Nunito`, 'Ab'), document.fonts.load(`${w} 20px Nunito`, 'Яй')])))
     const problems = await page.evaluate(draw, { scene, pics })
     await page.screenshot({ path: path.join(out, file.replace('.json', '.png')) })
+    if (process.env.RE_HTML) saved[file] = { name: file.replace('.json', ''), back: scene.back, width: scene.width, height: scene.height, pics, html: await page.evaluate(() => document.getElementById('root').innerHTML) }
     for (const p of problems) console.log(file.replace('.json', '') + ': ' + p)
   }
 }))
 await browser.close()
+if (process.env.RE_HTML) {
+  const list = files.map((f) => saved[f]), all = Object.assign({}, ...list.map((s) => s.pics)), backs = [...new Set(list.map((s) => s.back))]
+  const css = face + sheet(all) + backs.map((b) => { const p = path.join(icons, `_${b}.png`); return `.b-${b}{background:${fs.existsSync(p) ? `url(data:image/png;base64,${fs.readFileSync(p).toString('base64')})` : 'linear-gradient(#4b8fff,#b9e4ff)'};background-size:cover}` }).join('')
+  fs.writeFileSync(process.env.RE_HTML, `<!DOCTYPE html><meta charset=utf-8><title>Rocket Escape</title><style>${css}body{margin:0}.screen{position:relative;overflow:hidden;margin-bottom:80px}</style>` +
+    list.map((s) => `<div class="screen b-${s.back}" aria-label="${s.name}" style="width:${s.width}px;height:${s.height}px">${s.html}</div>`).join(''))
+}

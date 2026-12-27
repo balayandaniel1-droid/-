@@ -11,7 +11,7 @@ export type Exhaust = {
 	set: (self: Exhaust, power: number) -> (), -- 0..2, 0 stops the flame
 	smoke: (self: Exhaust, on: boolean) -> (),
 	burst: (self: Exhaust, count: number) -> (),
-	speed: (self: Exhaust, scale: number) -> (),
+	hold: (self: Exhaust) -> (),
 }
 
 -- texture, rate, size at start/end (in nozzle radii), life, speed, spread, light, spin
@@ -131,10 +131,11 @@ function Exhaust.attach(root: BasePart, rocketId: string, scale: number): Exhaus
 			end
 		end
 	end
-	-- In flight the camera moves with the rocket, so the trail must run backwards faster.
-	function self.speed(_, factor: number)
+	-- In flight the flame keeps its place behind the rocket: loose particles would fly into the camera.
+	function self.hold()
 		for _, flame in flames do
-			flame.Speed = NumberRange.new(style[6] * 0.8 * factor, style[6] * factor)
+			flame.LockedToPart = true
+			flame.Speed = NumberRange.new(style[6] * 0.6, style[6] * 0.75)
 		end
 	end
 	return self

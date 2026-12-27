@@ -31,6 +31,7 @@ end
 
 ---------------------------------------------------------------- start
 Mock.realTime = true
+Loader.meshes = process.env.RE_SCENE ~= nil
 Mock.boot()
 Mock.loadMap()
 local server = Loader.tree("src/server", "Server")
@@ -158,6 +159,50 @@ local function shot(name, back)
 		fs.writeFile(`{folder}/{string.format("%02d", count)}_{name}.json`, serde.encode("json", { width = size.X, height = size.Y, back = back or "earth", screens = screens }))
 	end
 end
+-- RE_SCENE=<dir>: what the camera sees in the world, drawn by blender/scene.py.
+local sceneFolder = process.env.RE_SCENE
+local MeshIndex = context.require(services.ReplicatedStorage.Shared.MeshIndex)
+local function scene(name, look)
+	if not sceneFolder then
+		return
+	end
+	local list, camera = {}, services.Workspace.CurrentCamera
+	local function walk(item)
+		local asset = item:IsA("Model") and MeshIndex.Assets[item.Name]
+		if asset and item.PrimaryPart then
+			for _, part in item:GetChildren() do
+				if part ~= item.PrimaryPart and part:IsA("BasePart") then
+					table.insert(list, { k = "prop", model = item.Name, cf = { item.PrimaryPart.CFrame:GetComponents() }, scale = part.Size.Y / asset.parts[1][3][2] })
+					break
+				end
+			end
+			return
+		end
+		local raw = rawget(item, "_props")
+		if item:IsA("BasePart") and raw.Size and raw.Color and (raw.Transparency or 0) < 1 and not item:IsA("MeshPart") then
+			local props = rawget(item, "_props")
+			local material = if props.Material then props.Material.Name else "Plastic"
+			local shape = if props.Shape then props.Shape.Name else "Block"
+			table.insert(
+				list,
+				{
+					k = "part",
+					cf = { item.CFrame:GetComponents() },
+					size = { item.Size.X, item.Size.Y, item.Size.Z },
+					color = item.Color:ToHex(),
+					mat = material,
+					tr = raw.Transparency or 0,
+					shape = shape,
+				}
+			)
+		end
+		for _, child in item:GetChildren() do
+			walk(child)
+		end
+	end
+	walk(services.Workspace)
+	fs.writeFile(`{sceneFolder}/{name}.json`, serde.encode("json", { items = list, look = look, camera = { camera.CFrame:GetComponents() }, fov = camera.FieldOfView }))
+end
 local function screen(width, height)
 	services.Workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(width, height)
 	Mock.run(0.5)
@@ -179,16 +224,19 @@ check("countdown", Flight.phase == "countdown", Flight.phase)
 section("countdown")
 check("menu is hidden", not shown(find(gui.Hud, "Launch")))
 shot("pc_countdown", "pad")
+scene("countdown", "Earth")
 while services.Workspace:GetServerTimeNow() < Flight.info.liftoff - 0.03 do
 	Mock.run(0.01, 1 / 60)
 end
 click("Flight", "Start", 0.4)
 check("perfect start", Flight.quality == 1, Flight.quality)
 shot("pc_perfect", "pad")
+scene("start", "Earth")
 Mock.run(3)
 check("flight has begun", Flight.phase == "flight" and Flight.sim ~= nil, Flight.phase)
 Mock.run(6)
 shot("pc_flight", "flight")
+scene("flight", "Sky")
 check("distance on the screen", Flight.sim.m > 100, Flight.sim.m)
 local limit = 0
 while Flight.phase ~= "idle" and limit < 400 do
@@ -373,9 +421,11 @@ for i, rocket in Rockets.List do
 		context.require(client.UI.Hud).launch()
 	end)
 	Mock.run(3)
+	scene("pad_" .. rocket.id, "Earth")
 	check(rocket.id .. " starts", Flight.phase == "countdown", Flight.phase)
 	Mock.run(6)
 	check(rocket.id .. " flies", Flight.phase == "flight", Flight.phase)
+	scene("fly_" .. rocket.id, "Space")
 	if i == 5 then
 		shot("phone_flight", "flight")
 	end

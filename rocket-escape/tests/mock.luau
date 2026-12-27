@@ -927,7 +927,7 @@ Mock.globals = {
 }
 
 -- rbxm -> mock instances
-local PROPS = { "Name", "Size", "CFrame", "Color", "Transparency", "Anchored", "CanCollide", "ActionText", "ObjectText", "MaxActivationDistance" }
+local PROPS = { "Name", "Shape", "Material", "Size", "CFrame", "Color", "Transparency", "Anchored", "CanCollide", "ActionText", "ObjectText", "MaxActivationDistance" }
 function Mock.import(source)
 	local inst = Mock.new(source.ClassName)
 	for _, prop in PROPS do
