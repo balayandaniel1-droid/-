@@ -601,3 +601,26 @@ def Magic(a):
     a.up().poly("FFFBD6", [(x + 17, y + 17) for x, y in star(15, 6.5)], False)
     for x, y, r in ((-24, 24, 13), (30, -26, 11), (-6, 42, 8)):
         a.poly("FF7BEA", [(x + px, y + py) for px, py in star(r, r * .36, 4)])
+
+
+@sticker
+def Robot(a):
+    a.line("8C93A8", [(14, 26), (20, 40)], 5)
+    a.oval("FFE95C", 21, 42, 6)
+    for s in (1, -1):
+        a.oval("3FA9FF", s * 40, -2, 8, 13)
+    a.rect(W, -38, -34, 38, 28, 16)
+    a.up().rect("10163A", -29, -22, 29, 18, 9, False)
+    for s in (1, -1):
+        a.up().oval("5CF0FF", s * 12, 2, 6.5, 9, out=False)
+    a.line("5CF0FF", [(-8, -12), (0, -15), (8, -12)], 4, False)
+
+
+@sticker
+def Contract(a):
+    a.rect("FFE3A6", -30, -42, 30, 38, 5)
+    a.up().rect("B9783A", -36, 30, 36, 44, 7)
+    for y, w in ((18, 20), (5, 20), (-8, 12)):
+        a.line("8C6A3A", [(-20, y), (w, y)], 6, False)
+    a.up().oval("F03A48", 15, -24, 13)
+    a.up().poly("FFD23C", [(x + 15, y - 24) for x, y in star(8, 3.6)], False)

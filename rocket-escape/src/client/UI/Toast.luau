@@ -2,6 +2,7 @@
 -- Short messages at the top of the screen and rewards flying in: icon and letters, without panels.
 local Client = script.Parent.Parent
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Eggs = require(ReplicatedStorage.Shared.Config.Eggs)
 local Format = require(ReplicatedStorage.Shared.Format)
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
@@ -14,22 +15,32 @@ local Toast = {}
 local list: Frame? = nil
 local count = 0
 
+-- The messages from the oldest to the newest. In one line over a window only the newest ones that fit on the screen stay.
+local function trim(parent: Frame, most: number)
+	local shown: { Frame } = {}
+	for _, child in parent:GetChildren() do
+		if child:IsA("Frame") then
+			table.insert(shown, child)
+		end
+	end
+	table.sort(shown, function(a: Frame, b: Frame)
+		return a.LayoutOrder < b.LayoutOrder
+	end)
+	local free = if Kit.openWindow() then Kit.width - 20 else math.huge
+	for i = #shown, 1, -1 do
+		free -= (shown[i]:GetAttribute("Wide") :: number?) or 0
+		if #shown - i >= most or (free < 0 and i < #shown) then
+			shown[i]:Destroy()
+		end
+	end
+end
+
 function Toast.show(text: string, color: Color3?, icon: string?)
 	local parent = list
 	if not parent then
 		return
 	end
 	count += 1
-	-- No more than three at once.
-	local shown: { Instance } = {}
-	for _, child in parent:GetChildren() do
-		if child:IsA("Frame") then
-			table.insert(shown, child)
-		end
-	end
-	if #shown >= 3 then
-		shown[1]:Destroy()
-	end
 	local height = if Kit.compact then 34 else 46
 	local frame = Kit.frame(
 		{ Name = "Toast", Size = UDim2.fromOffset(0, height), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = count, Parent = parent },
@@ -47,6 +58,8 @@ function Toast.show(text: string, color: Color3?, icon: string?)
 		LayoutOrder = 2,
 		Parent = frame,
 	})
+	frame:SetAttribute("Wide", (utf8.len(text) or 0) * height * 0.7 * 0.66 + (if icon then height + 12 else 0) + 14)
+	trim(parent, 4)
 	Kit.pop(frame, 0.5)
 	task.delay(2.6, function()
 		local scale = frame:FindFirstChildOfClass("UIScale")
@@ -58,7 +71,7 @@ function Toast.show(text: string, color: Color3?, icon: string?)
 	end)
 end
 
-function Toast.reward(reward: { [string]: number }, title: string?)
+function Toast.reward(reward: { [string]: any }, title: string?)
 	if title then
 		Toast.show(Locale.t(title), Theme.Violet, "Artifact")
 	end
@@ -68,6 +81,13 @@ function Toast.reward(reward: { [string]: number }, title: string?)
 			local info = Parts.Currency[currency]
 			Toast.show("+" .. Format.number(amount), info.color, info.icon)
 		end
+	end
+	local egg = Eggs.ById[reward.egg or ""]
+	if egg then
+		Toast.show(Locale.t("eggGift", reward.eggs), Theme.Pink, egg.model)
+	end
+	if reward.boost then
+		Toast.show(Locale.t("boostOn", Locale.t("minutes", reward.boost // 60)), Theme.Yellow, "Booster")
 	end
 end
 
@@ -82,6 +102,7 @@ function Toast.start()
 		holder.Position = if window then UDim2.new(0.5, 0, 0, 10) else UDim2.fromScale(0.5, 0.2)
 		rows.FillDirection = if window then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
 		rows.Padding = UDim.new(0, if window then 14 else 4)
+		trim(holder, 4)
 	end)
 	local lastError, lastAt = "", 0
 	State.failed:connect(function(key)

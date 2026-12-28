@@ -3,13 +3,12 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
-local Eggs = require(Shared.Config.Eggs)
 local Gifts = require(Shared.Config.Gifts)
 local Income = require(Shared.Income)
 local Router = require(script.Parent.Router)
 local DataService = require(script.Parent.DataService)
 local EconomyService = require(script.Parent.EconomyService)
-local PetService = require(script.Parent.PetService)
+local RewardService = require(script.Parent.RewardService)
 
 local GiftService = {}
 
@@ -30,21 +29,7 @@ local function claim(player: Player, index: number): (boolean, any?)
 	data.gifts.taken[tostring(index)] = true
 	DataService.mark(player, "gifts")
 	EconomyService.bump(player, "gifts")
-	local reward = { gems = gift.gems, rp = gift.rp } :: { [string]: any }
-	if gift.minutes then
-		reward.coins = EconomyService.earnings(player, gift.minutes * 60)
-	end
-	EconomyService.give(player, reward)
-	if gift.eggs then
-		reward.egg, reward.eggs = Eggs.at(data.stats.bestDistance).id, gift.eggs
-		PetService.addEggs(player, reward.egg, gift.eggs)
-	end
-	if gift.boost then
-		reward.boost = gift.boost
-		data.boost = math.max(Income.now(), data.boost) + gift.boost
-		DataService.mark(player, "boost")
-	end
-	return true, reward
+	return true, RewardService.pay(player, gift :: any)
 end
 
 local function begin(data: any)

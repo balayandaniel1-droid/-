@@ -4,6 +4,8 @@
 -- "look:x,y,z,tx,ty,tz" = a free camera, coordinates from the middle of the landing site (players appear at z = 36)
 -- RE_LEVEL = level of the base, RE_FIRST=1 = the very first flight of a new player, RE_HEIGHT = height of the flight in metres,
 -- RE_BOOSTS = moments of the boosts ("0.3,0.6"), RE_PETS = pets in the yard ("LavaGolem/Fire,Treant"), RE_EGGS = eggs in the nest
+-- "scene:drop:LunarKnight/Fire", "scene:world:Moon", "scene:intro", "scene:rocket:ThunderX", "scene:rebirth", "scene:final" = begins a story
+-- scene, "at2.5" = 2.5 seconds after its beginning
 -- "show2" = the camera shows pet 2 of the yard, "friend:LavaGolem/Fire" = this pet walks with the player
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -26,6 +28,8 @@ local services = Mock.services
 local player = Mock.addPlayer(101, "Nova")
 Mock.localPlayer = player
 services.Players.LocalPlayer = player
+Mock.run(0.5)
+serverContext.require(server.Services.DataService).get(player).intro = true -- without the opening scene
 services.GuiService.TopbarInset = roblox.Rect.new(0, 0, 1280, 36)
 services.Lighting.Extra = {}
 services.LocalizationService.RobloxLocaleId = "ru-ru"
@@ -125,7 +129,48 @@ local function shoot(name)
 		if point then `s {math.floor(point.s)} of {math.floor(Flight.curve.length)} level {string.format("%.2f", point.levels)} v {math.floor(point.speed)}` else ""
 	)
 end
+local sceneBegan = 0
+local shown: any = nil
+local function scene(kind, id)
+	local Scenes = context.require(client.Story.Scenes)
+	local Pets, Eggs, Enchants = context.require(Mock.shared.Config.Pets), context.require(Mock.shared.Config.Eggs), context.require(Mock.shared.Config.Enchants)
+	if shown then
+		shown:close()
+		shown = nil
+	end
+	sceneBegan = Mock.now()
+	Mock.task.spawn(function()
+		if kind == "drop" then
+			local petId, enchant = Enchants.split(id)
+			local pet = Pets.ById[petId]
+			for _, egg in Eggs.List do
+				if egg.world == pet.world then
+					shown = Scenes.drop(egg, pet, enchant)
+					break
+				end
+			end
+		elseif kind == "world" then
+			shown = Scenes.world(id, Pets.Guardian[id], 5)
+		elseif kind == "rebirth" then
+			shown = Scenes.rebirth(rocketId)
+		else
+			Scenes[kind](id)
+		end
+	end)
+end
 for _, moment in { table.unpack(process.args, 4) } do
+	local kind0, rest = string.match(moment, "^scene:(%a+):?(.*)$")
+	if kind0 then
+		scene(kind0, rest)
+		continue
+	elseif string.match(moment, "^at[%d%.]+$") then
+		local till = sceneBegan + (tonumber(string.sub(moment, 3)) :: number)
+		while Mock.now() < till do
+			step(frame)
+		end
+		shoot(moment)
+		continue
+	end
 	if moment == "walk" then
 		local root = player.Character.HumanoidRootPart
 		local camera = services.Workspace.CurrentCamera

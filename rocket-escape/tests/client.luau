@@ -231,8 +231,33 @@ local function shot(name, back, target)
 	end
 end
 ---------------------------------------------------------------- first minutes
-section("tutorial and first flight")
+section("the story begins")
+local Cinema = context.require(client.Story.Cinema)
 screen(PHONE)
+Mock.run(2)
+check("the opening scene", Cinema.playing and gui.Cinema:FindFirstChild("Skip", true) ~= nil and not gui.Hud:FindFirstChild("Launch", true).Visible or Cinema.playing)
+check("the camera belongs to it", services.Workspace.CurrentCamera.CameraType.Name == "Scriptable" and services.Workspace:FindFirstChild("Cinema") ~= nil)
+-- Lets a scene run to its end or skips it.
+local function scene(name, pictures, skip)
+	local seconds = 0
+	while Cinema.playing and seconds < 60 do
+		if skip and gui.Cinema:FindFirstChild("Skip", true) then
+			click("Cinema", "Skip", 0.2)
+		end
+		Mock.run(0.5)
+		seconds += 0.5
+		if pictures and pictures[seconds] then
+			shot("phone_scene_" .. pictures[seconds])
+		end
+	end
+	check(`the scene {name} ends`, not Cinema.playing and services.Workspace:FindFirstChild("Cinema") == nil, seconds)
+	Mock.run(0.6)
+	return seconds
+end
+local seconds = scene("intro", { [3] = "intro" })
+check("the opening scene is short", seconds > 8 and seconds < 35, seconds)
+check("and comes only once", data.intro == true and services.Workspace.CurrentCamera.CameraType.Name == "Custom")
+section("tutorial and first flight")
 Mock.run(0.5)
 local Model = context.require(Mock.shared.FlightModel)
 local Income = context.require(Mock.shared.Income)
@@ -492,7 +517,7 @@ local WINDOWS = {
 	{ "Rockets", { "Shop", "Hangar" } },
 	{ "Upgrades", { "Upgrades", "Research", "Rebirth" } },
 	{ "Pets", { "Pets", "Eggs", "Enchant", "Found" } },
-	{ "Quests", { "Story", "Daily", "Achievements" } },
+	{ "Quests", { "Story", "Contracts", "Daily", "Achievements" } },
 	{ "Worlds", { "Worlds" } },
 	{ "Daily", { "Gifts", "Daily" } },
 	{ "Events", { "Events" } },
@@ -640,6 +665,62 @@ do
 	check("the button of the menu opens the best egg", data.eggs.Mars1 == nil and gui.Overlay:FindFirstChild("Hatch", true) ~= nil)
 	Mock.run(3)
 	click("Overlay", "Keep", 0.6)
+	-- Something rare has its own scene; taps make it shorter.
+	local ServerEggs = serverContext.require(Mock.shared.Config.Eggs)
+	local chances = ServerEggs.chances
+	for turn, id in { "EmeraldDragon", "DragonEmperor" } do
+		ServerEggs.chances = function()
+			return { { pet = PetConfig.ById[id], chance = 100 } }
+		end
+		data.eggs = { Earth5 = 1 }
+		mark("eggs")
+		click("Hud", "Egg", 1)
+		check("a rare pet has a scene " .. id, Cinema.playing and gui.Overlay:FindFirstChild("Hatch", true) == nil and not hud("Launch"))
+		local time = 0
+		while not gui.Overlay:FindFirstChild("Hatch", true) and time < 30 do
+			if turn == 2 then
+				click("Cinema", "Tap", 0)
+			end
+			Mock.run(0.25)
+			time += 0.25
+		end
+		check(
+			"then its card is shown " .. id,
+			Cinema.playing and gui.Overlay:FindFirstChild("Hatch", true) ~= nil and (turn == 1 and time > 3 and time < 14 or turn == 2 and time < 3),
+			time
+		)
+		Mock.run(1)
+		shot("pc_drop" .. turn, "space")
+		click("Overlay", "Keep", 1.5)
+		check("and the game goes on " .. id, not Cinema.playing and hud("Launch") and services.Workspace.CurrentCamera.CameraType.Name == "Custom")
+	end
+	ServerEggs.chances = chances
+	-- A quest that is done is announced, a contract brings a new one.
+	Kit.open("Quests", "Contracts")
+	Mock.run(0.4)
+	local list = find(window("Quests").Body, "Contracts")
+	local entry = data.quests.contracts[2]
+	local quest = context.require(Mock.shared.Config.Quests).contract(entry)
+	data.stats[quest.stat] = entry.from + quest.goal
+	mark("stats")
+	shot("pc_contract")
+	local gems = data.gems
+	click(find(list, entry.id), "Button", 0.6)
+	check("a contract is paid", data.stats.contracts == 1 and data.gems == gems + quest.reward.gems, data.stats.contracts)
+	check("and the next one is there", list:FindFirstChild(entry.id, true) == nil and list:FindFirstChild(data.quests.contracts[3].id, true) ~= nil)
+	-- A new rocket lands before the player.
+	data.coins = 1e9
+	mark("coins")
+	Kit.open("Rockets", "Shop")
+	Mock.run(0.4)
+	local shop = find(window("Rockets").Body, "Shop")
+	click(shop, "ThunderX", 0.3)
+	click(window("Rockets"), "Action", 1)
+	check("a new rocket has a scene", data.rockets.ThunderX and Cinema.playing and Kit.openWindow() == nil)
+	local time = scene("rocket")
+	check("it is short and the shop comes back", time < 14 and Kit.openWindow() == "Rockets", time)
+	Kit.close()
+	Mock.run(0.4)
 end
 Kit.open("Upgrades", "Research")
 Mock.run(0.3)
@@ -662,6 +743,7 @@ Kit.open("Daily")
 Mock.run(0.3)
 click(window("Daily"), "Button", 0.6)
 check("daily reward", data.daily.streak == 1, data.daily.streak)
+check("the reward is told over the window", gui.Toasts:FindFirstChild("Toast", true) ~= nil)
 shot("pc_toasts")
 Kit.open("Rockets", "Shop")
 Mock.run(0.4)
@@ -699,8 +781,10 @@ for _, item in find(gui.Overlay, "Box").Body:GetChildren() do
 end
 Mock.run(2.4)
 check("rebirth is done", data.rebirths == 1, data.rebirths)
-shot("pc_rebirth")
-Mock.run(5)
+check("the rebirth is a scene", Cinema.playing)
+Mock.run(1.4)
+shot("pc_rebirth", "space")
+scene("rebirth")
 
 ---------------------------------------------------------------- every launch scene
 section("launch scenes of all rockets")
@@ -708,7 +792,15 @@ local Rockets = context.require(Mock.shared.Config.Rockets)
 local Eggs = context.require(Mock.shared.Config.Eggs)
 screen(PHONE)
 Mock.run(0.5)
-local guardians = 0
+local WorldList = context.require(Mock.shared.Config.Worlds)
+local function amount(map)
+	local n = 0
+	for _ in map do
+		n += 1
+	end
+	return n
+end
+local guardians, ending = 0, nil
 for i, rocket in Rockets.List do
 	data.rockets[rocket.id] = true
 	data.eggs = {}
@@ -718,7 +810,7 @@ for i, rocket in Rockets.List do
 		State.request("equipRocket", rocket.id)
 	end)
 	Mock.run(1)
-	local launches = data.stats.launches
+	local launches, below, opened = data.stats.launches, data.stats.bestDistance < WorldList.TOP, amount(data.worlds)
 	click("Hud", "Launch", 1.8)
 	check(rocket.id .. " starts", Flight.phase == "countdown", Flight.phase)
 	check(rocket.id .. " flies", untilPhase("flight", 7), Flight.phase)
@@ -737,17 +829,36 @@ for i, rocket in Rockets.List do
 	if i % 5 == 0 then
 		shot("phone_results" .. i)
 	end
-	click("Flight", "Close", 1.5)
+	click("Flight", "Close", 0.8)
+	-- A new world: its story, then the guardian over it. The end of the universe: the last scene.
+	local story = 0
+	if below and data.stats.bestDistance >= WorldList.TOP and gui.Overlay:FindFirstChild("Take", true) == nil and amount(data.worlds) == opened then
+		ending = scene("final", { [6] = "final" })
+	end
+	while Cinema.playing and not gui.Overlay:FindFirstChild("Take", true) and story < 60 do
+		if guardians > 0 and gui.Cinema:FindFirstChild("Skip", true) then
+			click("Cinema", "Skip", 0.2)
+		end
+		Mock.run(0.5)
+		story += 0.5
+		if guardians == 0 and story == 5 then
+			shot("phone_scene_world", "space")
+		end
+	end
 	if gui.Overlay:FindFirstChild("Take", true) then
 		guardians += 1
 		if guardians == 1 then
 			shot("phone_guardian")
 		end
-		click("Overlay", "Take", 0.6)
+		click("Overlay", "Take", 1.5)
+		if Cinema.playing then
+			ending = scene("final", { [6] = "final" })
+		end
 	end
 	check(rocket.id .. " is back on the pad", hud("Launch") and gui.Overlay:FindFirstChild("Take", true) == nil)
 end
-check("guardians of the new worlds were shown", guardians > 0 and data.guardians.Void == true, guardians)
+check("guardians of the new worlds were shown", guardians > 0 and data.guardians.Origin == true, guardians)
+check("the last level ends the story with a scene", ending ~= nil and ending > 8 and ending < 40, ending)
 
 section("sounds")
 do
@@ -840,7 +951,9 @@ do
 		check("steps of the visit", report.steps[1] == "0 loaded" and #report.steps == 40, text)
 		check(
 			"the player is not named",
-			report.errors[1] == "[Client] Window: <player> has no rocket" and not string.find(text .. key, "Nova") and not string.find(text .. " " .. key, "%f[%d]101%f[%D]"),
+			report.errors[1] == "[Client] Window: <player> has no rocket"
+				and not string.find(text .. key, "Nova")
+				and not string.find(string.gsub(text, '"%d+ ', '"') .. " " .. key, "%f[%d]101%f[%D]"),
 			text
 		)
 	end

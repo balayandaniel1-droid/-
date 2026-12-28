@@ -14,7 +14,8 @@ return {
 	BOOST_HEIGHT = 0.25, -- every boost adds this share of the height
 	SKIP_AFTER = 3, -- seconds of watching before the flight may be skipped
 	GROUP_LAUNCH_BONUS = 0.2, -- higher together: two or more players in one group launch
-	LEVEL_GEMS = 3, -- for every level reached for the first time
+	LEVEL_GEMS = 5, -- for every level reached for the first time
+	LEVEL_MINUTES = 1, -- and so much income of the pets
 
 	-- Pets
 	MAX_PETS = 60, -- in the bag and in the yard together, guardians are not counted

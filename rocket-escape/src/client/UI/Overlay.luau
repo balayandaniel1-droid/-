@@ -18,6 +18,7 @@ local Signal = require(Client.Core.Signal)
 local Settings = require(Client.Core.Settings)
 local Sound = require(Client.Core.Sound)
 local State = require(Client.Core.State)
+local Scenes = require(Client.Story.Scenes)
 local Scenery = require(Client.World.Scenery)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
@@ -217,8 +218,10 @@ function Overlay.hatch(eggId: string)
 	Overlay.busy:fire(true)
 	local luck = Stats.luck(State.data)
 	local ok, result = State.request("hatch", eggId)
-	local shade = if ok then layer("Hatch", 0.3) else nil
 	local pet = if ok then Pets.ById[result.pet] else nil
+	-- Something rare gets its own scene, this screen then lies over it.
+	local show = if pet and (pet.rank >= 5 or (pet.rank == 4 and result.new)) then Scenes.drop(egg, pet, result.enchant) else nil
+	local shade = if pet then layer("Hatch", if show then 1 else 0.3) else nil
 	if not shade or not pet then
 		hatching = false
 		Overlay.busy:fire(false)
@@ -226,15 +229,15 @@ function Overlay.hatch(eggId: string)
 	end
 	local compact = Kit.compact
 	local size = if compact then 226 else 330
-	shakeEgg(shade, egg, size)
-
-	-- The pet.
-	local color = Rarity.Color[pet.rarity]
 	local enchant = Enchants.ById[result.enchant or ""]
-	Overlay.flash(0.95, Kit.tint(color, 0.4), 0.6)
-	Sound.play(if pet.rank >= 3 then "rare" else "reward")
-	halo(shade, Kit.tint(if enchant then enchant.color else color, 0.3), 0.36)
-	portrait(shade, pet.model, result.enchant, size)
+	if not show then
+		shakeEgg(shade, egg, size)
+		local color = Rarity.Color[pet.rarity]
+		Overlay.flash(0.95, Kit.tint(color, 0.4), 0.6)
+		Sound.play(if pet.rank >= 3 then "rare" else "reward")
+		halo(shade, Kit.tint(if enchant then enchant.color else color, 0.3), 0.36)
+		portrait(shade, pet.model, result.enchant, size)
+	end
 	local chance = 0
 	for _, entry in Eggs.chances(egg, luck) do
 		if entry.pet == pet then
@@ -304,6 +307,9 @@ function Overlay.hatch(eggId: string)
 		if not closed then
 			closed = true
 			shade:Destroy()
+			if show then
+				show:close()
+			end
 			hatching = false
 			Overlay.busy:fire(false)
 			Overlay.hatched:fire(placed)
@@ -499,21 +505,29 @@ function Overlay.enchant(uid: string)
 	button(2, "Again", Locale.t("enchantAgain", Enchants.COST), "Gem", Theme.Violet, true)
 end
 
--- "While you were away": what the pets have earned; yields until the player takes it.
--- The gift for a new world. Yields until it is closed.
+-- The story of a new world and its gift, the guardian. Yields until it is closed.
 function Overlay.guardian(uid: string)
 	local pet = Pets.ById[State.data.pets[uid] or ""]
-	local shade = if pet then layer("Guardian", 0.25) else nil
-	if not pet or not shade then
+	if not pet then
+		return
+	end
+	local count = 0
+	for _ in State.data.guardians do
+		count += 1
+	end
+	local show = Scenes.world(pet.world, pet, count)
+	local shade = layer("Guardian", if show then 1 else 0.25)
+	if not shade then
 		return
 	end
 	local compact = Kit.compact
-	local size = if compact then 190 else 320
-	local color = Rarity.Color[pet.rarity]
-	Overlay.flash(0.9, Kit.tint(color, 0.4), 0.6)
-	Sound.play("rare")
-	halo(shade, Kit.tint(color, 0.3), 0.36)
-	portrait(shade, pet.model, nil, size)
+	if not show then
+		local color = Rarity.Color[pet.rarity]
+		Overlay.flash(0.9, Kit.tint(color, 0.4), 0.6)
+		Sound.play("rare")
+		halo(shade, Kit.tint(color, 0.3), 0.36)
+		portrait(shade, pet.model, nil, if compact then 190 else 320)
+	end
 	if Settings.effects() then
 		Parts.confetti(shade)
 	end
@@ -560,8 +574,12 @@ function Overlay.guardian(uid: string)
 	}).frame.ZIndex =
 		3
 	coroutine.yield()
+	if show then
+		show:close()
+	end
 end
 
+-- "While you were away": what the pets have earned; yields until the player takes it.
 function Overlay.away(seconds: number, coins: number)
 	local shade = layer("Away", 0.45)
 	if not shade then
@@ -615,30 +633,14 @@ function Overlay.away(seconds: number, coins: number)
 	coroutine.yield()
 end
 
-function Overlay.rebirth(result: { gems: number, count: number })
-	local shade, dark = layer("Rebirth", 1)
+-- rocket: the one that flies into the black hole
+function Overlay.rebirth(result: { gems: number, count: number }, rocket: string)
+	local show = Scenes.rebirth(rocket)
+	local shade = layer("Rebirth", if show then 0.55 else 0.15)
 	if not shade then
 		return
 	end
-	Sound.play("rebirth")
-	if dark then
-		Kit.tween(dark, 0.4, { BackgroundTransparency = 0.15 })
-	end
-	-- Rings run into the centre, then the new number bursts out.
-	for i, color in { Theme.Violet, Theme.Sky, Theme.Gold, Theme.White } do
-		task.delay(i * 0.18, function()
-			local ring = Kit.frame({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(1100, 1100), Parent = shade })
-			Kit.new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = ring })
-			Kit.new("UIStroke", { Color = color, Thickness = 14, Parent = ring })
-			Kit.tween(ring, 0.6, { Size = UDim2.fromOffset(20, 20) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			task.delay(0.6, function()
-				ring:Destroy()
-			end)
-		end)
-	end
-	task.wait(1.35)
 	Overlay.flash(1, Theme.White, 0.7)
-	Sound.play("rare")
 	halo(shade, Kit.tint(Theme.Violet, 0.3))
 	local compact = Kit.compact
 	local size = if compact then 190 else 280
@@ -667,6 +669,9 @@ function Overlay.rebirth(result: { gems: number, count: number })
 	})
 	task.wait(2.6)
 	shade:Destroy()
+	if show then
+		show:close()
+	end
 end
 
 -- The ground of a new world is on its way: its planet and a bar.

@@ -1,4 +1,5 @@
 -- lune run tests/economy : plays the game with a simple bot and prints how long progress takes.
+local process = require("@lune/process")
 local Loader = require("./loader")
 local shared = Loader.tree("src/shared", "Shared")
 local ctx = Loader.context()
@@ -15,6 +16,9 @@ local Tech = req(shared.Config.Tech)
 local Stats = req(shared.Stats)
 local Model = req(shared.FlightModel)
 local Format = req(shared.Format)
+local Quests = req(shared.Config.Quests)
+local Progress = req(shared.QuestProgress)
+local GameConfig = req(shared.Config.GameConfig)
 
 local MENU = 12 -- seconds between flights: open the egg, place the pet, buy something
 local rng = ctx.env.Random.new(7)
@@ -59,6 +63,98 @@ local function play(quiet)
 		end
 		return false
 	end
+	local bonus = 0 -- coins of quests and levels
+	local addEgg: (any) -> ()
+	local function reward(r)
+		local coins = (r.coins or 0) + (r.minutes or 0) * 60 * income()
+		p.coins += coins
+		bonus += coins
+		p.gems += r.gems or 0
+		p.rp += r.rp or 0
+		if r.boost then
+			p.coins += r.boost * income()
+		end
+		for _ = 1, r.eggs or 0 do
+			addEgg(Eggs.at(p.stats.bestDistance))
+		end
+	end
+	local function contract(done)
+		while #p.quests.contracts < Quests.CONTRACTS do
+			local template = Quests.Templates[rng:NextInteger(1, #Quests.Templates)]
+			local used = template.id == done
+			for _, entry in p.quests.contracts do
+				used = used or entry.kind == template.id
+			end
+			if not used then
+				local luck = rng:NextNumber()
+				p.quests.nextContract += 1
+				table.insert(p.quests.contracts, {
+					id = tostring(p.quests.nextContract),
+					kind = template.id,
+					size = if luck < 0.5 then 1 elseif luck < 0.82 then 2 else 3,
+					from = Progress.value(p, template.stat),
+				})
+			end
+		end
+	end
+	local function quests()
+		contract()
+		for _, kind in { "Story", "Contracts", "Achievements" } do
+			for _, quest in table.clone(Progress.list(p, kind)) do
+				local value, claimed = Progress.get(p, kind, quest)
+				if value and not claimed and value >= quest.goal then
+					if kind == "Story" then
+						p.quests.story += 1
+					elseif kind == "Contracts" then
+						for i, entry in p.quests.contracts do
+							if entry.id == quest.id then
+								table.remove(p.quests.contracts, i)
+								p.stats.contracts += 1
+								contract(entry.kind)
+								break
+							end
+						end
+					else
+						p.quests.achievements[quest.id] = true
+					end
+					reward(quest.reward)
+				end
+			end
+		end
+	end
+	function addEgg(egg)
+		local value, got = rng:NextNumber() * 100, nil
+		for _, entry in Eggs.chances(egg, Stats.luck(p)) do
+			value -= entry.chance
+			got = got or (if value <= 0 then entry.pet else nil)
+		end
+		got = got or Pets.ByWorld[egg.world][1]
+		eggsOpened += 1
+		p.stats.petsHatched += 1
+		p.stats.rarePets += if got.rank >= 3 then 1 else 0
+		p.stats.legendaryPets += if got.rank >= 5 then 1 else 0
+		p.found[got.id] = true
+		local uid = tostring(eggsOpened)
+		p.pets[uid] = got.id
+		if rng:NextNumber() < Enchants.HATCH_CHANCE then
+			p.enchants[uid] = Enchants.pick(rng:NextNumber()).id
+		end
+		table.insert(stands, uid)
+		table.sort(stands, function(a, b)
+			return Stats.petIncome(p, a) > Stats.petIncome(p, b)
+		end)
+		if #stands > Stats.places(p) then
+			local worst = table.remove(stands) :: any
+			if Pets.ById[p.pets[worst]].guardian then -- never sold: the worst other one goes
+				table.insert(stands, 1, worst)
+				worst = table.remove(stands) :: any
+			end
+			p.coins += Stats.sellPrice(p, worst)
+			p.stats.petsSold += 1
+			p.pets[worst], p.enchants[worst] = nil, nil
+		end
+		p.yard = stands
+	end
 	while seconds < 3600 * 80 do
 		-- the flight
 		local flight = Stats.flight(p)
@@ -70,9 +166,14 @@ local function play(quiet)
 		local old, egg = Eggs.at(p.stats.bestDistance), Eggs.at(height)
 		p.stats.bestDistance = math.max(p.stats.bestDistance, height)
 		p.rp += table.find(Worlds.List, Worlds.ById[egg.world])
-		p.gems += Stats.flightGems(p) + 0.4 -- quests, relics, daily rewards on average
+		if egg.world ~= "Earth" then -- every flight to a planet finds a relic
+			table.insert(p.relics, true)
+		end
+		p.gems += Stats.flightGems(p) + 0.2 -- relics, daily rewards on average
+		p.stats.launches += 1
+		p.stats.boosts += #boosts
 		if egg.index > old.index then
-			p.gems += (egg.index - old.index) * 3
+			reward({ gems = (egg.index - old.index) * GameConfig.LEVEL_GEMS, minutes = (egg.index - old.index) * GameConfig.LEVEL_MINUTES })
 			if not p.worlds[egg.world] then
 				p.worlds[egg.world] = true
 				local guardian = Pets.Guardian[egg.world]
@@ -85,32 +186,7 @@ local function play(quiet)
 		end
 		-- the eggs
 		for _ = 1, if rng:NextNumber() < Stats.twin(p) then 2 else 1 do
-			local value, got = rng:NextNumber() * 100, nil
-			for _, entry in Eggs.chances(egg, Stats.luck(p)) do
-				value -= entry.chance
-				got = got or (if value <= 0 then entry.pet else nil)
-			end
-			got = got or Pets.ByWorld[egg.world][1]
-			eggsOpened += 1
-			p.found[got.id] = true
-			local uid = tostring(eggsOpened)
-			p.pets[uid] = got.id
-			if rng:NextNumber() < Enchants.HATCH_CHANCE then
-				p.enchants[uid] = Enchants.pick(rng:NextNumber()).id
-			end
-			table.insert(stands, uid)
-			table.sort(stands, function(a, b)
-				return Stats.petIncome(p, a) > Stats.petIncome(p, b)
-			end)
-			if #stands > Stats.places(p) then
-				local worst = table.remove(stands) :: any
-				if Pets.ById[p.pets[worst]].guardian then -- never sold: the worst other one goes
-					table.insert(stands, 1, worst)
-					worst = table.remove(stands) :: any
-				end
-				p.coins += Stats.sellPrice(p, worst)
-				p.pets[worst], p.enchants[worst] = nil, nil
-			end
+			addEgg(egg)
 		end
 		-- the altar: all gems go to the best pet without a good enchantment
 		while p.gems >= Enchants.COST do
@@ -127,7 +203,9 @@ local function play(quiet)
 			p.gems -= Enchants.COST
 			p.enchants[chosen] = Enchants.pick(rng:NextNumber(), p.enchants[chosen]).id
 			tries += 1
+			p.stats.enchants += 1
 		end
+		quests()
 		if flights == 1 then
 			log("first egg")
 		end
@@ -154,6 +232,7 @@ local function play(quiet)
 			p.rocket = goal.id
 			if Rockets.Index[goal.id] > best then
 				best = Rockets.Index[goal.id]
+				p.fleet[goal.id] = true
 				log("rocket " .. goal.id)
 			end
 		end
@@ -195,6 +274,7 @@ local function play(quiet)
 				break
 			end
 			p.upgrades[best] = (p.upgrades[best] or 0) + 1
+			p.stats.upgradesBought += 1
 		end
 		if p.stats.bestDistance >= Worlds.TOP then
 			break
@@ -210,12 +290,23 @@ local function play(quiet)
 		for _ in p.found do
 			found += 1
 		end
+		print(
+			string.format(
+				"story %d of %d, %d contracts, coins of quests and levels %s of %s, fleet %d",
+				p.quests.story,
+				#Quests.Story,
+				p.stats.contracts,
+				Format.number(bonus),
+				Format.number(p.stats.coinsEarned),
+				p.stats.launches
+			)
+		)
 		print("upgrades at the end: " .. table.concat(up, " "))
 		local names = {}
 		for _, uid in stands do
 			table.insert(names, Enchants.join(p.pets[uid], p.enchants[uid]))
 		end
-		print(string.format("%d flights, %d eggs, %d of 120 kinds, %d visits to the altar, stands: %s", flights, eggsOpened, found, tries, table.concat(names, " ")))
+		print(string.format("%d flights, %d eggs, %d of 180 kinds, %d visits to the altar, stands: %s", flights, eggsOpened, found, tries, table.concat(names, " ")))
 	end
 	return marks
 end
@@ -223,7 +314,7 @@ end
 play(false)
 -- several players: how much luck decides
 local sums = {}
-local GAMES = 12
+local GAMES = tonumber(process.env.GAMES) or 12
 for _ = 1, GAMES do
 	for event, at in play(true) do
 		if string.find(event, "WORLD") or event == "END" or string.find(event, "REBIRTH") then
@@ -236,7 +327,16 @@ for _ = 1, GAMES do
 	end
 end
 print("\naverage of " .. GAMES .. " players, minutes:")
-for _, event in { "WORLD Moon", "WORLD Mars", "WORLD Crystal", "WORLD Ice", "REBIRTH 1", "WORLD Golden", "REBIRTH 2", "REBIRTH 3", "END" } do
+local order = { "END" }
+for event in sums do
+	if event ~= "END" then
+		table.insert(order, event)
+	end
+end
+table.sort(order, function(a, b)
+	return sums[a].sum / sums[a].n < sums[b].sum / sums[b].n
+end)
+for _, event in order do
 	local entry = sums[event]
 	if entry then
 		print(string.format("  %-14s %6.0f   (%.0f .. %.0f, %d players)", event, entry.sum / entry.n / 60, entry.low / 60, entry.high / 60, entry.n))

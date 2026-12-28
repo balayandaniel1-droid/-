@@ -1,5 +1,5 @@
-"""The fourteen far worlds: every one has its own colours, creatures, eggs, plants, planet and ground.
-A theme repaints drawings of the first worlds and adds parts to them; what only this world has is drawn in titans.py and landmarks.py."""
+"""The twenty-four far worlds: every one has its own colours, creatures, eggs, plants, planet and ground.
+A theme repaints drawings of the first worlds and adds parts to them; what only this world has is drawn in titans*.py and landmarks*.py."""
 import colorsys
 import math
 import random
@@ -27,6 +27,16 @@ THEMES = {
     "Dragon": dict(main="4A160E 98301A D9602C FFB46A", second="16382E 2A7058 58B08A C0F0CE", grey="1E1713 564840 A08C7C F2E6D4", glow="FFB02E 5CFFB4", ground="4E2A1E 7A4229 A8633A D09860"),
     "Time": dict(main="3C2A14 86602A C99A48 F6DDA0", second="0E3E42 1E7C80 4CBDB8 BDF2E6", grey="2A251E 665C4C AA9E88 F8F1DE", glow="4DFFE6 FFC24D", ground="5A4A32 82704E AC9870 D6C8A0"),
     "Void": dict(main="0A0814 1D1738 40317A 8D78DA", second="1A0A2E 4C1A72 8E3AC0 E2A0FF", grey="07060E 262238 6A6488 E6E0FF", glow="F4F0FF A24DFF", ground="0E0C1C 1C1834 302A56 524A88"),
+    "Sakura": dict(main="3A1426 8E2F55 E87DA6 FFD3E2", second="4A1512 A62A22 E0563C FFC79A", grey="2A2024 6E5560 B79DA8 FBEFF2", glow="FF9AC8 FFE08A", ground="6A4C58 946874 C08E9E E0B8C4"),
+    "Pirate": dict(main="0E2E3A 1F5E6E 3FA0A8 B6E6DE", second="3A2212 7A4A22 C08A44 F4D89A", grey="221C18 5C5248 A29686 F2EAD8", glow="5CFFE0 FFC93E", ground="66503A 92744A BC9C64 DCC492"),
+    "Spore": dict(main="1C1E4A 3E3F9E 7A78E0 C9C6FF", second="6A1424 C42E3E F0604A FFD9B8", grey="2A2230 6C5C74 B6A4BC F8F0F4", glow="7CF0FF FFB84D", ground="2A3450 3F4F74 5E7298 8FA0BE"),
+    "Toy": dict(main="12408E 2468D8 4FA0FF CBE4FF", second="8E1A1A E0322E FF7A3C FFE05A", grey="3A3A44 7C7C8A C6C6D0 FFFFFF", glow="FFE93E 5CFF7A", ground="2F7A3A 448E4A 64AE5C 9CCA7A"),
+    "Phantom": dict(main="0E2A2A 1E5A54 4FA890 C4F5DE", second="1A1C34 3A3E6A 6A70A8 BFC4EE", grey="141C20 45565C 8EA2A4 E6F4F0", glow="7CFFC8 B8C8FF", ground="1C2C30 2E4448 4A6466 7A9494"),
+    "Olympus": dict(main="2A4A8E 4F7FD0 94BCF4 E6F2FF", second="8A5A10 D09A28 F4CC5C FFF4C4", grey="8A8278 BEB6AA E6E0D6 FFFFFF", glow="FFE27A 8FD4FF", ground="746E5E 968E7A B6AE98 D2CAB6"),
+    "Circus": dict(main="3A1460 6A2AA8 A45CE8 E4C8FF", second="7A1020 D02238 FF5A52 FFE2B0", grey="2A1E30 6E5C78 BCA8C4 FFF6F0", glow="FFD23E FF5CD0", ground="4A2A5E 6A4280 926496 C49ACC"),
+    "Aurora": dict(main="0C2440 1C5080 3FA0B8 B0F4E4", second="3A1458 7A2EA0 C85CD8 FFC4F0", grey="1A2636 52687E 9CB4C4 EEF8FC", glow="5CFFB0 E07CFF", ground="24405A 3C6280 6490AA A4C6D4"),
+    "Quasar": dict(main="0A1436 1A3A8E 3C7CF0 C4E4FF", second="5A1A08 C24A0E FF9A2E FFF0B0", grey="10121E 3C4258 848CA6 EAF0FF", glow="FFF4C0 5CB8FF", ground="141C3C 24305E 3C4C86 6A7CB4"),
+    "Origin": dict(main="3A2A6E 6A54C0 A894F4 ECE4FF", second="7A4A10 D08E2C FFCE66 FFF8DC", grey="4A4660 8E8AA8 CEC9E0 FFFFFF", glow="FFF0A0 B89CFF", ground="3A3468 564C8C 7A70B4 A89ED2"),
 }
 
 
@@ -143,6 +153,138 @@ def orbit(a, s, glow):
     a.torus(glow, r, .035 * r, at(0, (lo[1] + hi[1]) / 2, hi[2] * .52, rx=16, ry=10), 26, 4, angle=1)
 
 
+def petals(a, s, glow):
+    lo, hi, *_ = s
+    r = .5 * max(hi[0] - lo[0], hi[1] - lo[1])
+    for i, m in a.ring(11, r * .92, 10, 0):
+        with m:
+            a.ball(("*FF9AC8", "#FFD3E2", "#E87DA6")[i % 3], .038 * hi[2], at(0, (lo[1] + hi[1]) / 2 * (i % 2), hi[2] * (.12 + .74 * (i * 5 % 11) / 11), rx=40 * i, ry=30, s=(1.7, 1, .35)), 1)
+    for i, y, z, k in ridge(s, 4):  # blossoms on its back
+        for j in range(5):
+            a.ball("#FFD3E2" if i % 2 else "#E87DA6", .045 * hi[2] * k, at(.055 * hi[2] * k * math.cos(1.26 * j), y + .03 * hi[2], z + .055 * hi[2] * k * math.sin(1.26 * j)), 1, angle=1)
+        a.ball(glow, .035 * hi[2] * k, at(0, y, z), 1)
+
+
+def cannons(a, s, glow):
+    h = s[1][2]
+    for i, y, z, k in ridge(s, 2):
+        for side in (1, -1):
+            with a.move(at(side * .1 * h, y, z - .02 * h, rx=78, rz=side * 8)):
+                a.cyl("#3A2212", .055 * h, .24 * h, None, 9, r2=.045 * h, angle=1)
+                a.torus("Gold", .056 * h, .014 * h, at(z=.22 * h), 9, 4, angle=1)
+                a.ball(glow, .036 * h, at(z=.24 * h), 1)
+
+
+def caps(a, s, glow):
+    h = s[1][2]
+    for i, y, z, k in ridge(s, 5):
+        with a.move(at((-1) ** i * .035 * h, y, z - .04 * h, ry=(-1) ** i * 16, s=h * .11 * k)):
+            a.tube("White", [(0, 0, 0), (.1, 0, 1.2)], [.34, .26], 7, 1)
+            a.dome(("#C42E3E", "#7A78E0", glow)[i % 3], 1.05, at(.1, 0, 1.1), 9, 3, .8, 1)
+            for j in range(4):
+                a.ball("White", .17, at(.1 + .72 * math.cos(1.57 * j), .72 * math.sin(1.57 * j), 1.55), 1)
+
+
+def key(a, s, glow):
+    lo, hi, _, back = s
+    h = hi[2]
+    y = lo[1] + (hi[1] - lo[1]) * .62
+    z = back(y) or h * .7
+    with a.move(at(0, y, z - .03 * h, rx=-26)):
+        a.tube("Gold", [(0, 0, 0), (0, 0, .16 * h)], .022 * h, 7, 1)
+        for side in (1, -1):
+            a.torus("Gold", .062 * h, .02 * h, at(side * .07 * h, 0, .2 * h, rx=90), 12, 5, angle=1)
+        a.ball(glow, .03 * h, at(z=.2 * h), 1)
+
+
+def wisps(a, s, glow):
+    lo, hi, *_ = s
+    r = .5 * max(hi[0] - lo[0], hi[1] - lo[1])
+    for i, m in a.ring(5, r * .95, 30, 0):
+        with m:
+            z, k = hi[2] * (.3 + .15 * i), .05 * hi[2]
+            a.ball(glow, k, at(0, 0, z), 1, angle=1)
+            a.tube(glow, [(0, 0, z), (.2 * k, 1.6 * k, z + .5 * k), (-.3 * k, 3 * k, z + 1.5 * k)], [k * .8, k * .5, .02], 5, 1)
+
+
+def chains(a, s, glow):
+    lo, hi, *_ = s
+    r = .5 * max(hi[0] - lo[0], hi[1] - lo[1])
+    with a.move(at(0, (lo[1] + hi[1]) / 2, hi[2] * .5, rx=20, ry=-14)):
+        for i, m in a.ring(20, r * .92):
+            with m:
+                a.torus(("#8EA2A4", glow)[i % 5 == 0], .034 * hi[2], .011 * hi[2], at(rx=90 * (i % 2), rz=90), 7, 4, angle=1)
+
+
+def laurel(a, s, glow):
+    _, hi, head, _ = s
+    r = .1 * hi[2]
+    with a.move(at(0, head.y, head.z - .03 * hi[2], rx=8)):
+        for side in (1, -1):
+            for i in range(6):
+                t = math.radians(-60 + 26 * i)
+                blade(a, "Gold", .085 * hi[2], .036 * hi[2], .012 * hi[2], at(side * r * math.cos(t), r * math.sin(t), 0) @ at(rz=side * (90 + math.degrees(t)) if side > 0 else 90 - math.degrees(t), ry=38, rx=-34))
+        gem(a, glow, .024 * hi[2], at(0, -r, .01 * hi[2]), 1.4, 5)
+
+
+def shieldwall(a, s, glow):
+    lo, hi, *_ = s
+    h = hi[2]
+    for side in (1, -1):
+        with a.move(at(side * (hi[0] - .02 * h), (lo[1] + hi[1]) / 2 - .06 * h, .42 * h, ry=side * 90)):
+            a.cyl("Gold", .16 * h, .03 * h, None, 14, r2=.13 * h, angle=1)
+            a.cyl("#2A4A8E", .11 * h, .045 * h, None, 12, angle=1)
+            gem(a, glow, .04 * h, at(z=.05 * h), .7, 6)
+
+
+def feathers(a, s, glow):
+    h = s[1][2]
+    with a.move(at(0, (s[0][1] + s[1][1]) / 2 + .05 * h, .62 * h)):
+        for side in (1, -1):
+            for i in range(6):
+                blade(a, ("White", "Gold", glow)[i % 3 if i % 3 != 2 or i == 5 else 0], (.62 - .05 * i) * h, .11 * h, .02 * h, at(side * .1 * h, .012 * h * i, 0, ry=side * (28 + 17 * i)))
+
+
+def balloons(a, s, glow):
+    h = s[1][2]
+    for i, y, z, k in ridge(s, 3):
+        x = (i - 1) * .16 * h
+        a.tube("White", [(0, y, z - .02 * h), (x * .7, y, z + .14 * h), (x, y, z + .24 * h)], .006 * h, 4, 1)
+        a.ball(("#FF5A52", "*FFD23E", "#4FA0FF")[i % 3], .068 * h, at(x, y, z + .3 * h, s=(1, 1, 1.25)), 2, angle=1)
+
+
+def ruff(a, s, glow):
+    lo, hi, head, back = s
+    h = hi[2]
+    y = lo[1] + (hi[1] - lo[1]) * .4
+    with a.move(at(0, y, (back(y) or .7 * h) - .02 * h, rx=24)):
+        for i, m in a.ring(12, .05 * h):
+            with m:
+                a.hull(("#FF5A52", "#A45CE8", "White")[i % 3], [(0, .06 * h, .01 * h), (0, -.06 * h, .01 * h), (.17 * h, 0, -.03 * h), (.02 * h, 0, .05 * h)])
+                a.ball(glow, .02 * h, at(.175 * h, 0, -.03 * h), 1)
+
+
+def ribbons(a, s, glow):
+    lo, hi, *_ = s
+    r = .5 * max(hi[0] - lo[0], hi[1] - lo[1])
+    for k, c in enumerate(("*5CFFB0", "*E07CFF")):
+        pts = []
+        for i in range(15):
+            t = math.radians(24 * i + 180 * k)
+            pts.append((r * .98 * math.cos(t), (lo[1] + hi[1]) / 2 + r * .9 * math.sin(t), hi[2] * (.3 + .036 * i) + .05 * hi[2] * math.sin(3 * t)))
+        a.tube(c, pts, [.012 * hi[2] + .016 * hi[2] * math.sin(math.pi * i / 14) for i in range(15)], 5, 1)
+
+
+def rays(a, s, glow):
+    _, hi, head, _ = s
+    h = hi[2]
+    with a.move(at(0, head.y + .06 * h, head.z - .06 * h)):
+        a.torus("Gold", .16 * h, .014 * h, at(rx=90), 22, 4, angle=1)
+        for i in range(9):
+            t = -100 + 25 * i
+            blade(a, glow if i % 2 else "Gold", (.13 + .06 * (i % 2 == 0)) * h, .04 * h, .014 * h, at(ry=t) @ at(z=.17 * h))
+
+
 # world: (id, creature it grew from, height in studs, swapped colours, extra parts), from Common to Legendary; the sixth is in titans.py
 CREATURES = {
     "Toxic": (("AcidBeetle", "MoonBeetle", 5.6, 0, [spikes]), ("VenomCobra", "GoldCobra", 6, 1, [crystals]), ("SludgeGolem", "LavaGolem", 6.8, 0, [halo]),
@@ -173,6 +315,26 @@ CREATURES = {
              ("EraMammoth", "WarMammoth", 8.2, 1, [crown]), ("EternalPhoenix", "SolarPhoenix", 9.8, 0, [halo, orbit])),
     "Void": (("NullFang", "IceFang", 6.8, 1, [shards]), ("VoidKnight", "LunarKnight", 7.4, 0, [wings]), ("StarlessGolem", "LavaGolem", 7.8, 1, [crystals, orbit]),
              ("DarkIfrit", "Ifrit", 9, 0, [halo, shards]), ("NebulaDragon", "GalaxyDragon", 10, 1, [crown, orbit])),
+    "Sakura": (("PetalMantis", "CrystalMantis", 6.6, 1, [petals]), ("BlossomTreant", "Treant", 7.4, 0, [petals]), ("RoninKnight", "NeonSamurai", 7.8, 1, [petals]),
+               ("KoiSerpent", "FeatherSerpent", 8.6, 0, [halo]), ("PetalDragon", "EmeraldDragon", 10, 0, [petals, orbit])),
+    "Pirate": (("BarnacleBeast", "Thornback", 6.8, 0, [crystals]), ("CannonGolem", "StoneGolem", 7.4, 1, [cannons]), ("ReefKraken", "Kraken", 7.8, 1, [crown]),
+               ("TidalHydra", "CrystalHydra", 8.8, 0, [spikes]), ("StormWyvern", "GalaxyDragon", 10, 0, [cannons, orbit])),
+    "Spore": (("CapBeetle", "MoonBeetle", 6.4, 1, [caps]), ("MyceliumGolem", "IceGolem", 7.4, 0, [caps]), ("SporeReaper", "EclipseReaper", 8, 0, [caps]),
+              ("FungalHydra", "CrystalHydra", 8.8, 1, [caps]), ("GlowcapDragon", "FrostDragon", 10, 0, [caps, orbit])),
+    "Toy": (("WindupRhino", "CrystalRhino", 6.8, 1, [key]), ("ToyBear", "GummyGiant", 7.4, 0, [key]), ("PlushYeti", "YetiChief", 7.8, 1, [key]),
+            ("RoboLion", "SunLion", 7.8, 0, [key, halo]), ("PuppetDragon", "CrystalDragon", 10, 1, [key, crown])),
+    "Phantom": (("GhostFang", "MoonFang", 7, 0, [wisps]), ("SpectreKnight", "LunarKnight", 7.6, 0, [wisps]), ("SoulColossus", "MoonColossus", 8.2, 1, [chains]),
+                ("WraithCerberus", "Cerberus", 8.2, 0, [wisps]), ("PhantomLeviathan", "StarLeviathan", 9.6, 1, [wisps, chains])),
+    "Olympus": (("MarbleLion", "SunLion", 7, 0, [laurel]), ("HopliteGuard", "AnubisGuard", 7.6, 0, [shieldwall]), ("Pegahorn", "Stormhorn", 7.8, 1, [feathers]),
+                ("TitanMinotaur", "GoldMinotaur", 8.6, 0, [laurel]), ("SunGriffin", "SkyGriffin", 9.6, 0, [laurel, orbit])),
+    "Circus": (("RingScorpion", "MagmaScorpion", 6.8, 1, [balloons]), ("StiltGolem", "LavaGolem", 7.8, 0, [ruff]), ("CannonMammoth", "WarMammoth", 8.2, 1, [ruff, cannons]),
+               ("TricksterSpirit", "PrismSpirit", 8.4, 0, [balloons]), ("CarnivalPhoenix", "SolarPhoenix", 10, 1, [ruff, balloons])),
+    "Aurora": (("PolarFang", "IceFang", 7, 0, [ribbons]), ("GlacierRhino", "CrystalRhino", 7.2, 0, [crystals, ribbons]), ("BorealYeti", "YetiChief", 8, 0, [crystals]),
+               ("LumenGriffin", "SkyGriffin", 9, 1, [ribbons]), ("BorealDragon", "FrostDragon", 10.2, 0, [ribbons, halo])),
+    "Quasar": (("PulsarMantis", "CrystalMantis", 7.2, 0, [orbit]), ("FlareMech", "TitanMech", 8, 1, [orbit]), ("NovaGolem", "LavaGolem", 8, 0, [fire, orbit]),
+               ("PlasmaIfrit", "Ifrit", 9.2, 1, [shards, orbit]), ("SupernovaDragon", "GalaxyDragon", 10.4, 0, [fire, orbit])),
+    "Origin": (("DawnLion", "SunLion", 7.4, 1, [rays]), ("StarSphinx", "RubySphinx", 8, 0, [rays]), ("LightKnight", "AmethystKnight", 8.2, 0, [feathers, rays]),
+               ("AstralSerpent", "FeatherSerpent", 9.2, 1, [rays, orbit]), ("CreationDragon", "DragonEmperor", 10.6, 0, [rays, orbit])),
 }
 
 
@@ -202,6 +364,10 @@ SHELLS = {
     "Storm": ("Earth2", "Moon3", "Ice4", "Ice5", "Golden4"), "Shadow": ("Moon1", "Mars2", "Moon5", "Crystal3", "Golden5"), "Cloud": ("Earth2", "Ice2", "Golden1", "Ice5", "Golden4"),
     "Ruby": ("Crystal1", "Mars1", "Golden2", "Crystal3", "Crystal5"), "Neon": ("Crystal4", "Earth4", "Moon4", "Crystal1", "Ice5"), "Dragon": ("Mars1", "Mars3", "Golden3", "Mars5", "Golden5"),
     "Time": ("Golden2", "Moon3", "Golden3", "Moon5", "Golden4"), "Void": ("Moon3", "Crystal1", "Mars4", "Crystal5", "Moon5"),
+    "Sakura": ("Earth3", "Ice2", "Golden1", "Ice5", "Crystal5"), "Pirate": ("Mars1", "Golden2", "Earth2", "Moon4", "Golden5"), "Spore": ("Crystal2", "Moon1", "Earth3", "Mars2", "Crystal4"),
+    "Toy": ("Earth4", "Ice1", "Ice3", "Golden2", "Moon4"), "Phantom": ("Moon3", "Earth2", "Ice4", "Moon5", "Mars2"), "Olympus": ("Golden3", "Earth2", "Golden4", "Crystal5", "Golden5"),
+    "Circus": ("Earth4", "Ice3", "Golden1", "Mars5", "Earth5"), "Aurora": ("Ice2", "Ice4", "Crystal1", "Ice5", "Crystal5"), "Quasar": ("Mars4", "Moon5", "Crystal4", "Mars5", "Earth5"),
+    "Origin": ("Golden4", "Crystal1", "Moon5", "Earth5", "Golden5"),
 }
 
 
@@ -234,6 +400,8 @@ GLOBES = {
     "Toxic": ("PlanetMars", 1, mars), "Candy": ("PlanetEarth", 3, moon), "Coral": ("PlanetEarth", 0, crystal), "Volcano": ("PlanetMars", 2, mars), "Jungle": ("PlanetEarth", 1, ice),
     "Mecha": ("PlanetMoon", 3, moon), "Storm": ("PlanetGolden", 0, golden), "Shadow": ("PlanetMoon", 2, crystal), "Cloud": ("PlanetGolden", 0, golden), "Ruby": ("PlanetCrystal", 1, crystal),
     "Neon": ("PlanetCrystal", 3, moon), "Dragon": ("PlanetMars", 3, mars), "Time": ("PlanetGolden", 2, golden), "Void": ("PlanetCrystal", 2, ice),
+    "Sakura": ("PlanetEarth", 1, ice), "Pirate": ("PlanetEarth", 2, mars), "Spore": ("PlanetMoon", 1, crystal), "Toy": ("PlanetGolden", 3, moon), "Phantom": ("PlanetIce", 1, crystal),
+    "Olympus": ("PlanetGolden", 1, golden), "Circus": ("PlanetCrystal", 3, moon), "Aurora": ("PlanetIce", 3, ice), "Quasar": ("PlanetMars", 3, mars), "Origin": ("PlanetGolden", 3, golden),
 }
 LAND_OF = {moon: "Moon", mars: "Mars", crystal: "Crystal", ice: "Ice", golden: "Golden"}
 
@@ -280,6 +448,10 @@ SCENERY = {
     "Storm": "GoldPillar CrystalGiant FloatingIsland Obelisk CrystalCluster", "Shadow": "Obelisk VioletShroom Tree MarsSpire GoldGate", "Cloud": "GoldTree GoldPillar GoldGate FloatingIsland Astrolabe",
     "Ruby": "CrystalGiant CrystalCluster CrystalArch MarsSpire MoonRock", "Neon": "CrystalGiant GoldPillar CrystalArch GlowBulb Obelisk", "Dragon": "MarsSpire RockArch Mesa GoldPillar MarsCrystal",
     "Time": "Astrolabe GoldPillar GoldGate Obelisk GoldTree", "Void": "CrystalGiant CrystalArch MarsSpire Obelisk CrystalCluster",
+    "Sakura": "Tree MushroomFlat GoldGate RockArch MoonRock", "Pirate": "MushroomFlat RockArch RockBig MarsSpire GoldPillar", "Spore": "MushroomGiant MushroomPink VioletShroom GlowBulb SpiralPlant",
+    "Toy": "MoonDome GoldPillar SnowPine MushroomPink Obelisk", "Phantom": "Tree Obelisk GoldGate MarsSpire VioletShroom", "Olympus": "GoldPillar GoldGate GoldTree Obelisk Astrolabe",
+    "Circus": "MushroomPink MoonDome GlowBulb GoldPillar CrystalArch", "Aurora": "SnowPine CrystalCluster CrystalGiant CrystalArch MoonRock", "Quasar": "MarsCrystal MarsSpire CrystalGiant Astrolabe MarsDrill",
+    "Origin": "GoldTree Astrolabe CrystalGiant GoldPillar FloatingIsland",
 }
 
 

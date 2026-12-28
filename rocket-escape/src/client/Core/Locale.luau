@@ -38,6 +38,15 @@ function Locale.pick(value: any): string
 	return if type(value) == "table" then value[Locale.language()] or value.en or "" else tostring(value)
 end
 
+-- string.upper leaves Russian letters as they are.
+function Locale.upper(text: string): string
+	local letters = {}
+	for _, code in utf8.codes(string.upper(text)) do
+		table.insert(letters, utf8.char(if code >= 0x430 and code <= 0x44F then code - 0x20 elseif code == 0x451 then 0x401 else code))
+	end
+	return table.concat(letters)
+end
+
 -- Text by key; {1}, {2} are replaced with the arguments.
 function Locale.t(key: string, ...: any): string
 	local entry = Texts[key]

@@ -1,12 +1,12 @@
 --!strict
--- A hundred eggs: every world has five levels of height, every level its own egg.
+-- Every world has five levels of height, every level its own egg.
 -- A flight brings the egg of the highest level it reached. Eggs are never sold.
 local Worlds = require(script.Parent.Worlds)
 local Pets = require(script.Parent.Pets)
 
 export type Egg = {
 	id: string, -- "Moon3"
-	index: number, -- 1 .. 100 from the ground up
+	index: number, -- 1 .. 150 from the ground up
 	world: string,
 	level: number, -- 1 .. 5
 	from: number, -- height in metres where the level begins
@@ -155,6 +155,76 @@ local NAMES: { [string]: { { string } } } = {
 		{ "Gravity Egg", "Яйцо гравитации" },
 		{ "Nebula Egg", "Яйцо туманности" },
 		{ "Universe Egg", "Яйцо вселенной" },
+	},
+	Sakura = {
+		{ "Petal Egg", "Яйцо-лепесток" },
+		{ "Kimono Egg", "Яйцо в кимоно" },
+		{ "Origami Egg", "Яйцо-оригами" },
+		{ "Koi Egg", "Яйцо карпа" },
+		{ "Oni Egg", "Яйцо они" },
+	},
+	Pirate = {
+		{ "Barrel Egg", "Бочковое яйцо" },
+		{ "Doubloon Egg", "Яйцо-дублон" },
+		{ "Anchor Egg", "Якорное яйцо" },
+		{ "Cannon Egg", "Пушечное яйцо" },
+		{ "Captain Egg", "Капитанское яйцо" },
+	},
+	Spore = {
+		{ "Cap Egg", "Яйцо-шляпка" },
+		{ "Moss Egg", "Моховое яйцо" },
+		{ "Glowcap Egg", "Светящееся яйцо" },
+		{ "Truffle Egg", "Трюфельное яйцо" },
+		{ "Toadstool Egg", "Яйцо-мухомор" },
+	},
+	Toy = {
+		{ "Brick Egg", "Кубиковое яйцо" },
+		{ "Plush Egg", "Плюшевое яйцо" },
+		{ "Wind-up Egg", "Заводное яйцо" },
+		{ "Puppet Egg", "Яйцо-марионетка" },
+		{ "Jack Egg", "Яйцо с сюрпризом" },
+	},
+	Phantom = {
+		{ "Fog Egg", "Туманное яйцо" },
+		{ "Seaweed Egg", "Яйцо в тине" },
+		{ "Whisper Egg", "Шепчущее яйцо" },
+		{ "Lantern Egg", "Яйцо-фонарь" },
+		{ "Haunted Egg", "Проклятое яйцо" },
+	},
+	Olympus = {
+		{ "Marble Egg", "Мраморное яйцо" },
+		{ "Olive Egg", "Оливковое яйцо" },
+		{ "Laurel Egg", "Лавровое яйцо" },
+		{ "Bolt Egg", "Яйцо-молния" },
+		{ "Ambrosia Egg", "Яйцо амброзии" },
+	},
+	Circus = {
+		{ "Popcorn Egg", "Яйцо с попкорном" },
+		{ "Balloon Egg", "Яйцо-шарик" },
+		{ "Juggler Egg", "Яйцо жонглёра" },
+		{ "Firework Egg", "Яйцо-салют" },
+		{ "Jester Egg", "Яйцо шута" },
+	},
+	Aurora = {
+		{ "Snowdrop Egg", "Яйцо-подснежник" },
+		{ "Glacier Egg", "Ледниковое яйцо" },
+		{ "Ribbon Egg", "Яйцо с лентами" },
+		{ "Polar Egg", "Полярное яйцо" },
+		{ "Northern Egg", "Северное яйцо" },
+	},
+	Quasar = {
+		{ "Plasma Egg", "Плазменное яйцо" },
+		{ "Photon Egg", "Фотонное яйцо" },
+		{ "Flare Egg", "Яйцо-вспышка" },
+		{ "Pulsar Egg", "Яйцо-пульсар" },
+		{ "Supernova Egg", "Яйцо сверхновой" },
+	},
+	Origin = {
+		{ "Dawn Egg", "Рассветное яйцо" },
+		{ "Halo Egg", "Яйцо с нимбом" },
+		{ "Destiny Egg", "Яйцо судьбы" },
+		{ "Starseed Egg", "Яйцо-звёздочка" },
+		{ "First Egg", "Самое первое яйцо" },
 	},
 }
 

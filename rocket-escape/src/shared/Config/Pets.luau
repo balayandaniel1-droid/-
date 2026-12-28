@@ -209,6 +209,86 @@ world("Void", {
 	{ "NebulaDragon", "Nebula Dragon", "Дракон туманности", "GalaxyDragon" },
 	{ "VoidGod", "Void God", "Бог пустоты" },
 })
+world("Sakura", {
+	{ "PetalMantis", "Petal Mantis", "Богомол-лепесток", "CrystalMantis" },
+	{ "BlossomTreant", "Blossom Treant", "Цветущий страж", "Treant" },
+	{ "RoninKnight", "Ronin", "Ронин", "AmethystKnight" },
+	{ "KoiSerpent", "Koi Serpent", "Змей-карп", "GoldCobra" },
+	{ "PetalDragon", "Petal Dragon", "Дракон лепестков", "EmeraldDragon" },
+	{ "BlossomOni", "Blossom Oni", "Они цветущих садов" },
+})
+world("Pirate", {
+	{ "BarnacleBeast", "Barnacle Beast", "Ракушечник", "Thornback" },
+	{ "CannonGolem", "Cannon Golem", "Пушечный голем", "StoneGolem" },
+	{ "ReefKraken", "Reef Kraken", "Рифовый кракен", "PrismSpirit" },
+	{ "TidalHydra", "Tidal Hydra", "Гидра прилива", "CrystalHydra" },
+	{ "StormWyvern", "Storm Wyvern", "Штормовая виверна", "GalaxyDragon" },
+	{ "CaptainBones", "Captain Bones", "Капитан Кость" },
+})
+world("Spore", {
+	{ "CapBeetle", "Cap Beetle", "Жук-грибник", "MoonBeetle" },
+	{ "MyceliumGolem", "Mycelium Golem", "Голем-грибница", "IceGolem" },
+	{ "SporeReaper", "Spore Reaper", "Жнец спор", "EclipseReaper" },
+	{ "FungalHydra", "Fungal Hydra", "Грибная гидра", "CrystalHydra" },
+	{ "GlowcapDragon", "Glowcap Dragon", "Дракон-светлячок", "FrostDragon" },
+	{ "SporeKing", "Spore King", "Король грибов" },
+})
+world("Toy", {
+	{ "WindupRhino", "Wind-up Rhino", "Заводной носорог", "CrystalRhino" },
+	{ "ToyBear", "Toy Bear", "Игрушечный медведь", "StoneGolem" },
+	{ "PlushYeti", "Plush Yeti", "Плюшевый йети", "YetiChief" },
+	{ "RoboLion", "Robo Lion", "Робольв", "SunLion" },
+	{ "PuppetDragon", "Puppet Dragon", "Дракон-марионетка", "CrystalDragon" },
+	{ "NutcrackerTitan", "Nutcracker", "Щелкунчик" },
+})
+world("Phantom", {
+	{ "GhostFang", "Ghost Fang", "Призрачный клык", "MoonFang" },
+	{ "SpectreKnight", "Spectre Knight", "Рыцарь-призрак", "LunarKnight" },
+	{ "SoulColossus", "Soul Colossus", "Колосс душ", "MoonColossus" },
+	{ "WraithCerberus", "Wraith Cerberus", "Цербер-призрак", "Cerberus" },
+	{ "PhantomLeviathan", "Phantom Leviathan", "Призрачный левиафан", "StarLeviathan" },
+	{ "LanternWraith", "Lantern Wraith", "Хранитель фонаря" },
+})
+world("Olympus", {
+	{ "MarbleLion", "Marble Lion", "Мраморный лев", "SunLion" },
+	{ "HopliteGuard", "Hoplite", "Гоплит", "AnubisGuard" },
+	{ "Pegahorn", "Pegahorn", "Пегарог", "Stormhorn" },
+	{ "TitanMinotaur", "Titan Minotaur", "Минотавр-титан", "GoldMinotaur" },
+	{ "SunGriffin", "Sun Griffin", "Солнечный грифон", "SkyGriffin" },
+	{ "GorgonQueen", "Gorgon Queen", "Королева горгон" },
+})
+world("Circus", {
+	{ "RingScorpion", "Ring Scorpion", "Скорпион арены", "MagmaScorpion" },
+	{ "StiltGolem", "Strongman Golem", "Голем-силач", "LavaGolem" },
+	{ "CannonMammoth", "Cannon Mammoth", "Мамонт-канонир", "WarMammoth" },
+	{ "TricksterSpirit", "Trickster", "Дух-проказник", "PrismSpirit" },
+	{ "CarnivalPhoenix", "Carnival Phoenix", "Феникс карнавала", "SolarPhoenix" },
+	{ "MadJester", "Mad Jester", "Безумный шут" },
+})
+world("Aurora", {
+	{ "PolarFang", "Polar Fang", "Полярный клык", "IceFang" },
+	{ "GlacierRhino", "Glacier Rhino", "Ледниковый носорог", "CrystalRhino" },
+	{ "BorealYeti", "Boreal Yeti", "Северный йети", "YetiChief" },
+	{ "LumenGriffin", "Lumen Griffin", "Грифон сияния", "SkyGriffin" },
+	{ "BorealDragon", "Boreal Dragon", "Северный дракон", "FrostDragon" },
+	{ "AuroraElk", "Aurora Stag", "Олень сияния" },
+})
+world("Quasar", {
+	{ "PulsarMantis", "Pulsar Mantis", "Богомол-пульсар", "CrystalMantis" },
+	{ "FlareMech", "Flare Mech", "Мех-вспышка", "WarMech" },
+	{ "NovaGolem", "Nova Golem", "Голем новой звезды", "LavaGolem" },
+	{ "PlasmaIfrit", "Plasma Ifrit", "Плазменный ифрит", "Ifrit" },
+	{ "SupernovaDragon", "Supernova Dragon", "Дракон сверхновой", "GalaxyDragon" },
+	{ "StarEater", "Star Eater", "Пожиратель звёзд" },
+})
+world("Origin", {
+	{ "DawnLion", "Dawn Lion", "Лев рассвета", "SunLion" },
+	{ "StarSphinx", "Star Sphinx", "Звёздный сфинкс", "SunLion" },
+	{ "LightKnight", "Knight of Light", "Рыцарь света", "AmethystKnight" },
+	{ "AstralSerpent", "Astral Serpent", "Астральный змей", "GoldCobra" },
+	{ "CreationDragon", "Creation Dragon", "Дракон творения", "EmeraldDragon" },
+	{ "Genesis", "Genesis", "Создатель" },
+})
 
 -- The guardian looks like the strongest creature of its world.
 local Guardian: { [string]: Pet } = {}
@@ -247,6 +327,16 @@ guardian("Neon", "Neon Guardian", "Неоновый страж")
 guardian("Dragon", "Dragon Guardian", "Страж драконов")
 guardian("Time", "Guardian of Time", "Страж времени")
 guardian("Void", "Void Guardian", "Страж пустоты")
+guardian("Sakura", "Blossom Guardian", "Страж сакуры")
+guardian("Pirate", "Bay Guardian", "Страж бухты")
+guardian("Spore", "Forest Guardian", "Страж грибного леса")
+guardian("Toy", "Toy Guardian", "Страж игрушек")
+guardian("Phantom", "Harbour Guardian", "Страж гавани")
+guardian("Olympus", "Guardian of Olympus", "Страж Олимпа")
+guardian("Circus", "Carnival Guardian", "Страж карнавала")
+guardian("Aurora", "Aurora Guardian", "Страж сияния")
+guardian("Quasar", "Quasar Guardian", "Страж квазара")
+guardian("Origin", "Guardian of the First Star", "Страж Первой Звезды")
 
 return {
 	List = List, -- without the guardians

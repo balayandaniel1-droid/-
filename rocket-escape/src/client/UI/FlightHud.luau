@@ -20,6 +20,7 @@ local Flight = require(Client.Flight.Flight)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
 local Parts = require(script.Parent.Parts)
+local Scenes = require(Client.Story.Scenes)
 local Overlay = require(script.Parent.Overlay)
 local Hud = require(script.Parent.Hud)
 
@@ -548,6 +549,9 @@ function FlightHud.results(result: any)
 		local uid = result.guardians[#result.guardians]
 		if uid then
 			Overlay.guardian(uid)
+		end
+		if result.final then
+			Scenes.final()
 		end
 	end
 	local closed = false

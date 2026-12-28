@@ -116,7 +116,7 @@ local function scan()
 			and (asked[relic] or 0) < now
 			and (relic.Position - root.Position).Magnitude < RELIC_RADIUS
 		then
-			asked[relic] = now + 3
+			asked[relic] = now + 1
 			task.spawn(function()
 				local ok, reward = State.request("relic", id)
 				if ok then

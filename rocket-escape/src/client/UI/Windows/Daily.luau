@@ -192,13 +192,6 @@ local function buildGifts(parent: Frame): () -> ()
 					Sound.play("rare")
 					Kit.pop(card.frame, 1.12)
 					Toast.reward(reward)
-					local egg = Eggs.ById[reward.egg or ""]
-					if egg then
-						Toast.show(Locale.t("eggGift", reward.eggs), Theme.Pink, egg.model)
-					end
-					if reward.boost then
-						Toast.show(Locale.t("boostOn", Locale.t("minutes", reward.boost // 60)), Theme.Yellow, "Booster")
-					end
 				end
 			end,
 		})

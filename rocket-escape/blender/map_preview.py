@@ -13,7 +13,7 @@ SKY = {"Earth": ("3F8CFF", "CBE6FF", 2600, 1.0, "FFF3DC", 3.1), "Moon": ("7880B2
        "Crystal": ("2A1366", "7A48D8", 1300, 1.25, "E0C8FF", 1.9), "Ice": ("6FB6F2", "E2F4FF", 1500, .9, "F6FCFF", 2.5), "Golden": ("6FB4F0", "FFE9B8", 2200, .85, "FFE6B0", 3.0),
        "Galaxy": ("12062E", "5A2A9C", 0, 1.6, "E0C8FF", 1.8)}
 CENTER = {"Earth": 0, "Moon": 4000, "Mars": 8000, "Crystal": 12000, "Ice": 16000, "Golden": 20000}
-FAR = "Toxic Candy Coral Volcano Jungle Mecha Storm Shadow Cloud Ruby Neon Dragon Time Void".split()
+FAR = "Toxic Candy Coral Volcano Jungle Mecha Storm Shadow Cloud Ruby Neon Dragon Time Void Sakura Pirate Spore Toy Phantom Olympus Circus Aurora Quasar Origin".split()
 
 def world_sky(world):
     """Sky and place of a far world from src/shared/Config/Worlds.luau."""

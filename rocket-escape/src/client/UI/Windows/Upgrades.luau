@@ -361,10 +361,11 @@ local function rebirth(parent: Frame): () -> ()
 			end
 			-- The reset cannot be undone, so the player confirms it.
 			if Overlay.confirm(Locale.t("rebirthAsk"), Locale.t("rebirthWarn"), Locale.t("rebirthYes"), Theme.Violet) then
+				local rocket = State.data.rocket
 				local ok, result = State.request("rebirth")
 				if ok then
 					Kit.close()
-					Overlay.rebirth(result)
+					Overlay.rebirth(result, rocket)
 				end
 			end
 		end,

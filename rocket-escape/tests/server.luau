@@ -231,18 +231,20 @@ data.rockets.ThunderX, data.rocket = true, "ThunderX"
 flight, result = fly(ann)
 check("a flight opens the Moon", data.worlds.Moon and not data.worlds.Mars and #result.worlds == 1 and result.worlds[1] == "Moon", result and #result.worlds)
 check("gems for every new level", data.gems - gemsBefore == (Eggs.ById[result.egg].index - 1) * GameConfig.LEVEL_GEMS and result.newLevel, data.gems - gemsBefore)
+check("and coins", result.reward.coins >= 10 and not result.final, result.reward.coins)
 check("the egg of the highest level", Eggs.at(flight.plan.height).id == result.egg and Eggs.ById[result.egg].world == "Moon", result.egg)
 check("research points grow with the worlds", result.reward.rp == 2, result.reward.rp)
-data.rockets.VoidEye, data.rocket = true, "VoidEye"
+data.rockets.Creator, data.rocket = true, "Creator"
 flight, result = fly(ann)
-check("one flight can open many worlds", count(data.worlds) == 20 and #result.worlds == 18, count(data.worlds))
+check("one flight can open many worlds", count(data.worlds) == #Worlds.List and #result.worlds == #Worlds.List - 2, count(data.worlds))
+check("the last level is the end of the story", result.final == true)
 check(
 	"no gems for old levels",
 	(function()
 		gemsBefore = data.gems
-		data.stats.bestDistance = 1e20
+		data.stats.bestDistance = 1e26
 		local _, again = fly(ann, true)
-		return again and again.reward.gems == 0 and data.gems == gemsBefore and not again.newLevel and not again.record
+		return again and again.reward.gems == 0 and data.gems == gemsBefore and not again.newLevel and not again.record and not again.final
 	end)()
 )
 for _, world in Worlds.List do
@@ -587,7 +589,81 @@ check("story order", not ok)
 Mock.run(0.3)
 ok, err = Mock.request(ann, "claimQuest", "Achievements", "a7")
 check("achievement: all relics", ok, err)
-check("three daily quests", #data.quests.daily == Quests.DAILY_COUNT)
+check("five daily quests", #data.quests.daily == 5 and Quests.DAILY_COUNT == 5)
+do
+	local Progress = ctx.require(shared.QuestProgress)
+	local quests = data.quests
+	local function claim(kind, id)
+		Mock.run(0.3)
+		return Mock.request(ann, "claimQuest", kind, id)
+	end
+	-- Contracts: always three different ones, a new one for every one that is done.
+	check("three contracts", #quests.contracts == 3 and count({ [quests.contracts[1].kind] = 1, [quests.contracts[2].kind] = 1, [quests.contracts[3].kind] = 1 }) == 3)
+	local first = quests.contracts[1]
+	first.from = Progress.value(data, Quests.contract(first).stat)
+	check("a contract counts from its beginning", select(1, Progress.get(data, "Contracts", Quests.contract(first))) == 0 and not (claim("Contracts", first.id)))
+	local paid = 0
+	for _ = 1, 40 do
+		local entry = quests.contracts[1]
+		local quest = Quests.contract(entry)
+		data.stats[quest.stat] += quest.goal
+		local gemsNow, coinsNow = data.gems, data.coins
+		local good, reward = claim("Contracts", entry.id)
+		local kinds = {}
+		for _, other in quests.contracts do
+			kinds[other.kind] = true
+		end
+		if good and data.gems - gemsNow == quest.reward.gems and data.coins > coinsNow and reward.coins > 0 and count(kinds) == 3 and not kinds[entry.kind] then
+			paid += 1
+		end
+	end
+	check("contracts never end", paid == 40 and quests.stats == nil and data.stats.contracts == 40, paid)
+	check("a contract is paid once", not (claim("Contracts", first.id)))
+	-- The chest of the day.
+	check("the chest is closed", not (claim("Daily", "chest")))
+	local taken = 0
+	for _, entry in table.clone(quests.daily) do
+		local quest = Progress.find(data, "Daily", entry.id)
+		data.stats[quest.stat] += quest.goal
+		taken += if claim("Daily", entry.id) then 1 else 0
+	end
+	check("quests of the day", taken == 5, taken)
+	local egg = Eggs.at(data.stats.bestDistance).id
+	local eggs = data.eggs[egg] or 0
+	local good, reward = claim("Daily", "chest")
+	check("the chest of the day", good and reward.egg == egg and data.eggs[egg] == eggs + Quests.Chest.reward.eggs and quests.chest and not (claim("Daily", "chest")))
+	-- The whole story can be played to its end, every reward arrives.
+	local ids, steps = {}, 0
+	local boost = data.boost
+	for _, quest in Quests.Story do
+		check("quest is unique " .. quest.id, not ids[quest.id])
+		ids[quest.id] = true
+	end
+	local saved = table.clone(data.stats)
+	local worlds, rockets, found, rebirths, yard = data.worlds, data.fleet, data.found, data.rebirths, data.yard
+	data.worlds, data.fleet, data.found, data.rebirths, data.yard = {}, {}, {}, 20, table.create(12, "none")
+	for i = 1, 100 do
+		data.worlds[i], data.fleet[i], data.found[i] = true, true, true
+	end
+	for stat in { launches = 1, petsHatched = 1, upgradesBought = 1, enchants = 1, contracts = 1, legendaryPets = 1 } do
+		data.stats[stat] = 1000
+	end
+	data.stats.bestDistance = 1e26
+	while Quests.Story[quests.story] and steps < 200 do
+		steps += 1
+		if not (claim("Story", Quests.Story[quests.story].id)) then
+			break
+		end
+	end
+	check("the story has an end", quests.story == #Quests.Story + 1 and #Progress.list(data, "Story") == 0, quests.story)
+	check("double income as a reward", data.boost > boost + 1000)
+	data.worlds, data.fleet, data.found, data.rebirths, data.yard = worlds, rockets, found, rebirths, yard
+	for stat, value in saved do
+		data.stats[stat] = value
+	end
+	data.boost = 0
+end
+check("the opening scene is remembered", not data.intro and (Mock.request(ann, "intro")) and data.intro)
 Mock.run(0.6)
 ok, err = Mock.request(ann, "claimDaily")
 check("daily reward", ok and data.daily.streak == 1, err)

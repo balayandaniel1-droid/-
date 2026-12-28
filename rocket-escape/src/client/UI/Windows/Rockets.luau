@@ -10,6 +10,7 @@ local Client = script.Parent.Parent.Parent
 local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
+local Scenes = require(Client.Story.Scenes)
 local Theme = require(Client.UI.Theme)
 local Kit = require(Client.UI.Kit)
 local Parts = require(Client.UI.Parts)
@@ -122,10 +123,17 @@ local function build(parent: Frame, hangar: boolean): () -> ()
 			if State.request("equipRocket", id) then
 				Sound.play("equip")
 			end
+		elseif data.fleet[id] then
+			if State.request("buyRocket", id) then
+				Sound.play("rare")
+				Kit.pop(preview)
+				Toast.show(Locale.t("boughtRocket", Rockets.ById[id].name), Theme.Lime, id)
+			end
 		elseif State.request("buyRocket", id) then
-			Sound.play("rare")
-			Kit.pop(preview)
-			Toast.show(Locale.t("boughtRocket", Rockets.ById[id].name), Theme.Lime, id)
+			-- for the first time: it lands before the player
+			Kit.close()
+			Scenes.rocket(id)
+			Kit.open("Rockets")
 		end
 	end
 

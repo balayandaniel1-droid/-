@@ -100,15 +100,19 @@ local function finish(player: Player, flight: Flight)
 	local record, levels = plan.height > stats.bestDistance, math.max(0, egg.index - before.index)
 	stats.launches += 1
 	stats.totalDistance += plan.height
+	local final = stats.bestDistance < Worlds.TOP and plan.height >= Worlds.TOP -- the First Star
 	stats.bestDistance = math.max(stats.bestDistance, plan.height)
 	stats.boosts += #plan.boosts
 	DataService.mark(player, "stats")
 	local worlds = WorldService.discover(player, plan.height)
 	local guardians = PetService.welcome(player)
-	local reward = {
+	local reward: { [string]: number } = {
 		gems = levels * GameConfig.LEVEL_GEMS + Stats.flightGems(data),
 		rp = table.find(Worlds.List, Worlds.ById[egg.world]) :: number,
 	}
+	if levels > 0 then
+		reward.coins = EconomyService.earnings(player, levels * GameConfig.LEVEL_MINUTES * 60)
+	end
 	EconomyService.give(player, reward)
 	PetService.addEggs(player, plan.egg, plan.eggs)
 	EventService.submitRace(player, plan.height / flight.usual)
@@ -126,6 +130,7 @@ local function finish(player: Player, flight: Flight)
 		newLevel = levels > 0,
 		worlds = worlds,
 		guardians = guardians,
+		final = final,
 		reward = reward,
 	})
 	Router.pushAll("landed", { user = player.UserId, height = plan.height, record = record })

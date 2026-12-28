@@ -258,6 +258,9 @@ function Picture.write(path, services, ModelInfo, now)
 		world = if entry:FindFirstChild("Scenery") then entry.Name else world
 	end
 	world = if map.SharedSpaceport:FindFirstChild("Scenery") then "Earth" else world
+	if services.Workspace:FindFirstChild("Cinema") then
+		world = nil -- a story scene plays high in the sky
+	end
 	-- Models of the map that the client has made invisible.
 	local hidden = {}
 	for _, model in map:GetDescendants() do

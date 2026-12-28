@@ -11,6 +11,7 @@ return function(): { [string]: any }
 		rp = 0,
 		rockets = { [GameConfig.START_ROCKET] = true },
 		rocket = GameConfig.START_ROCKET,
+		fleet = { [GameConfig.START_ROCKET] = true }, -- every rocket ever bought, a rebirth does not change it
 		upgrades = {},
 		tech = {},
 		eggs = {}, -- ["Moon3"] = how many wait in the nest
@@ -40,12 +41,14 @@ return function(): { [string]: any }
 			rarePets = 0,
 			legendaryPets = 0,
 			petsSold = 0,
+			contracts = 0,
 			enchants = 0,
 			strongEnchants = 0, -- Radiance and better
 			raceWins = 0,
 			meteors = 0,
 		},
-		quests = { story = 1, day = 0, daily = {}, achievements = {} },
+		intro = false, -- the opening scene has been shown
+		quests = { story = 1, day = 0, daily = {}, chest = false, contracts = {}, nextContract = 0, achievements = {} },
 		daily = { day = 0, streak = 0 },
 		gifts = { day = 0, time = 0, since = 0, taken = {} }, -- see Config/Gifts; ["3"] = true: taken
 		base = { level = 1, extra = 0, slots = {}, owned = {}, visitors = true },

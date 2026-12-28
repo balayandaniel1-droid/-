@@ -11,6 +11,7 @@ local Theme = {
 	Red = hex("FF4545"),
 	Orange = hex("FF9A2B"),
 	Violet = hex("B85CFF"),
+	Teal = hex("2CC7B0"),
 	Pink = hex("FF6FC8"),
 	Gold = hex("FFC933"),
 	Grey = hex("9DA6BD"),

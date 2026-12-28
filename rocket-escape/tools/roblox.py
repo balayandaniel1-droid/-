@@ -17,8 +17,8 @@ API = "https://apis.roblox.com/"
 GAME = os.path.join(ROOT, "RocketEscape.rbxl")
 # Screens without the cutout: a phone, the smallest phone, a tablet, a computer.
 PHONE, SMALL, TABLET, PC = "750x402", "667x375", "1180x820", "1280x720"
-PARTS = [f"{part}@{PHONE}" for part in ("first", "windows", "english", "buying", "pets", "events", "trial", "others")]
-PARTS += [f"{part}{i}@{PHONE}" for part, count in (("worlds", 4), ("rockets", 8)) for i in range(1, count + 1)]
+PARTS = [f"{part}@{PHONE}" for part in ("first", "windows", "english", "buying", "pets", "events", "trial", "others", "story")]
+PARTS += [f"{part}{i}@{PHONE}" for part, count in (("worlds", 6), ("rockets", 12)) for i in range(1, count + 1)]
 PARTS += [f"{part}@{screen}" for screen in (SMALL, TABLET, PC) for part in ("first", "windows", "english", "pets")]
 
 
@@ -42,10 +42,14 @@ def call(path, *args, body=None):
         else:
             answer = curl(*command, data=sent)
         text, _, status = answer.rpartition(b"\n")
-        if status != b"429":
+        # only a few calls a minute are allowed; an upload is never sent twice
+        if status != b"429" and (not status.startswith(b"5") or "PATCH" in args):
             break
-        time.sleep(10)  # only a few calls a minute are allowed
-    data = json.loads(text or b"{}")
+        time.sleep(10)
+    try:
+        data = json.loads(text or b"{}")
+    except ValueError:
+        sys.exit(f"Roblox answered {path} with {status.decode()} and no data")
     if data.get("errors") or "code" in data or not status.startswith(b"2"):
         sys.exit(f"Roblox refused {path}: {status.decode()} {text.decode()}")
     return data

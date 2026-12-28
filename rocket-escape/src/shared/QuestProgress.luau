@@ -1,8 +1,10 @@
 --!strict
 -- Quest progress, the same for the server check and for the progress bar.
 local Quests = require(script.Parent.Config.Quests)
+local Worlds = require(script.Parent.Config.Worlds)
 
-local QuestProgress = {}
+type Quest = Quests.Quest
+local QuestProgress = { KINDS = { "Story", "Contracts", "Daily", "Achievements" } }
 
 local function count(map: { [any]: any }): number
 	local n = 0
@@ -14,7 +16,7 @@ end
 
 local SPECIAL: { [string]: (any) -> number } = {
 	rocketsOwned = function(data)
-		return count(data.rockets)
+		return count(data.fleet)
 	end,
 	worldsOpen = function(data)
 		return count(data.worlds)
@@ -31,6 +33,16 @@ local SPECIAL: { [string]: (any) -> number } = {
 	found = function(data)
 		return count(data.found)
 	end,
+	firstStar = function(data)
+		return if data.stats.bestDistance >= Worlds.TOP then 1 else 0
+	end,
+	dailyDone = function(data)
+		local n = 0
+		for _, entry in data.quests.daily do
+			n += if entry.claimed then 1 else 0
+		end
+		return n
+	end,
 }
 
 function QuestProgress.value(data: any, stat: string): number
@@ -38,9 +50,38 @@ function QuestProgress.value(data: any, stat: string): number
 	return if special then special(data) else data.stats[stat] or 0
 end
 
-function QuestProgress.find(kind: string, id: string): Quests.Quest?
-	local list = if kind == "Story" then Quests.Story elseif kind == "Daily" then Quests.Daily elseif kind == "Achievements" then Quests.Achievements else nil
-	for _, quest in list or {} do
+-- The quests that this player can work on now; of the story also the next ones, still closed.
+function QuestProgress.list(data: any, kind: string): { Quest }
+	local list: { Quest } = {}
+	if kind == "Story" then
+		local story = data.quests.story
+		for i = story, math.min(story + 4, #Quests.Story) do
+			table.insert(list, Quests.Story[i])
+		end
+	elseif kind == "Contracts" then
+		for _, entry in data.quests.contracts do
+			local quest = Quests.contract(entry)
+			if quest then
+				table.insert(list, quest)
+			end
+		end
+	elseif kind == "Daily" then
+		table.insert(list, Quests.Chest)
+		for _, entry in data.quests.daily do
+			for _, quest in Quests.Daily do
+				if quest.id == entry.id then
+					table.insert(list, quest)
+				end
+			end
+		end
+	elseif kind == "Achievements" then
+		return Quests.Achievements
+	end
+	return list
+end
+
+function QuestProgress.find(data: any, kind: string, id: string): Quest?
+	for _, quest in QuestProgress.list(data, kind) do
 		if quest.id == id then
 			return quest
 		end
@@ -48,16 +89,22 @@ function QuestProgress.find(kind: string, id: string): Quests.Quest?
 	return nil
 end
 
--- Returns progress and whether the reward is taken; nil when the quest is not active.
-function QuestProgress.get(data: any, kind: string, quest: Quests.Quest): (number?, boolean)
+-- Returns progress and whether the reward is taken; nil when the quest is not open yet.
+function QuestProgress.get(data: any, kind: string, quest: Quest): (number?, boolean)
 	local value = QuestProgress.value(data, quest.stat)
 	if kind == "Story" then
-		local index = table.find(Quests.Story, quest)
-		if index ~= data.quests.story then
-			return nil, index ~= nil and index < data.quests.story
+		return if Quests.Story[data.quests.story] == quest then value else nil, false
+	elseif kind == "Contracts" then
+		for _, entry in data.quests.contracts do
+			if entry.id == quest.id then
+				return math.max(0, value - entry.from), false
+			end
 		end
-		return value, false
+		return nil, false
 	elseif kind == "Daily" then
+		if quest == Quests.Chest then
+			return value, data.quests.chest
+		end
 		for _, entry in data.quests.daily do
 			if entry.id == quest.id then
 				return math.max(0, value - entry.from), entry.claimed
@@ -68,18 +115,18 @@ function QuestProgress.get(data: any, kind: string, quest: Quests.Quest): (numbe
 	return value, data.quests.achievements[quest.id] == true
 end
 
--- How many rewards are waiting: the red badge on the button.
-function QuestProgress.ready(data: any): number
-	local n = 0
-	for _, kind in { "Story", "Daily", "Achievements" } do
-		for _, quest in (Quests :: any)[kind] do
+-- The quests whose rewards are waiting; their number is the red badge on the button.
+function QuestProgress.ready(data: any): { Quest }
+	local ready = {}
+	for _, kind in QuestProgress.KINDS do
+		for _, quest in QuestProgress.list(data, kind) do
 			local progress, claimed = QuestProgress.get(data, kind, quest)
 			if progress and not claimed and progress >= quest.goal then
-				n += 1
+				table.insert(ready, quest)
 			end
 		end
 	end
-	return n
+	return ready
 end
 
 return QuestProgress

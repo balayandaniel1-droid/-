@@ -1,4 +1,4 @@
-"""The twenty-five rockets of the far worlds. They are put together from hulls, noses, fins and boosters; no two share a silhouette."""
+"""The rockets of the far worlds. They are put together from hulls, noses, fins and boosters; no two share a silhouette."""
 import math
 from kit import at
 from landmarks import cluster, gem, horn
@@ -107,6 +107,55 @@ def nose(a, kind, r, z, c):
         for x in (-1, 0, 1):
             blade(a, "Gold" if x else glow, r * (4.4 if not x else 3.4), r * .8, r * .5, at(x * r * 1.05, 0, z + r * .8))
         a.box("Gold", r * 2.9, r * .6, r * .5, at(z=z + r * .7), .1, angle=1)
+    elif kind == "pagoda":
+        for k in range(3):
+            u, y = 1 - .24 * k, z + r * 1.35 * k
+            a.cyl("White", r * .92 * u, r * .8, at(z=y), 6, angle=1)
+            for i, m in a.ring(6, r * .8 * u, 30, y + r * .3):
+                with m:
+                    a.box(glow, r * .14, r * .4 * u, r * .4, None, 0)
+            a.lathe(second, [(r * 1.85 * u, y + r * .72), (r * 1.7 * u, y + r * .9), (r * .7 * u, y + r * 1.38)], 6, angle=1)
+            for i, m in a.ring(6, r * 1.7 * u, 0, y + r * .8):
+                with m:
+                    horn(a, trim, [(-r * .2, 0, 0), (r * .24, 0, r * .1), (r * .4, 0, r * .5)], r * .11, 4)
+        a.cone(trim, r * .16, r * 1.7, at(z=z + r * 3.9), 6, 1)
+    elif kind == "shroom":
+        a.cyl("White", r * .8, r * .7, at(z=z), 10, angle=1)
+        a.lathe(second, [(r * 1.9, z + r * .6), (r * 2, z + r * .9), (r * 1.6, z + r * 1.8), (r * .8, z + r * 2.5), (0, z + r * 2.7)], 12, angle=1)
+        for i in range(10):
+            t, k = i * 2.4, i % 2
+            a.ball(glow if i % 3 == 0 else "White", r * .26, at(r * (1.74, 1.06)[k] * math.cos(t), r * (1.74, 1.06)[k] * math.sin(t), z + r * (1.5, 2.3)[k]), 1, angle=1)
+    elif kind == "brick":
+        for k, u in enumerate((1.9, 1.5, 1.1)):
+            a.box((second, trim, main)[k], r * u, r * u, r, at(z=z + r * k), r * .08, angle=1)
+            for x in (-1, 1):
+                for y in (-1, 1):
+                    a.cyl((second, trim, main)[k], r * .2 * u, r * .24, at(x * r * .25 * u, y * r * .25 * u, z + r * (k + 1) - .05), 8, angle=1)
+        a.lathe(glow, [(r * .5, z + r * 3), (0, z + r * 4.6)], 4, at(rz=45), 1)
+    elif kind == "lantern":
+        a.cyl(second, r * 1.2, r * .4, at(z=z), 6, angle=1)
+        a.cyl(glow, r * .8, r * 2, at(z=z + r * .4), 6, angle=1)
+        for i, m in a.ring(6, r * 1.04):
+            with m:
+                a.box(trim, r * .16, r * .2, r * 2, at(z=z + r * .4), 0)
+        a.lathe(second, [(r * 1.4, z + r * 2.4), (r * .7, z + r * 3), (0, z + r * 3.4)], 6, angle=1)
+        a.torus(trim, r * .4, r * .12, at(z=z + r * 3.7, rx=90), 10, 4, angle=1)
+    elif kind == "tent":
+        n = 12
+        for i in range(n):
+            t0, t1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            p = lambda q, h, t: (q * r * math.cos(t), q * r * math.sin(t), z + h * r)
+            a.hull((second, "White")[i % 2], [p(1.7, .1, t0), p(1.7, .1, t1), p(1, 1.3, t0), p(1, 1.3, t1), p(.9, .1, t0), p(.9, .1, t1)])
+            a.hull((second, "White")[i % 2], [p(1, 1.28, t0), p(1, 1.28, t1), p(.1, 3.6, t0), p(.1, 3.6, t1), p(0, 1.28, t0)])
+            a.ball(glow, r * .13, at(*p(1.72, .05, t0)), 1)
+        a.ball(trim, r * .3, at(z=z + r * 3.7), 1, angle=1)
+    elif kind == "star":
+        a.lathe(second, [(r * 1.04, z), (r * .7, z + r * .9)], 10, angle=1)
+        with a.move(at(z=z + r * 2.4)):
+            a.ball(glow, r * .85, at(), 1, angle=1)
+            for i in range(8):
+                blade(a, trim if i % 2 else glow, r * (1.9 if i % 2 else 2.7), r * .7, r * .5, at(ry=45 * i) @ at(z=r * .4))
+            a.torus(trim, r * 1.7, r * .1, at(rx=70), 24, 4, angle=1)
 
 
 def fins(a, kind, n, hull, c, long=1.0, start=30):
@@ -200,6 +249,26 @@ FLEET = {
     "WyrmLord": (("#2A7058", "#C0F0CE", "Gold", "*5CFFB4"), ("spire", 3.4, 13, 9), "dragon", ("feather", 4, 1.1), ("tank", 2, 9, 1.1), "wings"),
     "ChronoTower": (("#C99A48", "#86602A", "#1E7C80", "*4DFFE6"), ("bottle", 3, 11, 10), "clock", ("gear", 3, 1.1), None, "rings"),
     "VoidEye": (("#1D1738", "#8E3AC0", "#E2A0FF", "*A24DFF"), ("hour", 3, 11, 8), "eye", ("tentacle", 6, 1.1), ("gem", 3, 7.6, .8), "halo"),
+    "BlossomJet": (("#FFD3E2", "#C42E3E", "Gold", "*FF9AC8"), ("bottle", 2.9, 11.5, 12), "pagoda", ("leaf", 5, 1), None, "stripes"),
+    "ShogunX": (("#3A1426", "#A62A22", "Gold", "*FFE08A"), ("stack", 3, 12, 6), "crown", ("blade", 4, 1.2), ("tank", 2, 9, 1.1), "faces"),
+    "SeaWolf": (("#7A4A22", "#1F5E6E", "Gold", "*5CFFE0"), ("barrel", 3.3, 11, 10), "skull", ("claw", 4, 1), ("tank", 2, 9, 1.2), "portholes"),
+    "GhostGalleon": (("#0E2E3A", "#3FA0A8", "#F2EAD8", "*5CFFE0"), ("hour", 3.2, 12.5, 9), "lantern", ("feather", 3, 1.2), ("pod", 2, 9, 1.1), "wings"),
+    "Sporecap": (("#F8F0F4", "#C42E3E", "#FFD9B8", "*7CF0FF"), ("bulb", 3, 11, 12), "shroom", ("tentacle", 5, .9), None, "bubbles"),
+    "MycoKing": (("#3E3F9E", "#7A78E0", "Gold", "*FFB84D"), ("drop", 3.1, 12, 9), "shroom", ("leaf", 6, 1.2), ("pod", 3, 8, 1), "halo"),
+    "BrickRocket": (("#E0322E", "#2468D8", "#FFE05A", "*5CFF7A"), ("stack", 3.1, 11, 4), "brick", ("swept", 4, 1), ("tank", 2, 9, 1.2), "stripes"),
+    "WindUpHero": (("#2468D8", "#E0322E", "Gold", "*FFE93E"), ("barrel", 3.2, 11.5, 14), "dome", ("gear", 4, 1.1), ("candy", 2, 8.6, 1), "portholes"),
+    "SoulFerry": (("#1E5A54", "#0E2A2A", "#8EA2A4", "*7CFFC8"), ("spire", 3.2, 12, 8), "lantern", ("blade", 5, 1), None, "rings"),
+    "Banshee": (("#C4F5DE", "#3A3E6A", "#8EA2A4", "*B8C8FF"), ("slim", 2.6, 14, 8), "skull", ("tentacle", 4, 1.2), ("gem", 2, 8.4, .9), "wings"),
+    "ZeusBolt": (("White", "#4F7FD0", "Gold", "*FFE27A"), ("slim", 2.8, 13.5, 12), "trident", ("bolt", 4, 1.3), ("pod", 2, 9, 1), "rings"),
+    "Parthenon": (("#E6E0D6", "#D09A28", "Gold", "*8FD4FF"), ("bottle", 3.2, 12, 14), "crown", ("feather", 4, 1.2), ("tank", 4, 8.6, 1), "halo"),
+    "BigTop": (("#D02238", "#D02238", "Gold", "*FFD23E"), ("bulb", 3.2, 11.5, 12), "tent", ("swept", 4, .9), ("candy", 4, 8, .9), "stripes"),
+    "Harlequin": (("#6A2AA8", "#D02238", "#FFF6F0", "*FF5CD0"), ("hour", 3.2, 12.5, 8), "swirl", ("claw", 5, 1.2), ("pod", 2, 9, 1.1), "faces"),
+    "Borealis": (("#1C5080", "#3FA0B8", "#EEF8FC", "*5CFFB0"), ("drop", 3, 12.5, 10), "crystal", ("feather", 3, 1.3), None, "rings"),
+    "NorthStar": (("#EEF8FC", "#7A2EA0", "#B0F4E4", "*E07CFF"), ("spire", 3.1, 13, 6), "star", ("crystal", 5, 1.2), ("gem", 2, 9, 1), "halo"),
+    "PulsarX": (("#24305E", "#FF9A2E", "#848CA6", "*5CB8FF"), ("stack", 3.2, 12, 8), "drill", ("ring", 4, 1.2), ("pod", 4, 8.4, 1), "lava"),
+    "StarEngine": (("#C24A0E", "#1A3A8E", "Gold", "*FFF4C0"), ("bulb", 3.3, 13, 10), "eye", ("swept", 4, 1.4), ("tank", 4, 9.4, 1.1), "lava"),
+    "FirstLight": (("#ECE4FF", "#6A54C0", "Gold", "*FFF0A0"), ("bottle", 3, 13, 14), "star", ("feather", 4, 1.3), ("gem", 2, 9, 1), "halo"),
+    "Creator": (("#3A2A6E", "#D08E2C", "Gold", "*FFF0A0"), ("spire", 3.6, 14, 10), "star", ("blade", 6, 1.3), ("pod", 3, 9.4, 1.2), "wings"),
 }
 
 

@@ -33,7 +33,8 @@ local function buyRocket(player: Player, id: string): (boolean, any?)
 		return false, if rocket.currency == "gems" then "noGems" else "noCoins"
 	end
 	data.rockets[id] = true
-	DataService.mark(player, "rockets")
+	data.fleet[id] = true
+	DataService.mark(player, "rockets", "fleet")
 	RocketService.equip(player, data, id)
 	return true
 end
@@ -93,6 +94,9 @@ function RocketService.start()
 	DataService.onReady(function(player, data)
 		if not data.rockets[data.rocket] or not Rockets.ById[data.rocket] then
 			data.rocket = Rockets.List[1].id
+		end
+		for id in data.rockets do -- profiles from before there was a fleet
+			data.fleet[id] = true
 		end
 		player:SetAttribute("Rocket", data.rocket)
 	end)

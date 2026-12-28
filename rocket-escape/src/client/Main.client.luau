@@ -90,6 +90,7 @@ local ORDER = {
 	Client.World.PetFollow,
 	Client.Flight.Flight,
 	Client.World.Interact,
+	Client.Story.Cinema,
 	Client.UI.Overlay,
 	Client.UI.Toast,
 	Client.UI.Windows.Rockets,
@@ -192,6 +193,12 @@ end
 Report.step("ready")
 Settings.watch()
 print("[RocketEscape] client is ready")
+
+-- The story begins, once for every player.
+if not State.data.intro then
+	(require :: any)(Client.Story.Scenes).intro()
+	State.request("intro")
+end
 
 -- What the pets have earned since the last visit.
 local player = Players.LocalPlayer

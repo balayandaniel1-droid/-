@@ -137,3 +137,51 @@ def Balloon(a):
             a.tube("Brown", [(sx * 1.1, sy * 1.1, 2.6), (sx * 1.4, sy * 1.4, 7.8)], .1, 4)
     a.box("Brown", 3, 3, 2.6, bevel=.3)
     a.box("Gold", 3.3, 3.3, .5, at(z=2.3), .1)
+
+
+# ------------------------------------------------------------------ THE STAGE OF THE STORY SCENES
+@thing
+def Stage(a):
+    """A piece of rock in space with a round plate on it: radius 21, its top at z = 0. The neon is painted by client/World/Cinema."""
+    a.facets(["#2C3150", "#3C4268", "#23273F"], [(21, -1.2), (18.6, -5), (12, -11), (5.6, -18), (0, -23)], 13, None, 5, .14)
+    a.cyl("#4A5180", 21.4, 1.5, at(z=-1.7), 26, bevel=.3, angle=1)
+    a.cyl("#363C62", 17.6, .3, at(z=-.3), 26, angle=1)
+    a.revolve("NeonWhite", [(18, -.25), (18.7, -.25), (18.7, .06), (18, .06)], 40, None, 1)
+    a.revolve("NeonWhite", [(8, -.1), (8.4, -.1), (8.4, .05), (8, .05)], 28, None, 1)
+    for i, m in a.ring(8, 0, 22.5):
+        with m:
+            a.box("NeonWhite", 6.4, .3, .1, at(13.2, 0, -.05), 0)
+            side = math.sin(math.radians(22.5 + 45 * i))
+            if side > -.6:  # nothing stands before the camera
+                a.crystal("#5A639A", 1.1, 3.4 + i % 3 * 1.4 if side > 0 else 2.2, at(20.6, 0, -1.4, ry=16), 5)
+    for i in range(9):  # loose stones around it
+        t = i * 2.4
+        a.rock("#3C4268", 1 + i % 3 * .6, at((25 + i % 4 * 2) * math.cos(t), (25 + i % 4 * 2) * math.sin(t), -6 - i % 5 * 2.2), i, 1, .24, (1, 1, .9), False)
+
+
+@thing
+def Spark(a):  # the light that a guardian keeps, about 4 studs tall
+    for i in range(4):
+        with a.move(at(rz=45 * i)):
+            a.hull("NeonWhite", [(0, 0, 2.2 if i % 2 == 0 else 1.4), (0, 0, -2.2 if i % 2 == 0 else -1.4), (.4, 0, 0), (-.4, 0, 0), (0, .4, 0), (0, -.4, 0)])
+    a.hull("NeonWhite", [(1.7, 0, 0), (-1.7, 0, 0), (0, .4, .4), (0, .4, -.4), (0, -.4, .4), (0, -.4, -.4)])
+    a.hull("NeonWhite", [(0, 1.7, 0), (0, -1.7, 0), (.4, 0, .4), (.4, 0, -.4), (-.4, 0, .4), (-.4, 0, -.4)])
+
+
+@thing
+def Bolt(a):
+    """The little robot that tells the story, 4 studs tall; it hovers, so its feet are a flame ring."""
+    a.lathe("#3FA9FF", [(.5, .4), (1.05, .9), (1.2, 1.7), (.8, 2.2)], 10, angle=1)
+    a.cyl("NeonCyan", .52, .22, at(z=.2), 9, angle=1)
+    a.torus("White", 1.2, .16, at(z=1.45), 12, 4, angle=1)
+    a.cyl("Gold", .36, .2, at(0, -1.02, 1.5, rx=90), 8, angle=1)
+    a.box("White", 2.7, 2, 1.7, at(z=2.35), .45, angle=1)
+    a.box("#0B1030", 2.1, .3, 1.15, at(0, -.96, 2.62), .16, angle=1)
+    for x in (-.5, .5):
+        a.ball("NeonCyan", .3, at(x, -1.12, 3.26, s=(1, .4, 1.25)), 1)
+        a.cyl("#3FA9FF", .42, .3, at(x * 2.6 + (.15 if x > 0 else -.15), 0, 3.2, ry=90 if x > 0 else -90), 9, angle=1)
+        a.tube("#8C93A8", [(x * 2.3, 0, 1.8), (x * 3.4, -.3, 1.5), (x * 3.6, -.9, 1.7)], .15, 6, 1)
+        a.ball("White", .3, at(x * 3.6, -1, 1.75), 1, angle=1)
+    a.tube("NeonCyan", [(-.4, -1.14, 2.92), (0, -1.16, 2.8), (.4, -1.14, 2.92)], .06, 5, 1)
+    a.tube("#8C93A8", [(.4, 0, 4), (.5, 0, 4.6)], .08, 5, 1)
+    a.ball("NeonGold", .24, at(.5, 0, 4.7), 1)

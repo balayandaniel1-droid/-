@@ -11,6 +11,7 @@ local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
 local Flight = require(Client.Flight.Flight)
+local Cinema = require(Client.Story.Cinema)
 local Theme = require(script.Parent.Theme)
 local Kit = require(script.Parent.Kit)
 local FlightHud = require(script.Parent.FlightHud)
@@ -22,14 +23,14 @@ local Tutorial = {}
 -- text: words in the bubble; target: the element the hand points at (Kit.targets); button: text of the button in the bubble
 type Step = { text: string?, icon: string?, target: string?, button: string? }
 local STEPS: { [string]: Step } = {
-	hello = { text = "tutHello", icon = "LunarKnight", button = "next" },
-	launch = { text = "tutLaunch", icon = "StarterRocket", target = "Launch" },
+	hello = { text = "tutHello", icon = "Robot", button = "next" },
+	launch = { text = "tutLaunch", icon = "Robot", target = "Launch" },
 	result = { target = "OpenEgg" },
 	egg = { text = "tutEgg", icon = "EggEarth1", target = "Egg" },
 	place = { target = "PlacePet" },
 	stand = { text = "tutStand", icon = "StoneGolem", target = "Pets" },
 	earn = { text = "tutEarn", icon = "StoneGolem", target = "Launch" },
-	upgrade = { text = "tutUpgrade", icon = "Coin", target = "Upgrades" },
+	upgrade = { text = "tutUpgrade", icon = "Robot", target = "Upgrades" },
 	buy = { target = "BuyUpgrade" },
 	again = { text = "tutAgain", icon = "EggEarth3", target = "Launch" },
 }
@@ -121,6 +122,8 @@ local function step(data: any): string?
 	if stats.launches >= 2 and stats.upgradesBought > 0 then
 		finished = true
 		return nil
+	elseif Cinema.playing and not hatching then
+		return nil
 	elseif hatching then
 		return if stats.petsHatched <= 1 then "place" else nil
 	elseif Flight.phase ~= "idle" then
@@ -166,6 +169,7 @@ function Tutorial.start()
 		results = true
 		update()
 	end)
+	Cinema.changed:connect(update)
 	Overlay.busy:connect(function(on)
 		hatching = on
 		update()

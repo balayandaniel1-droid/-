@@ -109,7 +109,7 @@ Kit.balance = function(header: Frame): () -> ()
 	return update
 end
 
--- "+100", "+5" with their icons. props: height, color, and those of the row (anchor, position, size, order, align, parent)
+-- "+100", "+5" with their icons, eggs and minutes of the double income too. props: height, color, and those of the row (anchor, position, size, order, align, parent)
 function Parts.rewards(reward: { [string]: number }, props: { [any]: any }): Frame
 	local height = props.height or 24
 	local row = Kit.frame(
@@ -131,6 +131,12 @@ function Parts.rewards(reward: { [string]: number }, props: { [any]: any }): Fra
 			local info = Parts.Currency[currency]
 			Kit.amount(info.icon, "+" .. Format.number(amount), { height = height, color = info.color, order = i, parent = row })
 		end
+	end
+	if reward.eggs then
+		Kit.amount("Egg", "+" .. reward.eggs, { height = height, color = Theme.Pink, order = 5, parent = row })
+	end
+	if reward.boost then
+		Kit.amount("Booster", Locale.t("minutes", reward.boost // 60), { height = height, color = Theme.Yellow, order = 6, parent = row })
 	end
 	return row
 end

@@ -387,6 +387,7 @@ local data = Data.get(hero)
 local Kit = client.require(Client.UI.Kit)
 local State = client.require(Client.Core.State)
 local Flight = client.require(Client.Flight.Flight)
+local Cinema = client.require(Client.Story.Cinema)
 check("profile", data ~= nil and State.data ~= nil)
 
 ---------------------------------------------------------------- the interface as the engine lays it out
@@ -446,6 +447,21 @@ local function press(item: any, pause: number?): boolean
 end
 local function click(root: Instance, name: string, pause: number?)
 	check(`button {name} in {root.Name}`, press(root:FindFirstChild(name, true), pause))
+end
+-- Skips a scene, takes the guardian of a new world.
+local function settle()
+	for _ = 1, 40 do
+		local take = gui.Overlay:FindFirstChild("Take", true)
+		if take then
+			press(take, 0.6)
+		elseif Cinema.playing then
+			press(gui.Cinema:FindFirstChild("Skip", true), 0.1)
+		else
+			return
+		end
+		task.wait(0.3)
+	end
+	check("a scene ends", false)
 end
 local function page(window: string, tab: string): Instance
 	return (gui.Windows:FindFirstChild(window, true) :: any).Body[tab]
@@ -516,6 +532,11 @@ end
 ---------------------------------------------------------------- parts
 local PARTS = {}
 function PARTS.first()
+	check("the story begins", Cinema.playing)
+	task.wait(5)
+	inspect("opening scene")
+	settle()
+	task.wait(1)
 	inspect("greeting")
 	click(gui.Tutorial, "Button")
 	inspect("the button to press")
@@ -545,7 +566,10 @@ function PARTS.first()
 	click(gui.Flight, "Open", 1)
 	inspect("egg")
 	check("the egg is opened", next(data.eggs) == nil and next(data.pets) ~= nil)
-	task.wait(3)
+	wait(14, function()
+		return gui.Overlay:FindFirstChild("Place", true)
+	end)
+	task.wait(0.6)
 	inspect("pet")
 	click(gui.Overlay, "Place", 1)
 	check("the pet is in the yard", #data.yard == 1 and gui.Overlay:FindFirstChild("Hatch", true) == nil)
@@ -662,7 +686,63 @@ function PARTS.buying()
 		end
 	end
 	check("rebirth", data.rebirths == 1, data.rebirths)
+	check("the rebirth is a scene", Cinema.playing)
+	wait(12, function()
+		return gui.Overlay:FindFirstChild("Rebirth", true)
+	end)
+	task.wait(0.8)
 	inspect("rebirth")
+	check(
+		"the scene ends",
+		wait(8, function()
+			return not Cinema.playing
+		end)
+	)
+end
+-- Every kind of scene from its beginning to its end.
+function PARTS.story()
+	rich()
+	local Scenes = client.require(Client.Story.Scenes)
+	local Pets = client.require(RS.Shared.Config.Pets)
+	local Eggs = client.require(RS.Shared.Config.Eggs)
+	local camera = workspace.CurrentCamera
+	local function play(name: string, show: () -> any)
+		local began, ended = os.clock(), false
+		task.spawn(function()
+			local stage = show()
+			inspect("end of " .. name)
+			if stage then
+				stage:close()
+			end
+			ended = true
+		end)
+		task.wait(1.5)
+		check(name .. " plays", Cinema.playing and camera.CameraType == Enum.CameraType.Scriptable and workspace:FindFirstChild("Cinema") ~= nil)
+		task.wait(1.5)
+		inspect(name)
+		check(
+			name .. " ends",
+			wait(40, function()
+				return ended
+			end)
+		)
+		check(name .. " leaves nothing", not Cinema.playing and workspace:FindFirstChild("Cinema") == nil and gui.Cinema:FindFirstChild("Scene", true) == nil)
+		out[name] = math.round((os.clock() - began) * 10) / 10
+	end
+	play("intro", Scenes.intro)
+	play("drop", function()
+		return Scenes.drop(Eggs.ById.Dragon5, Pets.ById.DragonEmperor, "Fire")
+	end)
+	play("world", function()
+		return Scenes.world("Origin", Pets.Guardian.Origin, 29)
+	end)
+	play("rocket", function()
+		return Scenes.rocket("Creator")
+	end)
+	play("rebirth", function()
+		return Scenes.rebirth("ThunderX")
+	end)
+	play("final", Scenes.final)
 end
 -- Eggs of all worlds, the altar, the yard with the largest pets in every enchantment.
 function PARTS.pets()
@@ -676,9 +756,12 @@ function PARTS.pets()
 		task.wait(0.5)
 		click(page("Pets", "Eggs"), id, 0.3)
 		click(page("Pets", "Eggs"), "Open", 0.8)
-		check("egg " .. id, gui.Overlay:FindFirstChild("Hatch", true) and data.eggs[id] == nil)
+		check("egg " .. id, (Cinema.playing or gui.Overlay:FindFirstChild("Hatch", true)) and data.eggs[id] == nil)
 		inspect("egg " .. id)
-		task.wait(3)
+		wait(14, function()
+			return gui.Overlay:FindFirstChild("Keep", true) -- a rare one has a scene before it
+		end)
+		task.wait(0.6)
 		inspect("pet of " .. id)
 		click(gui.Overlay, "Keep", 0.5)
 	end
@@ -948,6 +1031,7 @@ local function rockets(from: number, to: number)
 			click(gui.Hud, "Launch", 0.3)
 			fly(3.4)
 			click(gui.Flight, "Close")
+			settle()
 			table.insert(out.done, rocket.id)
 		end
 	end
@@ -976,6 +1060,18 @@ end
 function PARTS.rockets8()
 	rockets(36, 40)
 end
+function PARTS.rockets9()
+	rockets(41, 45)
+end
+function PARTS.rockets10()
+	rockets(46, 50)
+end
+function PARTS.rockets11()
+	rockets(51, 55)
+end
+function PARTS.rockets12()
+	rockets(56, 60)
+end
 local function worlds(from: number, to: number)
 	rich()
 	for _, world in client.require(RS.Shared.Config.Worlds).List do
@@ -991,6 +1087,7 @@ local function worlds(from: number, to: number)
 		click(gui.Hud, "Launch", 0.3)
 		fly(3.4)
 		click(gui.Flight, "Close")
+		settle()
 		table.insert(out.done, id)
 	end
 end
@@ -1006,7 +1103,16 @@ end
 function PARTS.worlds4()
 	worlds(16, 20)
 end
+function PARTS.worlds5()
+	worlds(21, 25)
+end
+function PARTS.worlds6()
+	worlds(26, 30)
+end
 
+if PART ~= "first" then
+	settle() -- the opening scene
+end
 local ok, err = xpcall(PARTS[PART], function(text)
 	return tostring(text) .. "\n" .. debug.traceback()
 end)

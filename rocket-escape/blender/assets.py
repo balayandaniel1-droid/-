@@ -7,7 +7,7 @@ from space import SPACE
 from eggs import EGGS
 from auras import AURAS
 from stickers import STICKERS
-import titans, landmarks, themes, fleet  # noqa: add their models to the packs above
+import titans, titans2, landmarks, landmarks2, themes, fleet  # noqa: add their models to the packs above
 from outlines import plates
 PACKS = {"Rockets": ROCKETS, "Pets": PETS, "Eggs": EGGS, "Auras": AURAS, "Props": PROPS, "Lands": LANDS, "Sky": SKIES, "Space": SPACE, "Stickers": STICKERS}
 # models that the interface shows as 3D icons

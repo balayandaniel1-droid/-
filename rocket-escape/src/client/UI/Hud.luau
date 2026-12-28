@@ -16,6 +16,7 @@ local State = require(Client.Core.State)
 local Locale = require(Client.Core.Locale)
 local Sound = require(Client.Core.Sound)
 local Flight = require(Client.Flight.Flight)
+local Cinema = require(Client.Story.Cinema)
 local Interact = require(Client.World.Interact)
 local Yard = require(Client.World.Yard)
 local Theme = require(script.Parent.Theme)
@@ -51,7 +52,9 @@ local SQUARE: { Entry } = {
 }
 
 local BADGES: { [string]: (data: any) -> number } = {
-	Quests = QuestProgress.ready,
+	Quests = function(data)
+		return #QuestProgress.ready(data)
+	end,
 	Daily = function()
 		return if DailyWindow.ready() then 1 else 0
 	end,
@@ -292,11 +295,29 @@ local function banner(parent: Frame)
 	end)
 end
 
+-- A quest that has just been done is announced once, when the player is back at the base.
+local told: { [string]: boolean }? = nil
+local function announce()
+	if not State.data or not content or not content.Visible then
+		return
+	end
+	local known: { [string]: boolean } = told or {}
+	for _, quest in QuestProgress.ready(State.data) do
+		if told and not known[quest.id] then
+			Toast.show(Locale.t("questDone", Locale.pick(quest.name)), Theme.Gold, quest.icon)
+			Sound.play("ring")
+		end
+		known[quest.id] = true
+	end
+	told = known
+end
+
 function Hud.refresh()
 	if State.data and content then
 		for _, update in updates do
 			update()
 		end
+		announce()
 	end
 end
 
@@ -305,7 +326,8 @@ local function show()
 	local frame = content
 	if frame then
 		-- An open window needs the whole screen; the money is in its header.
-		frame.Visible = Flight.phase == "idle" and Kit.openWindow() == nil and not hidden
+		frame.Visible = Flight.phase == "idle" and Kit.openWindow() == nil and not hidden and not Cinema.playing
+		announce()
 	end
 end
 
@@ -368,6 +390,7 @@ function Hud.start()
 	end)
 	Interact.open:connect(Kit.open)
 	Overlay.busy:connect(Hud.hide)
+	Cinema.changed:connect(show)
 	Interact.trial:connect(function(value)
 		trial = value
 		Hud.refresh()
