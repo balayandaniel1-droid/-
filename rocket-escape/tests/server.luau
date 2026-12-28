@@ -834,6 +834,28 @@ do
 	)
 	Mock.removePlayer(cat)
 	Mock.run(2)
+	-- The profile of a player of the version with 20 worlds, in the middle of the day.
+	local third = HttpService:JSONDecode(HttpService:JSONEncode(now))
+	third.fleet, third.intro, third.stats.contracts = nil, nil, nil
+	third.rockets = { StarterRocket = true, BlueComet = true, ThunderX = true }
+	third.quests = {
+		story = 10,
+		day = math.floor(at / 86400),
+		achievements = { a14 = true },
+		daily = { { id = "d6", claimed = true, from = 15 }, { id = "d7", claimed = true, from = 0 }, { id = "d5", claimed = false, from = 0 } },
+	}
+	Mock.stores.Profiles_v1.u_808 = HttpService:JSONEncode({ data = third })
+	local dan = Mock.addPlayer(808, "Dan")
+	Mock.run(2)
+	local later = Data.get(dan)
+	check("the fleet knows the rockets from before", later and count(later.fleet) == 3 and later.fleet.ThunderX)
+	check(
+		"new quests come at once, the story goes on",
+		later.quests.story == 10 and #later.quests.daily == 5 and not later.quests.chest and #later.quests.contracts == 3 and later.quests.achievements.a14
+	)
+	check("the opening scene is shown once", later.intro == false and (Mock.request(dan, "intro")) and later.intro == true)
+	Mock.removePlayer(dan)
+	Mock.run(2)
 end
 
 section("rebirth")
