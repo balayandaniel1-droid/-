@@ -1,0 +1,61 @@
+ПРОМПТЫ ДЛЯ КАРТИНОК ИГРЫ ROCKET ESCAPE
+
+Как сравнить честно
+1. Каждой нейросети дай один и тот же промпт и одни и те же референсы.
+2. Иконка: формат 1:1. Обложка: формат 16:9.
+3. Возьми у каждой по 4 варианта и выбери лучший.
+4. Уменьши картинку до размера ногтя. Если ракета и дракон всё ещё понятны, иконка хорошая.
+5. Мою картинку в референсы не клади, иначе остальные будут её копировать.
+
+Промпты на английском: так нейросети понимают точнее. Копируй целиком.
+
+
+=== 1. ИКОНКА (1:1) ===
+Референсы: ref_1_rocket, ref_2_green_dragon, ref_5_sheet
+
+Square 1:1 game icon for a Roblox simulator called "Rocket Escape". Use the attached reference images for the exact design of the characters.
+
+Scene: a chubby white cartoon rocket with a red nose cone, a yellow ball on the tip, a big round blue window with a dark frame and red fins (exactly like the rocket reference) blasts off diagonally toward the upper right corner. A bright yellow and orange flame and puffy cartoon smoke come out of the engine in the lower left corner. In the lower right foreground stands a big emerald green low-poly dragon with golden horns, golden wings, yellow eyes and white teeth (exactly like the dragon reference). It turns its head toward the rocket with an excited open mouth.
+
+Background: deep purple and blue space, soft pink glow and light rays behind the rocket, small white stars, one purple crystal planet in the upper left and one golden planet with rings behind the dragon.
+
+Style: polished 3D render, low-poly toy look with clean flat facets, smooth plastic material, soft shadows, pink and blue rim light on the edges, rich saturated colors, not overexposed. Strong clear silhouettes that are readable at 150x150 pixels. The rocket and the dragon together fill about 80 percent of the frame.
+
+No text, no letters, no logo, no watermark, no border, no user interface, no extra characters, no realistic human faces.
+
+
+=== 2. ОБЛОЖКА (16:9) ===
+Референсы: ref_1_rocket, ref_2_green_dragon, ref_3_red_dragon, ref_4_robot, ref_5_sheet
+
+Wide 16:9 cover image, 1920x1080, for a Roblox simulator called "Rocket Escape". Use the attached reference images for the exact design of every character.
+
+Scene: a chubby white cartoon rocket with a red nose cone, a big round blue window and red fins flies up toward the upper right, with a bright yellow and orange flame and a thick trail of puffy pink and cream cartoon smoke. In the lower left corner stands a big emerald green low-poly dragon with golden horns and golden wings. In the lower right corner stands a big red three-headed low-poly dragon with a golden crown and golden horns. In the lower middle a small friendly white and blue robot with a dark screen face and glowing cyan eyes waves at the viewer, and next to it is a magical purple egg with a golden crown, golden wings and golden stars.
+
+Title: in the upper left, the words "ROCKET ESCAPE" in two lines, very thick rounded sans-serif capital letters, slightly tilted up. "ROCKET" has a yellow to orange gradient, "ESCAPE" has a light blue to blue gradient, both with a thick dark purple outline and a soft shadow. Spell it exactly: R-O-C-K-E-T  E-S-C-A-P-E. No other text anywhere.
+
+Background: deep purple and blue space with stars, soft pink glow and light rays behind the rocket, a purple crystal planet and a golden planet with rings on the right, and the curved horizon of a low-poly blue and green Earth at the bottom.
+
+Style: polished 3D render, low-poly toy look with clean flat facets, smooth plastic material, soft shadows, pink and blue rim light, rich saturated colors, not overexposed. Clear silhouettes, clean composition, nothing important at the very bottom edge.
+
+No watermark, no user interface, no border, no realistic human faces, no extra characters, no blood, no weapons.
+
+
+=== ЕСЛИ ПОЛУЧИЛОСЬ ПЛОХО ===
+Персонажи не похожи на референс:
+Keep the exact shapes, proportions and colors of the characters from the reference images. Do not redesign them.
+
+Ошибки в названии:
+Fix the title. It must read exactly "ROCKET ESCAPE", two lines, no other letters.
+
+Слишком ярко:
+Lower the exposure by 20 percent, keep the colors saturated, no blown-out white areas.
+
+Всё мелкое:
+Make the rocket and the dragon 30 percent larger and remove small background details.
+
+
+=== КАК ПОСТАВИТЬ В ROBLOX ===
+create.roblox.com, открыть игру, Configurations, Places, стартовое место (со звёздочкой).
+Иконка: Icon, тип Image, Change, выбрать файл, Save Changes. Нужен квадрат не меньше 512x512.
+Обложка: Thumbnails, загрузить файл. Нужно 16:9, лучше 1920x1080 и меньше 3 МБ. Можно до 10 картинок.
+Картинки бесплатные. Другие игроки увидят их после проверки Roblox.

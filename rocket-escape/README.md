@@ -102,6 +102,8 @@ python3 tools/roblox.py publish   # новая версия для игроко�
 - **Модели** описаны в `blender/`. `python tools/models.py Имя…` отправляет их на сервер Roblox, там детали соединяются в одно целое.
   Результат: `assets/models/<Имя>.rbxm` и `src/shared/ModelInfo.luau`. Посмотреть: `python blender/preview.py out.png 4 300 Имя… --game`.
 - **Карта**: `lune run map/build` заново создаёт `assets/Map.rbxm` и **стирает ручные правки** карты, а с ним и списки `assets/places`.
+- **Картинки страницы игры** лежат в `media/`. Нарисовать заново: `RE_FONTS=<папка с Montserrat> python blender/cover.py icon media/icon.png 1024 1024 40`
+  и `cover media/cover.png 1920 1080 56`. Промпты для нейросетей и референсы лежат там же.
 - **Звуки**: номера записей в `ReplicatedStorage.Shared.Config.Sounds`. В `assets/audio` лежат свои запасные звуки, в игре их нет.
 
 Макеты первого варианта экранов: [Figma](https://www.figma.com/design/FHFlsbARvJGY79qNdVZQKv). Сейчас интерфейс другой.
