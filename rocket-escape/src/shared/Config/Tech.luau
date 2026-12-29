@@ -1,0 +1,135 @@
+--!strict
+-- Research tree, paid with Research Points and kept after Rebirth. needs = previous node.
+-- effect: luck, twin, boost (chances), height, income (shares), away (hours), stand, gems (numbers); summed up in Stats.
+
+export type Node = {
+	id: string,
+	icon: string,
+	needs: string?,
+	cost: number,
+	column: number,
+	row: number,
+	effect: { [string]: number },
+	name: { en: string, ru: string },
+	desc: { en: string, ru: string },
+}
+
+local List: { Node } = {
+	{
+		id = "luck1",
+		icon = "Clover",
+		needs = nil,
+		cost = 10,
+		column = 1,
+		row = 1,
+		effect = { luck = 0.15 },
+		name = { en = "Lucky Charm", ru = "Талисман" },
+		desc = { en = "+15% luck", ru = "+15% к удаче" },
+	},
+	{
+		id = "luck2",
+		icon = "Clover",
+		needs = "luck1",
+		cost = 60,
+		column = 2,
+		row = 1,
+		effect = { luck = 0.25 },
+		name = { en = "Lucky Star", ru = "Счастливая звезда" },
+		desc = { en = "+25% luck", ru = "+25% к удаче" },
+	},
+	{
+		id = "away1",
+		icon = "Clock",
+		needs = "luck1",
+		cost = 45,
+		column = 2,
+		row = 2,
+		effect = { away = 2 },
+		name = { en = "Night Shift", ru = "Ночная смена" },
+		desc = { en = "Pets save coins for 4 hours", ru = "Питомцы копят монеты 4 часа" },
+	},
+	{
+		id = "away2",
+		icon = "Clock",
+		needs = "away1",
+		cost = 220,
+		column = 3,
+		row = 2,
+		effect = { away = 4 },
+		name = { en = "Day and Night", ru = "День и ночь" },
+		desc = { en = "Pets save coins for 8 hours", ru = "Питомцы копят монеты 8 часов" },
+	},
+	{
+		id = "boost",
+		icon = "Rocket",
+		needs = nil,
+		cost = 25,
+		column = 1,
+		row = 3,
+		effect = { boost = 0.15 },
+		name = { en = "Tailwind", ru = "Попутный ветер" },
+		desc = { en = "+15% chance of a boost in flight", ru = "+15% к шансу ускорения в полёте" },
+	},
+	{
+		id = "twin",
+		icon = "Egg",
+		needs = "boost",
+		cost = 90,
+		column = 2,
+		row = 3,
+		effect = { twin = 0.1 },
+		name = { en = "Big Basket", ru = "Большая корзина" },
+		desc = { en = "+10% chance of a second egg", ru = "+10% к шансу второго яйца" },
+	},
+	{
+		id = "gems",
+		icon = "Gem",
+		needs = "twin",
+		cost = 260,
+		column = 3,
+		row = 3,
+		effect = { gems = 1 },
+		name = { en = "Gem Scanner", ru = "Сканер кристаллов" },
+		desc = { en = "+1 gem for every flight", ru = "+1 гем за каждый полёт" },
+	},
+	{
+		id = "slot",
+		icon = "Paw",
+		needs = "luck2",
+		cost = 180,
+		column = 3,
+		row = 1,
+		effect = { stand = 1 },
+		name = { en = "Extra Stand", ru = "Ещё одно место" },
+		desc = { en = "+1 place for a pet on the base", ru = "+1 место для питомца на базе" },
+	},
+	{
+		id = "coins",
+		icon = "Coin",
+		needs = "slot",
+		cost = 500,
+		column = 4,
+		row = 1,
+		effect = { income = 0.5 },
+		name = { en = "Space Trade", ru = "Торговля" },
+		desc = { en = "Pets earn +50%", ru = "+50% дохода питомцев" },
+	},
+	{
+		id = "warp",
+		icon = "Gauge",
+		needs = "gems",
+		cost = 700,
+		column = 4,
+		row = 3,
+		effect = { height = 0.25 },
+		name = { en = "Warp Core", ru = "Варп-ядро" },
+		desc = { en = "+25% flight height", ru = "+25% к высоте полёта" },
+	},
+}
+
+local ById: { [string]: Node } = {}
+for _, node in List do
+	ById[node.id] = node
+end
+
+return { List = List, ById = ById }

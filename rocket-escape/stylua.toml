@@ -1,0 +1,4 @@
+column_width = 180
+indent_type = "Tabs"
+[sort_requires]
+enabled = false

@@ -1,0 +1,47 @@
+{
+  "name": "RocketEscape",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerStorage": {
+      "Models": { "$path": "assets/models" },
+      "Places": { "$path": "assets/places" }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 24,
+        "CharacterJumpHeight": 10,
+        "CharacterUseJumpPower": false,
+        "CameraMaxZoomDistance": 60
+      },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor", "ShowDevelopmentGui": true }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false,
+        "FallenPartsDestroyHeight": -400
+      },
+      "Map": { "$path": "assets/Map.rbxm" }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic",
+        "Ambient": [0.3, 0.3, 0.42],
+        "OutdoorAmbient": [0.36, 0.37, 0.5],
+        "Brightness": 1.6,
+        "ExposureCompensation": -0.25,
+        "ClockTime": 14.2,
+        "GeographicLatitude": 28,
+        "EnvironmentDiffuseScale": 0.35,
+        "EnvironmentSpecularScale": 0.3
+      }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}
