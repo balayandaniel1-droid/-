@@ -1,0 +1,44 @@
+{
+  "name": "GaleCity",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Models": { "$path": "assets/models" }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 22,
+        "CharacterJumpHeight": 9,
+        "CharacterUseJumpPower": false,
+        "CameraMaxZoomDistance": 50
+      },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false,
+        "FallenPartsDestroyHeight": -400
+      },
+      "Map": { "$path": "assets/Map.rbxm" }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic",
+        "Ambient": [0.36, 0.34, 0.4],
+        "OutdoorAmbient": [0.42, 0.42, 0.5],
+        "Brightness": 1.9,
+        "ExposureCompensation": -0.2,
+        "ClockTime": 16.6,
+        "GeographicLatitude": 34,
+        "EnvironmentDiffuseScale": 0.4,
+        "EnvironmentSpecularScale": 0.4
+      }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}
